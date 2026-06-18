@@ -20,7 +20,7 @@ from reportlab.lib import colors
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.lib.pagesizes import landscape, A4
 
-TOKEN = "PASTE_YOUR_BOT_TOKEN_HERE"
+TOKEN = "8910432583:AAGBNzGJSYPFAfIh9Tu6aKjwlyEV6vGqaag"
 
 TITLE, PHOTO, CAPTION = range(3)
 
