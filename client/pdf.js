@@ -1,4 +1,5 @@
-import { LineCapStyle, PDFDocument, PDFName, PDFRawStream, PDFString, StandardFonts, rgb } from "pdf-lib";
+import { LineCapStyle, PDFDocument, PDFName, PDFRawStream, PDFString, rgb } from "pdf-lib";
+import { embedLatin, isLatin } from "./font.js";
 import { COLORS, LINE_WIDTH, markPath, markSpace } from "./marks.js";
 
 // A4, with six photos on a page either way.
@@ -43,12 +44,11 @@ function wrap(font, text, size, width) {
 }
 
 // Returns { height, draw(page, x, top) } for one wrapped paragraph.
-// The built-in PDF fonts only cover Latin characters, so anything else (such
-// as Khmer) goes to rasterText, which returns { png, height } sized in points.
+// The PDF's font only covers Latin characters, so anything else (such as Khmer)
+// goes to rasterText, which returns { png, height } sized in points.
 async function paragraph(doc, font, text, opts, rasterText) {
   const { size, width, color = INK, right } = opts;
-  const supported = new Set(font.getCharacterSet());
-  if ([...text].some((c) => !supported.has(c.codePointAt(0)))) {
+  if (!isLatin(font, text)) {
     const { png, height } = await rasterText(text, {
       size, width, right, bold: opts.bold, muted: color === MUTED,
     });
@@ -145,8 +145,8 @@ export async function createPdf({ paper, title, details, logo, photos, labels },
 
   const doc = await PDFDocument.create();
   doc.setTitle(title);
-  const body = await doc.embedFont(StandardFonts.Helvetica);
-  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const body = await embedLatin(doc, "regular");
+  const bold = await embedLatin(doc, "bold");
   const text = (font, value, opts) => textBlock(doc, font, value, opts, rasterText);
 
   const mark = logo && (await doc.embedPng(logo));

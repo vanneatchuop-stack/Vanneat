@@ -3,13 +3,14 @@ function segments(text, granularity) {
   return [...new Intl.Segmenter(undefined, { granularity }).segment(text)].map((s) => s.segment);
 }
 
-// Draws text with the phone's own fonts, so Khmer and other scripts come out right.
+// Draws text with the browser, which knows how to shape Khmer and other scripts.
 export async function rasterText(text, { size, width, bold, muted, right }) {
   const scale = 4;
   const leading = size * 1.6;
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d");
-  const font = `${bold ? "bold " : ""}${size}px Helvetica, Arial, sans-serif`;
+  const font = `${bold ? "bold " : ""}${size}px Kantumruy, sans-serif`;
+  await document.fonts.load(font, text);
   ctx.font = font;
   const fits = (s) => ctx.measureText(s.trimEnd()).width <= width;
 

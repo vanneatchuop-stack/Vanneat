@@ -3,6 +3,7 @@ import { rasterText } from "./raster.js";
 import { loadDraft, saveDraft } from "./draft.js";
 import { api, sendReport } from "./api.js";
 import { openDrawing } from "./draw.js";
+import { growAll } from "./grow.js";
 import { loadHistory, setUpHistory } from "./history.js";
 import { showMarks } from "./marks.js";
 import { loadMembers, setUpMembers } from "./members.js";
@@ -18,7 +19,9 @@ const list = $("photos");
 const submit = $("submit");
 const sheet = $("sheet");
 const bar = document.querySelector(".bar");
-const fields = { title: $("title"), number: $("number"), date: $("date"), location: $("location"), author: $("author") };
+const fields = {
+  title: $("title"), project: $("project"), number: $("number"), date: $("date"), location: $("location"), author: $("author"),
+};
 
 let selected = null; // the photo card open in the sheet
 let removed = null; // { card, index } of the photo that Undo brings back
@@ -59,6 +62,7 @@ const clearInvalid = () => form.querySelectorAll(".invalid").forEach((el) => el.
 
 function show(screen) {
   for (const el of [form, $("done"), $("history"), $("members"), $("outside"), $("private")]) el.hidden = el !== screen;
+  growAll();
   scrollTo(0, 0);
   showBackButton();
 }
@@ -84,7 +88,7 @@ async function save() {
     language: getLanguage(),
     sent, reportId, numberFixed, logo, group,
     stamp: $("stamp").checked,
-    paper: choice("paper"),
+    paper: choice("paper"), suffix: $("suffix").value,
     ...Object.fromEntries(Object.entries(fields).map(([k, el]) => [k, el.value])),
     photos: [...list.children].map(photoOf),
   });
@@ -102,6 +106,7 @@ function refresh() {
 
 function changed() {
   sent = false;
+  showFileName();
   clearInvalid();
   clearStatus();
   refresh();
@@ -114,7 +119,7 @@ function today() {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 }
 
-// Location, author, paper, logo, group and language usually stay the same from one report to the next.
+// Everything else, such as the project, location and logo, usually stays the same from one report to the next.
 function startOver() {
   for (const img of list.querySelectorAll("img")) URL.revokeObjectURL(img.src);
   list.replaceChildren();
@@ -123,6 +128,7 @@ function startOver() {
   reportId = crypto.randomUUID();
   numberFixed = false;
   suggestNumber();
+  growAll();
   changed();
   return save();
 }
@@ -150,12 +156,19 @@ async function loadDirectory() {
 function showGroups() {
   const groups = directory?.groups ?? (group ? [group] : []);
   $("group").replaceChildren(
-    new Option(t("onlyMe").join(" / "), ""),
+    new Option(t("onlyMe"), ""),
     ...groups.map((g) => new Option(g.title, g.id)),
   );
   $("group").value = group?.id ?? "";
+  showDestination();
   // Only the owner can connect a group or choose who may use the bot.
   $("add-group").hidden = $("open-members").hidden = !directory?.owner;
+}
+
+// Easy to miss otherwise, because the group is remembered from the last report.
+function showDestination() {
+  $("goes-to").hidden = !group;
+  if (group) setText($("goes-to"), "goesTo", group.title);
 }
 
 // "BKK51-009" is followed by "BKK51-010".
@@ -172,6 +185,7 @@ function suggestNumber() {
 fields.number.addEventListener("input", () => { numberFixed = true; });
 $("group").addEventListener("change", (event) => {
   group = directory?.groups.find((g) => g.id === event.target.value) ?? null;
+  showDestination();
   suggestNumber();
   changed();
 });
@@ -201,9 +215,19 @@ $("locate").addEventListener("click", async () => {
   if (form.inert || sent || fields.location.value !== before) return;
   if (!place) return sayError("noLocation");
   fields.location.value = name || formatPlace(place);
+  growAll();
   changed();
-  say(name ? "located" : "locatedPoint", name);
+  say(name ? "located" : "locatedPoint");
 });
+
+// ---- File name ----
+
+// Shows what the PDF will be called. The server puts the name together in the same way.
+function showFileName() {
+  const suffix = $("suffix").value.trim();
+  const name = [fields.number.value, fields.title.value || t("title"), fields.date.value].map((part) => part.trim()).filter(Boolean).join(" ");
+  $("file-name").textContent = `${[...name].slice(0, 80).join("")}${/^[-_.]/.test(suffix) || !suffix ? "" : " "}${suffix}.pdf`;
+}
 
 // ---- Logo ----
 
@@ -268,6 +292,7 @@ function addCard({ caption = "", ...photo }) {
     onDone: changed,
   });
   list.append(card);
+  growAll();
   return card;
 }
 
@@ -325,6 +350,7 @@ function openSheet(card) {
     sheet.showModal();
     showBackButton();
   }
+  growAll();
 }
 
 $("sheet-caption").addEventListener("input", (event) => {
@@ -397,7 +423,7 @@ function openHistory() {
 
 const leavePage = () => (sent ? showSent(false) : show(form));
 
-const confirmed = (key, ...args) => new Promise((resolve) => tg.showConfirm(t(key, ...args).join("\n"), resolve));
+const confirmed = (key, ...args) => new Promise((resolve) => tg.showConfirm(t(key, ...args), resolve));
 
 // Fills the form from a sent report, either to correct it or as the start of a new one.
 async function openReport(report, asNew) {
@@ -405,6 +431,7 @@ async function openReport(report, asNew) {
   if (busyWithAnother && !(await confirmed("confirmReplace"))) return;
   await startOver();
   fields.title.value = report.title;
+  fields.project.value = report.project ?? "";
   fields.location.value = report.location ?? "";
   $("stamp").checked = report.stamp ?? true;
   choose("paper", report.paper ?? "landscape");
@@ -440,29 +467,32 @@ $("members-back").addEventListener("click", leavePage);
 
 // ---- Report ----
 
-// The line under the title, once per language. The location is typed by the
-// user and so has no translation; it only goes on the first line.
+// The line under the title.
 function details() {
   const [y, m, d] = fields.date.value.split("-").map(Number);
-  const dates = y ? t("longDate", y, m, d) : [];
-  const author = fields.author.value.trim();
-  const authors = author ? t("preparedBy", author) : [];
   const number = fields.number.value.trim();
-  const numbers = number ? t("reportNumber", number) : [];
-  return t("heading").map((_, i) =>
-    [numbers[i], i === 0 && fields.location.value.trim(), dates[i], authors[i]].filter(Boolean).join("  |  "),
-  ).join("\n");
+  const author = fields.author.value.trim();
+  return [
+    fields.project.value.trim(), number && t("reportNumber", number), fields.location.value.trim(),
+    y && t("longDate", y, m, d), author && t("preparedBy", author),
+  ].filter(Boolean).join("  |  ");
 }
 
 const pdfLabels = {
-  photo: (n) => t("photoNumber", n).join(" / "),
-  page: (i, n) => t("pageNumber", i, n).join(" / "),
+  photo: (n) => t("photoNumber", n),
+  page: (i, n) => t("pageNumber", i, n),
 };
 
 form.addEventListener("input", changed);
+// These can take up several lines, but a pasted line break has no place in them.
+for (const box of [fields.title, fields.project, fields.location]) {
+  box.addEventListener("input", () => {
+    if (box.value.includes("\n")) box.value = box.value.replace(/\s*\n\s*/g, " ");
+  });
+}
 form.addEventListener("keydown", (event) => {
   // The keyboard's Done key should close the keyboard, not send the report.
-  if (event.key === "Enter" && event.target.matches(".field input")) {
+  if (event.key === "Enter" && event.target.matches(".field input, .field textarea")) {
     event.preventDefault();
     event.target.blur();
   }
@@ -496,6 +526,7 @@ form.addEventListener("submit", async (event) => {
     setText(submit, "sending");
     const info = {
       id: reportId, number, title, date: fields.date.value, author: fields.author.value.trim(), group: group?.id,
+      project: fields.project.value.trim(), suffix: $("suffix").value.trim(),
       // What the history needs to open this report again; the photos are in the PDF.
       details: {
         location: fields.location.value, stamp, paper: choice("paper"),
@@ -546,6 +577,8 @@ $("restart").addEventListener("click", () => {
 $("languages").addEventListener("change", (event) => {
   setLanguage(event.target.value); // the form's input event then saves it
   showGroups();
+  showFileName();
+  growAll();
 });
 $("close").addEventListener("click", () => tg.close());
 $("edit-report").addEventListener("click", () => show(form));
@@ -560,15 +593,21 @@ document.addEventListener("visibilitychange", () => {
 
 // ---- Start ----
 
-// Matches Telegram's frame and the browser's own controls to the user's theme.
+// Follows Telegram's light or dark mode, and colours Telegram's frame to match the page.
 function applyTheme() {
-  document.documentElement.style.colorScheme = tg.colorScheme ?? "light";
-  tg.setHeaderColor?.("secondary_bg_color");
-  tg.setBackgroundColor?.("secondary_bg_color");
+  const root = document.documentElement;
+  root.dataset.theme = root.style.colorScheme = tg.colorScheme === "dark" ? "dark" : "light";
+  const color = getComputedStyle(root).getPropertyValue("--page").trim();
+  if (!tg.isVersionAtLeast?.("6.9")) return; // older versions only know their own colours
+  tg.setHeaderColor?.(color);
+  tg.setBackgroundColor?.(color);
+  tg.setBottomBarColor?.(color);
 }
 
 async function start() {
-  setLanguage("both");
+  const user = tg?.initDataUnsafe?.user;
+  const usual = (user?.language_code ?? navigator.language).startsWith("km") ? "km" : "en";
+  setLanguage(usual);
   if (!tg?.initData) {
     show($("outside"));
     return;
@@ -581,12 +620,14 @@ async function start() {
   tg.onEvent("themeChanged", applyTheme);
 
   const draft = await loadDraft();
-  setLanguage(draft?.language);
+  setLanguage(["en", "km"].includes(draft?.language) ? draft.language : usual);
   choose("languages", getLanguage());
   choose("paper", draft?.paper);
-  const user = tg.initDataUnsafe?.user;
+  $("suffix").value = draft?.suffix ?? "";
+  showFileName();
   $("my-id").textContent = user ? `ID ${user.id}` : "";
   fields.title.value = draft?.title ?? "";
+  fields.project.value = draft?.project ?? "";
   fields.location.value = draft?.location ?? "";
   fields.author.value = draft?.author ?? [user?.first_name, user?.last_name].filter(Boolean).join(" ");
   const inProgress = draft?.title || draft?.photos.length;

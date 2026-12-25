@@ -31,10 +31,12 @@ function row({ id, userId, username, name }) {
   const handle = username && `@${username}`;
   const label = name || handle || `ID ${userId}`;
   item.querySelector(".name").textContent = label;
+  item.querySelector(".avatar").textContent = name || username ? [...(name || username)][0].toUpperCase() : "#";
+  item.classList.toggle("waiting", !name);
   // The bot only learns someone's name when they first open it.
   item.querySelector(".about").textContent = name
     ? [handle, `ID ${userId}`].filter(Boolean).join("  |  ")
-    : t("notOpened").join(" / ");
+    : t("notOpened");
   item.querySelector(".remove").addEventListener("click", async () => {
     if (!(await handlers.confirmed("confirmRemove", [...label].slice(0, 30).join("")))) return;
     busy("loading", async () => {

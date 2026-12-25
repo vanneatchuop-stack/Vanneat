@@ -297,7 +297,7 @@ async function report(request, env, user, { groups }) {
   if (!info || new TextDecoder().decode(pdf.slice(0, 5)) !== "%PDF-") {
     return new Response("That is not a report.", { status: 400 });
   }
-  const { id, number, title, date, author, group, details } = info;
+  const { id, project, number, title, date, author, group, suffix, details } = info;
   if (group && !groups.some((g) => g.id === group)) {
     return new Response("You are not in that group.", { status: 410 });
   }
@@ -312,7 +312,7 @@ async function report(request, env, user, { groups }) {
 
   const form = new FormData();
   form.set("chat_id", String(user.id));
-  form.set("document", new Blob([pdf], { type: "application/pdf" }), fileName([number, title, date]));
+  form.set("document", new Blob([pdf], { type: "application/pdf" }), fileName([number, title, date], suffix));
   let fileId;
   try {
     fileId = (await telegram(env, "sendDocument", form)).document.file_id;
@@ -324,7 +324,7 @@ async function report(request, env, user, { groups }) {
   let posted = false;
   if (group) {
     try {
-      await telegram(env, "sendDocument", { chat_id: group, document: fileId, caption: caption(title, number) });
+      await telegram(env, "sendDocument", { chat_id: group, document: fileId, caption: caption(title, project, number) });
       posted = true;
     } catch (err) {
       console.error("group post failed", err);
@@ -342,16 +342,19 @@ async function report(request, env, user, { groups }) {
   return Response.json({ posted, last: await directory(env).last(scope) });
 }
 
-const caption = (title, number) => [title, number].filter(Boolean).join("\n");
+const caption = (title, project, number) =>
+  [title, [project, number].filter(Boolean).join("  |  ")].filter(Boolean).join("\n");
 
 function readInfo(bytes) {
   try {
     const info = JSON.parse(new TextDecoder().decode(bytes));
     const text = (key, max) => String(info[key] ?? "").trim().slice(0, max);
     if (!text("id", 64)) return null;
+    const project = text("project", 100);
     return {
-      id: text("id", 64), number: text("number", 40), title: text("title", 200), date: text("date", 10),
-      author: text("author", 80), group: text("group", 32), details: JSON.stringify(info.details ?? {}),
+      id: text("id", 64), project, number: text("number", 40), title: text("title", 200), date: text("date", 10),
+      author: text("author", 80), group: text("group", 32), suffix: text("suffix", 40),
+      details: JSON.stringify({ ...info.details, project }),
     };
   } catch {
     return null;
@@ -369,7 +372,7 @@ async function history(request, env, user, { groups }) {
   return Response.json({
     more: found.length > HISTORY_PAGE,
     reports: found.slice(0, HISTORY_PAGE).map((r) => ({
-      id: r.id, number: r.number, title: r.title, date: r.date, author: r.author, sentAt: r.sent_at,
+      id: r.id, project: r.project ?? "", number: r.number, title: r.title, date: r.date, author: r.author, sentAt: r.sent_at,
       group: titles.get(r.group_id) ?? "", mine: r.user_id === user.id,
     })),
   });
@@ -385,7 +388,8 @@ async function pastReport(request, env, user, { groups }, pathname) {
   try {
     if (pathname === "/api/history/send") {
       await telegram(env, "sendDocument", {
-        chat_id: user.id, document: found.file_id, caption: caption(found.title, found.number),
+        chat_id: user.id, document: found.file_id,
+        caption: caption(found.title, JSON.parse(found.details).project, found.number),
       });
       return new Response("ok");
     }
@@ -406,9 +410,12 @@ async function pastReport(request, env, user, { groups }, pathname) {
   return new Response("Not found", { status: 404 });
 }
 
-function fileName(parts) {
-  const name = parts.filter(Boolean).join(" ").replace(/[\\/:*?"<>|\x00-\x1f]+/g, " ").trim();
-  return `${[...name].slice(0, 80).join("") || "site_report"}.pdf`;
+// "001 Crack at column C4 2026-12-25_CVN.pdf". The suffix is the user's own ending for every file.
+function fileName(parts, suffix) {
+  const clean = (text) => text.replace(/[\\/:*?"<>|\x00-\x1f]+/g, " ").trim();
+  const name = [...clean(parts.filter(Boolean).join(" "))].slice(0, 80).join("") || "site_report";
+  const ending = clean(suffix);
+  return `${name}${!ending || /^[-_.]/.test(ending) ? "" : " "}${ending}.pdf`;
 }
 
 // Checks Telegram's signature on the mini app's launch data.

@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Site Report</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="preload" href="/fonts/latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/khmer.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 <script src="/app.js" defer></script>
 </head>
@@ -27,7 +29,6 @@
   <header>
     <h1 data-t="heading"></h1>
     <div id="languages" class="segments" role="radiogroup" data-label="language">
-      <label><input type="radio" name="language" value="both"><span>EN+KH</span></label>
       <label><input type="radio" name="language" value="en"><span>EN</span></label>
       <label><input type="radio" name="language" value="km"><span>KH</span></label>
     </div>
@@ -40,20 +41,23 @@
 
   <div class="fields">
     <label class="field wide"><span data-t="title"></span>
-      <input id="title" type="text" maxlength="200" autocomplete="off" enterkeyhint="done"></label>
+      <textarea id="title" rows="1" maxlength="200" autocomplete="off" enterkeyhint="done"></textarea></label>
+    <label class="field wide"><span data-t="project"></span>
+      <textarea id="project" rows="1" maxlength="100" autocomplete="off" enterkeyhint="done" data-placeholder="optional"></textarea></label>
     <label class="field"><span data-t="number"></span>
       <input id="number" type="text" maxlength="40" autocomplete="off" enterkeyhint="done" data-placeholder="optional"></label>
     <label class="field"><span data-t="date"></span>
       <input id="date" type="date"></label>
     <div class="wide locatable">
       <label class="field"><span data-t="location"></span>
-        <input id="location" type="text" maxlength="200" autocomplete="off" enterkeyhint="done" data-placeholder="optional"></label>
+        <textarea id="location" rows="1" maxlength="200" autocomplete="off" enterkeyhint="done" data-placeholder="optional"></textarea></label>
       <button id="locate" type="button" data-label="useLocation"><svg><use href="#i-pin"/></svg></button>
     </div>
     <label class="field wide"><span data-t="author"></span>
       <input id="author" type="text" maxlength="80" autocomplete="off" enterkeyhint="done" data-placeholder="optional"></label>
   </div>
 
+  <section class="photos">
   <div class="heading">
     <h2 data-t="photos"></h2>
     <span id="count"></span>
@@ -68,6 +72,7 @@
         <svg><use href="#i-image"/></svg><span data-t="gallery"></span></label>
     </div>
   </div>
+  </section>
 
   <div class="panel paper">
     <span data-t="paper"></span>
@@ -91,6 +96,9 @@
       <button id="logo-remove" class="link danger" type="button" data-t="remove" hidden></button>
       <label class="link pick"><input id="logo-file" type="file" accept="image/*"><span data-t="chooseLogo"></span></label>
     </div>
+    <label class="field suffix"><span data-t="suffix"></span>
+      <input id="suffix" type="text" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" placeholder="_CVN">
+      <span id="file-name"></span></label>
     <label class="row"><span data-t="stamp"></span><input id="stamp" type="checkbox" checked></label>
   </details>
 
@@ -104,6 +112,7 @@
       <p id="status" role="status"></p>
       <button id="undo" class="link" type="button" data-t="undo" hidden></button>
     </div>
+    <p id="goes-to" hidden></p>
     <button id="submit" class="primary" type="submit" data-t="create"></button>
   </div>
 </form>
@@ -208,6 +217,7 @@
 
 <template id="member-row">
   <li>
+    <b class="avatar" aria-hidden="true"></b>
     <div><span class="name"></span><span class="about"></span></div>
     <button class="link danger remove" type="button" data-t="remove"></button>
   </li>
@@ -215,7 +225,7 @@
 
 <template id="report-row">
   <li><details name="report">
-    <summary><span class="name"></span><span class="about"></span></summary>
+    <summary><span class="number"></span><span class="name"></span><span class="about"></span></summary>
     <div class="actions">
       <button class="send" type="button" data-t="sendToMe"></button>
       <button class="copy" type="button" data-t="copy"></button>

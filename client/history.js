@@ -35,8 +35,10 @@ function row(report) {
   const item = $("report-row").content.firstElementChild.cloneNode(true);
   translate(item);
   const part = (name) => item.querySelector(`.${name}`);
-  part("name").textContent = [report.number, report.title].filter(Boolean).join("  ");
-  part("about").textContent = [report.date.split("-").reverse().join("/"), report.author, report.group]
+  part("number").textContent = report.number;
+  part("number").hidden = !report.number;
+  part("name").textContent = report.title;
+  part("about").textContent = [report.project, report.date.split("-").reverse().join("/"), report.author, report.group]
     .filter(Boolean).join("  |  ");
   part("edit").hidden = !report.mine; // a correction keeps the number, so only its author may make one
   part("edit").addEventListener("click", () => reopen(report, false));

@@ -12,14 +12,11 @@ const STRINGS = {
   startOver: ["Start over", "ចាប់ផ្តើមឡើងវិញ"],
   saved: ["Saved on this phone", "បានរក្សាទុកក្នុងទូរសព្ទនេះ"],
   title: ["Report title", "ចំណងជើង"],
+  project: ["Project name", "ឈ្មោះគម្រោង"],
   location: ["Location", "ទីតាំង"],
   useLocation: ["Use my location", "ប្រើទីតាំងរបស់ខ្ញុំ"],
   locating: ["Finding where you are…", "កំពុងស្វែងរកទីតាំងរបស់អ្នក…"],
-  // The place is only named once when both languages are shown.
-  located: [
-    (name) => `${name}. Check that this is right. Map data © OpenStreetMap`,
-    (name) => `${language === "km" ? `${name}។ ` : ""}សូមពិនិត្យថាទីតាំងត្រឹមត្រូវ។ ទិន្នន័យផែនទី © OpenStreetMap`,
-  ],
+  located: ["Check that the location is right. Map data © OpenStreetMap", "សូមពិនិត្យថាទីតាំងត្រឹមត្រូវ។ ទិន្នន័យផែនទី © OpenStreetMap"],
   locatedPoint: ["No place name was found, so your exact position was filled in.", "រកមិនឃើញឈ្មោះទីកន្លែងទេ ដូច្នេះបានបំពេញជាលេខទីតាំង។"],
   number: ["Report no.", "លេខ"],
   date: ["Date", "កាលបរិច្ឆេទ"],
@@ -31,11 +28,13 @@ const STRINGS = {
   gallery: ["Choose photos", "ជ្រើសរើសរូបថត"],
   alsoSend: ["Also send to group", "ផ្ញើទៅក្រុមផងដែរ"],
   onlyMe: ["Only my chat", "តែការជជែករបស់ខ្ញុំ"],
+  goesTo: [(group) => `Will also be posted in ${group}`, (group) => `នឹងផ្ញើទៅ ${group} ផងដែរ`],
   addGroup: ["Add the bot to a group", "បន្ថែម bot ទៅក្រុម"],
   paper: ["Paper", "ក្រដាស"],
   portrait: ["Portrait", "បញ្ឈរ"],
   landscape: ["Landscape", "ផ្តេក"],
-  settings: ["Logo and photo details", "ឡូហ្គោ និងព័ត៌មានរូបថត"],
+  settings: ["More options", "ជម្រើសផ្សេងទៀត"],
+  suffix: ["File name ending", "ផ្នែកចុងនៃឈ្មោះឯកសារ"],
   logo: ["Logo", "ឡូហ្គោ"],
   chooseLogo: ["Choose", "ជ្រើសរើស"],
   stamp: ["Print date and place under photos", "បង្ហាញកាលបរិច្ឆេទ និងទីតាំងក្រោមរូបថត"],
@@ -158,36 +157,27 @@ const STRINGS = {
 
 export const hasText = (key) => key in STRINGS;
 
-let language = "both"; // "both", "en" or "km"
+let language = "en"; // or "km"
 export const getLanguage = () => language;
 
-// The text in each chosen language: one entry, or English then Khmer.
 export function t(key, ...args) {
-  const pick = { both: [0, 1], en: [0], km: [1] }[language];
-  return pick.map((i) => {
-    const value = STRINGS[key][i];
-    return typeof value === "function" ? value(...args) : value;
-  });
+  const text = STRINGS[key][language === "km" ? 1 : 0];
+  return typeof text === "function" ? text(...args) : text;
 }
 
 export function setText(el, key, ...args) {
-  el.replaceChildren(...t(key, ...args).map((text) => {
-    const line = document.createElement("span");
-    line.className = "line";
-    line.textContent = text;
-    return line;
-  }));
+  el.textContent = t(key, ...args);
 }
 
 // Fills in every element under root that names its text in the HTML.
 export function translate(root) {
   for (const el of root.querySelectorAll("[data-t]")) setText(el, el.dataset.t);
-  for (const el of root.querySelectorAll("[data-placeholder]")) el.placeholder = t(el.dataset.placeholder).join(" / ");
-  for (const el of root.querySelectorAll("[data-label]")) el.setAttribute("aria-label", t(el.dataset.label).join(" / "));
+  for (const el of root.querySelectorAll("[data-placeholder]")) el.placeholder = t(el.dataset.placeholder);
+  for (const el of root.querySelectorAll("[data-label]")) el.setAttribute("aria-label", t(el.dataset.label));
 }
 
 export function setLanguage(value) {
-  language = ["both", "en", "km"].includes(value) ? value : "both";
-  document.documentElement.lang = language === "km" ? "km" : "en";
+  language = value === "km" ? "km" : "en";
+  document.documentElement.lang = language;
   translate(document);
 }

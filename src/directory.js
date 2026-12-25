@@ -181,7 +181,7 @@ export class Directory extends DurableObject {
   async reports(userId, groupIds, before, limit) {
     const marks = groupIds.map(() => "?").join(", ");
     return this.sql.exec(
-      `SELECT id, user_id, group_id, sent_at, number, title, date, author FROM reports
+      `SELECT id, user_id, group_id, sent_at, number, title, date, author, details ->> 'project' AS project FROM reports
        WHERE (user_id = ? OR group_id IN (${marks})) AND sent_at < ? ORDER BY sent_at DESC LIMIT ?`,
       userId, ...groupIds, before, limit,
     ).toArray();
