@@ -24,6 +24,7 @@
   <symbol id="i-people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M15.5 4.8a3.5 3.5 0 0 1 0 6.4M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/></symbol>
   <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 19L19 5M10 5h9v9"/></symbol>
   <symbol id="i-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></symbol>
+  <symbol id="i-rectangle" viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="1"/></symbol>
   <symbol id="i-pen" viewBox="0 0 24 24"><path d="M3 16c3-9 6-11 7-8s-3 9 0 9 4-7 7-7 1 5 4 5"/></symbol>
   <symbol id="i-text" viewBox="0 0 24 24"><path d="M5 8V5h14v3M12 5v14M9 19h6"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
@@ -86,12 +87,25 @@
   </div>
   </section>
 
-  <div class="panel paper">
-    <span data-t="paper"></span>
-    <div id="paper" class="segments" role="radiogroup" data-label="paper">
-      <label><input type="radio" name="paper" value="portrait" data-label="portrait"><span><svg viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="1.5"/></svg></span></label>
-      <label><input type="radio" name="paper" value="landscape" data-label="landscape" checked><span><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="1.5"/></svg></span></label>
-    </div>
+  <div class="panel">
+    <label class="field"><span data-t="summary"></span>
+      <textarea id="summary" rows="2" maxlength="1000" autocomplete="off" data-placeholder="optional"></textarea></label>
+    <label class="row"><span data-t="sign"></span><input id="sign" type="checkbox"></label>
+    <label id="checked-by" class="field more" hidden><span data-t="checkedBy"></span>
+      <input id="checker" type="text" maxlength="80" autocomplete="off" enterkeyhint="done" data-placeholder="optional"></label>
+  </div>
+
+  <div class="panel look">
+    <div><span data-t="paper"></span>
+      <div id="paper" class="segments" role="radiogroup" data-label="paper">
+        <label><input type="radio" name="paper" value="portrait" data-label="portrait"><span><svg viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="1.5"/></svg></span></label>
+        <label><input type="radio" name="paper" value="landscape" data-label="landscape" checked><span><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="1.5"/></svg></span></label>
+      </div></div>
+    <div><span data-t="size"></span>
+      <div id="size" class="segments" role="radiogroup" data-label="size">
+        <label><input type="radio" name="size" value="small" data-label="small" checked><span><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg></span></label>
+        <label><input type="radio" name="size" value="large" data-label="large"><span><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 16.5l4.5-4.5 3 3 3.5-4 5 5.5"/></svg></span></label>
+      </div></div>
   </div>
 
   <div class="panel" id="send-to">
@@ -102,7 +116,7 @@
 
   <details class="panel">
     <summary data-t="settings"></summary>
-    <label class="field suffix"><span data-t="suffix"></span>
+    <label class="field more"><span data-t="suffix"></span>
       <input id="suffix" type="text" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" placeholder="_CVN">
       <span id="file-name"></span></label>
     <label class="row"><span data-t="stamp"></span><input id="stamp" type="checkbox" checked></label>
@@ -180,6 +194,7 @@
     <div role="radiogroup" data-label="tool">
       <label><input data-label="arrow" type="radio" name="tool" value="arrow" checked><svg><use href="#i-arrow"/></svg></label>
       <label><input data-label="circle" type="radio" name="tool" value="circle"><svg><use href="#i-circle"/></svg></label>
+      <label><input data-label="rectangle" type="radio" name="tool" value="rectangle"><svg><use href="#i-rectangle"/></svg></label>
       <label><input data-label="pen" type="radio" name="tool" value="pen"><svg><use href="#i-pen"/></svg></label>
     </div>
     <div role="radiogroup" data-label="color">
@@ -221,12 +236,12 @@
 
 <section id="check" class="page" hidden>
   <header>
-    <h1 data-t="check"></h1>
+    <h1 id="check-title"></h1>
     <button id="check-back" class="link" type="button" data-t="goBack"></button>
   </header>
   <p class="page-note" data-t="checkNote"></p>
   <div id="sheets"></div>
-  <div class="bar">
+  <div id="check-bar" class="bar">
     <div class="notice"><p id="check-status" role="status"></p></div>
     <p class="goes-to" hidden></p>
     <button id="send" class="primary" type="button" data-t="send"></button>
@@ -261,7 +276,7 @@
 </section>
 
 <section id="done" class="message" hidden>
-  <svg class="tick"><use href="#i-check"/></svg>
+  <div class="outcome"><div id="first-page"></div><svg class="tick"><use href="#i-check"/></svg></div>
   <h1 data-t="sent"></h1>
   <p id="sent-note"></p>
   <button id="close" class="primary" type="button" data-t="back"></button>

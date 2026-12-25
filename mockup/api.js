@@ -1,7 +1,6 @@
 // Stands in for the bot's server. Everything stays in this page and starts from samples.
 import { createPdf } from "./pdf.js";
 import { formatPlace, formatTaken } from "./photo.js";
-import { t } from "./i18n.js";
 import * as samples from "./samples.js";
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -62,8 +61,11 @@ const answers = {
     const report = reports.find((r) => r.id === id);
     if (report.pdf) return report.pdf;
     const photos = report.photos.map((i) => samplePhotos[i]).map((p) => ({ ...p, taken: formatTaken(p.taken), place: formatPlace(p.place) }));
-    const labels = { photo: (n) => t("photoNumber", n), page: () => "" };
-    return (await createPdf({ paper: "landscape", title: report.title, details: "", date: "", logos: [], photos, labels })).pdf;
+    // Only its photos matter: they come back out when the report is opened.
+    const labels = { number: String, page: () => "", summary: "", sign: "" };
+    return (await createPdf({
+      paper: "landscape", photoSize: "small", title: report.title, details: "", summary: "", date: "", logos: [], photos, signers: [], labels,
+    })).pdf;
   },
 };
 

@@ -26,6 +26,7 @@ const sheet = $("sheet");
 const bar = document.querySelector(".bar");
 const fields = {
   title: $("title"), project: $("project"), number: $("number"), date: $("date"), location: $("location"), author: $("author"),
+  summary: $("summary"), checker: $("checker"),
 };
 
 let selected = null; // the photo card open in the sheet
@@ -97,20 +98,23 @@ async function save() {
   const saved = await saveDraft({
     language: getLanguage(),
     sent, reportId, numberFixed, logos, group,
-    stamp: $("stamp").checked,
-    paper: choice("paper"), suffix: $("suffix").value, phrases,
+    stamp: $("stamp").checked, sign: $("sign").checked,
+    paper: choice("paper"), size: choice("size"), suffix: $("suffix").value, phrases,
     ...Object.fromEntries(Object.entries(fields).map(([k, el]) => [k, el.value])),
     photos: [...list.children].map(photoOf),
   });
   $("saved").hidden = !saved || $("restart").hidden;
 }
 
+// Whether there is something that starting over would clear.
+const started = () => Boolean(list.children.length || fields.title.value || fields.summary.value);
+
 function refresh() {
   const count = list.children.length;
   $("count").textContent = count ? `${count} / ${MAX_PHOTOS}` : "";
   $("hint").hidden = count > 0;
   $("add").hidden = count >= MAX_PHOTOS;
-  $("restart").hidden = !count && !fields.title.value;
+  $("restart").hidden = !started();
   if ($("restart").hidden) $("saved").hidden = true;
 }
 
@@ -133,10 +137,11 @@ function today() {
 function startOver() {
   for (const img of list.querySelectorAll("img")) URL.revokeObjectURL(img.src);
   list.replaceChildren();
-  fields.title.value = "";
+  fields.title.value = fields.summary.value = "";
   fields.date.value = today();
   reportId = crypto.randomUUID();
   numberFixed = false;
+  dropPages();
   suggestNumber();
   growAll();
   changed();
@@ -239,6 +244,12 @@ function showFileName() {
   const [date, project, title, number] = [fields.date, fields.project, fields.title, fields.number].map((el) => el.value.trim());
   $("file-name").textContent = fileName({ date, project, title: title || t("title"), number }, $("suffix").value);
 }
+
+// ---- Signatures ----
+
+// Who checks the report only matters with signature lines.
+const showChecker = () => { $("checked-by").hidden = !$("sign").checked; };
+$("sign").addEventListener("change", showChecker);
 
 // ---- Logos ----
 
@@ -489,14 +500,19 @@ const confirmed = (key, ...args) => new Promise((resolve) => tg.showConfirm(t(ke
 
 // Fills the form from a sent report, either to correct it or as the start of a new one.
 async function openReport(report, asNew) {
-  const busyWithAnother = !sent && report.id !== reportId && (list.children.length || fields.title.value);
+  const busyWithAnother = !sent && report.id !== reportId && started();
   if (busyWithAnother && !(await confirmed("confirmReplace"))) return;
   await startOver();
   fields.title.value = report.title;
   fields.project.value = report.project ?? "";
   fields.location.value = report.location ?? "";
+  fields.summary.value = report.overview ?? "";
+  fields.checker.value = report.checker ?? "";
   $("stamp").checked = report.stamp ?? true;
+  $("sign").checked = report.sign ?? false;
+  showChecker();
   choose("paper", report.paper ?? "landscape");
+  choose("size", report.size ?? "small");
   report.photos.forEach(addCard);
   if (!asNew) {
     reportId = report.id;
@@ -558,20 +574,15 @@ function reportDate() {
   return y ? t("longDate", y, m, d) : "";
 }
 
-// The line under the title.
+// The line under the title. With signature lines, the author stands there instead.
 function details() {
   const number = fields.number.value.trim();
-  const author = fields.author.value.trim();
+  const author = !$("sign").checked && fields.author.value.trim();
   return [
     fields.project.value.trim(), number && t("reportNumber", number), fields.location.value.trim(),
     reportDate(), author && t("preparedBy", author),
   ].filter(Boolean).join("  |  ");
 }
-
-const pdfLabels = {
-  photo: (n) => t("photoNumber", n),
-  page: (i, n) => t("pageNumber", i, n),
-};
 
 form.addEventListener("input", changed);
 // These can take up several lines, but a pasted line break has no place in them.
@@ -581,8 +592,8 @@ for (const box of [fields.title, fields.project, fields.location]) {
   });
 }
 form.addEventListener("keydown", (event) => {
-  // The keyboard's Done key should close the keyboard, not send the report.
-  if (event.key === "Enter" && event.target.matches(".field input, .field textarea")) {
+  // The keyboard's Done key should close the keyboard, not send the report. A summary can have several lines.
+  if (event.key === "Enter" && event.target.matches(".field input, .field textarea:not(#summary)")) {
     event.preventDefault();
     event.target.blur();
   }
@@ -620,19 +631,26 @@ form.addEventListener("submit", async (event) => {
 
 async function makeReport(title) {
   const stamp = $("stamp").checked;
-  const paper = choice("paper");
+  const sign = $("sign").checked;
+  const [paper, size] = [choice("paper"), choice("size")];
+  const [author, checker] = [fields.author, fields.checker].map((el) => el.value.trim());
   const photos = [...list.children].map(photoOf);
   const { pdf, pages } = await createPdf({
-    paper, title, details: details(), date: reportDate(), logos, labels: pdfLabels,
+    paper, photoSize: size, title, details: details(), summary: fields.summary.value, date: reportDate(), logos,
+    signers: sign ? [{ role: t("author"), name: author }, { role: t("checkedBy"), name: checker }] : [],
+    labels: {
+      number: (n) => t("digits", n), page: (i, n) => t("pageNumber", i, n), summary: t("summary"), sign: t("signHere"),
+    },
     photos: photos.map(({ taken, place, ...photo }) =>
       (stamp ? { ...photo, taken: formatTaken(taken), place: formatPlace(place) } : photo)),
   });
   const info = {
-    id: reportId, number: fields.number.value.trim(), title, date: fields.date.value, author: fields.author.value.trim(),
+    id: reportId, number: fields.number.value.trim(), title, date: fields.date.value, author,
     group: group?.id, project: fields.project.value.trim(), suffix: $("suffix").value.trim(),
     // What the history needs to open this report again; the photos are in the PDF.
+    // The summary is saved as overview, because older reports have another kind of summary.
     details: {
-      location: fields.location.value, stamp, paper,
+      location: fields.location.value, overview: fields.summary.value, checker, sign, stamp, paper, size,
       photos: photos.map(({ caption, taken, place, marks = [] }) => {
         const words = { caption, marks: marks.map(({ jpeg, ...mark }) => mark) };
         return stamp ? { ...words, taken, place } : words;
@@ -644,10 +662,19 @@ async function makeReport(title) {
 
 // ---- Checking the PDF before it is sent ----
 
+// The page with all pages of the PDF, to check it or, after sending, to look at it again.
+function showCheck() {
+  setText($("check-title"), made ? "check" : "sentReport");
+  $("check-bar").hidden = !made;
+  $("sheets").classList.remove("large");
+  show(check);
+}
+
 function openCheck({ info, pdf, pages }) {
+  dropPages();
   made = { info, pdf, scrolled: scrollY };
   clearStatus();
-  show(check);
+  showCheck();
   showPages($("sheets"), pages, (i, n) => {
     const button = $("sheet-page").content.firstElementChild.cloneNode(true);
     button.setAttribute("aria-label", t("pageNumber", i, n));
@@ -655,20 +682,22 @@ function openCheck({ info, pdf, pages }) {
   }).catch((err) => {
     console.error(err);
     if (made?.pdf !== pdf) return;
-    clearPages($("sheets"));
+    dropPages();
     say("noPreview");
   });
 }
 
-function closeCheck() {
-  made = null;
+function dropPages() {
   clearPages($("sheets"));
+  $("first-page").replaceChildren();
 }
 
-// Back to the report, where it was left.
+// Back to the report, where it was left. After it was sent, back to the last screen.
 function leaveCheck() {
+  if (!made) return show($("done"));
   const { scrolled } = made;
-  closeCheck();
+  made = null;
+  dropPages();
   suggestNumber(); // the numbers may have arrived meanwhile
   show(form);
   scrollTo(0, scrolled);
@@ -693,7 +722,8 @@ $("send").addEventListener("click", async () => {
     sent = true;
     if (counter()) counter().last = result.last;
     await save(); // kept, so that a mistake can still be corrected
-    closeCheck();
+    made = null;
+    showFirstPage();
     showSent(true, result.posted);
   } catch (err) {
     console.error(err);
@@ -708,7 +738,8 @@ $("send").addEventListener("click", async () => {
 
 function explainNotSent({ status, message }, number) {
   if (status === 403) {
-    closeCheck();
+    made = null;
+    dropPages();
     show($("private"));
     return;
   }
@@ -722,6 +753,22 @@ function explainNotSent({ status, message }, number) {
     save();
   } else if (hasText(`error${status}`)) sayError(`error${status}`);
   else sayError(navigator.onLine ? "failed" : "offline");
+}
+
+// The last screen shows the first page of the report as soon as it is drawn. If the pages
+// could not be drawn, there is only the tick.
+function showFirstPage() {
+  const drawn = $("sheets").querySelector("img");
+  if (!drawn) return;
+  const button = $("sheet-page").content.firstElementChild.cloneNode(true);
+  button.setAttribute("aria-label", t("showReport"));
+  button.addEventListener("click", showCheck);
+  const add = () => {
+    button.firstElementChild.src = drawn.src;
+    $("first-page").replaceChildren(button);
+  };
+  if (drawn.src) add();
+  else drawn.addEventListener("load", add, { once: true });
 }
 
 // Right after sending, the next step is the chat. When the app is opened again
@@ -786,6 +833,7 @@ async function start() {
   setLanguage(["en", "km"].includes(draft?.language) ? draft.language : usual);
   choose("languages", getLanguage());
   choose("paper", draft?.paper);
+  choose("size", draft?.size);
   $("suffix").value = draft?.suffix ?? "";
   phrases = draft?.phrases ?? [];
   showFileName();
@@ -794,7 +842,9 @@ async function start() {
   fields.project.value = draft?.project ?? "";
   fields.location.value = draft?.location ?? "";
   fields.author.value = draft?.author ?? [user?.first_name, user?.last_name].filter(Boolean).join(" ");
-  const inProgress = draft?.title || draft?.photos.length;
+  fields.summary.value = draft?.summary ?? "";
+  fields.checker.value = draft?.checker ?? "";
+  const inProgress = draft?.title || draft?.summary || draft?.photos.length;
   fields.date.value = (inProgress && draft.date) || today();
   fields.number.value = draft?.number ?? "";
   reportId = draft?.reportId ?? reportId;
@@ -802,6 +852,8 @@ async function start() {
   logos = draft?.logos ?? [draft?.logo].filter(Boolean); // older drafts had one
   group = draft?.group ?? null;
   $("stamp").checked = draft?.stamp ?? true;
+  $("sign").checked = draft?.sign ?? false;
+  showChecker();
   showLogos();
   showGroups();
   draft?.photos.forEach(addCard);

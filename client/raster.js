@@ -28,23 +28,35 @@ function breakLines(ctx, text, width) {
   return [...lines, line.trim()];
 }
 
+// How a paragraph breaks into lines: { lines, leading, baseline, height }, where baseline is
+// how far the first line stands below the top. All in the same unit as size and width. The
+// browser must have loaded the font.
+const measuring = document.createElement("canvas").getContext("2d");
+export function measureText(text, { size, width, bold }) {
+  measuring.font = fontOf(size, bold);
+  const lines = breakLines(measuring, text, width);
+  // Khmer vowels and subscripts can reach far above and below the line.
+  const first = measuring.measureText(lines[0]).actualBoundingBoxAscent;
+  const last = measuring.measureText(lines.at(-1)).actualBoundingBoxDescent;
+  const leading = size * 1.6;
+  const baseline = Math.max(size * 1.1, first + 1);
+  const below = Math.max(leading - size * 1.1, last + 1);
+  return { lines, leading, baseline, height: baseline + (lines.length - 1) * leading + below };
+}
+
+export function textWidth(text, { size, bold }) {
+  measuring.font = fontOf(size, bold);
+  return measuring.measureText(text).width;
+}
+
 // One paragraph for the PDF, as { png, height } in the same unit as size and width.
 export async function rasterText(text, { size, width, bold, right, color }) {
   const scale = 4;
-  const leading = size * 1.6;
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d");
   const font = fontOf(size, bold);
   await document.fonts.load(font, text);
-  ctx.font = font;
-  const lines = breakLines(ctx, text, width);
-
-  // Khmer vowels and subscripts can reach far above and below the line.
-  const first = ctx.measureText(lines[0]).actualBoundingBoxAscent;
-  const last = ctx.measureText(lines[lines.length - 1]).actualBoundingBoxDescent;
-  const baseline = Math.max(size * 1.1, first + 1);
-  const below = Math.max(leading - size * 1.1, last + 1);
-  const height = baseline + (lines.length - 1) * leading + below;
+  const { lines, leading, baseline, height } = measureText(text, { size, width, bold });
   canvas.width = Math.ceil(width * scale);
   canvas.height = Math.ceil(height * scale);
   ctx.scale(scale, scale);

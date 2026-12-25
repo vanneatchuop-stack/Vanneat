@@ -43,5 +43,6 @@ export const keepsChanges = true;
 export const report = {
   language: "en", sent: false, reportId: "sample", numberFixed: true, logos: [tower, north], group: groups[0], stamp: true,
   paper: "landscape", suffix: "_CVN", title: "Weekly progress", project: "Riverside Tower", number: "RT-007", date: day(0),
-  location: "Level 2, Street 12, Phnom Penh", author: "Site supervisor", photos,
+  location: "Level 2, Street 12, Phnom Penh", author: "Site supervisor", photos, size: "small",
+  summary: "The column on level 2 is ready and the new water pipe is in. Next: concrete for the level 3 slab.", sign: true, checker: "",
 };

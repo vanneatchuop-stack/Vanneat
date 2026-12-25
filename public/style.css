@@ -120,12 +120,13 @@ header { display: flex; justify-content: space-between; align-items: center; gap
   display: flex; flex-direction: column; justify-content: space-between; min-width: 0;
   padding: 12px 16px 4px; border-radius: 22px; background: var(--panel); cursor: text;
 }
-.field > span, .paper > span { color: var(--muted); font-size: 13px; line-height: 1.35; }
+.field > span, .look > div > span { color: var(--muted); font-size: 13px; line-height: 1.35; }
 .field input, .field textarea {
   display: block; width: 100%; min-width: 0; min-height: 38px; margin: 0; padding: 0;
   border: 0; border-radius: 0; outline: 0; background: none; appearance: none; font-size: 17px; font-weight: 600; text-align: left;
 }
 .field textarea { padding: 6px 0 8px; line-height: 24px; overflow: hidden; overflow-wrap: anywhere; }
+.field #summary { min-height: 62px; font-size: 16px; font-weight: 500; }
 .field #title { padding: 6px 0 10px; font-size: 22px; line-height: 28px; font-weight: 700; }
 .field input::-webkit-search-cancel-button { display: none; }
 #search::placeholder { font-size: 15px; }
@@ -156,11 +157,12 @@ header { display: flex; justify-content: space-between; align-items: center; gap
 
 .panel { margin-top: 20px; border-radius: 22px; background: var(--panel); }
 .panel + .panel { margin-top: 8px; }
-.paper { padding: 12px 12px 12px; }
-.paper > span { display: block; padding: 0 4px; }
-.paper .segments { margin-top: 8px; border-radius: 28px; background: var(--soft); }
-.paper .segments label { flex: 1; }
-.paper .segments label > span { grid-auto-flow: column; justify-content: center; min-height: 48px; border-radius: 24px; }
+/* The paper and the size of the photos. */
+.look { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 12px; }
+.look > div > span { display: block; padding: 0 4px; }
+.look .segments { margin-top: 8px; border-radius: 28px; background: var(--soft); }
+.look .segments label { flex: 1; }
+.look .segments label > span { min-height: 48px; border-radius: 24px; }
 .row {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 8px; width: 100%; min-height: 56px;
   padding: 6px 12px 6px 16px; border-top: 1px solid var(--line);
@@ -173,9 +175,11 @@ summary { padding: 16px; cursor: pointer; font-weight: 600; line-height: 1.35; b
 .pick { position: relative; display: grid; place-items: center; min-width: 44px; }
 .pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .pick:focus-within { outline: 3px solid var(--text); }
-.suffix { padding-bottom: 12px; border-top: 1px solid var(--line); border-radius: 0; }
-.suffix #file-name { overflow-wrap: anywhere; }
-#stamp { flex: none; width: 28px; height: 28px; margin: 0; accent-color: var(--chosen); }
+/* A field below another part of its panel. */
+.more { padding-bottom: 12px; border-top: 1px solid var(--line); border-radius: 0; }
+.more:last-child { border-radius: 0 0 22px 22px; }
+#file-name { overflow-wrap: anywhere; }
+#stamp, #sign { flex: none; width: 28px; height: 28px; margin: 0; accent-color: var(--chosen); }
 
 /* A small chevron that turns when the part below it is open. */
 summary { position: relative; padding-right: 48px; list-style: none; }
@@ -326,6 +330,8 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
 #draw-marks { pointer-events: auto; touch-action: none; cursor: crosshair; overflow: visible; } /* the handles may stick out */
 .tools { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px clamp(4px, 3vw - 4px, 12px); }
 .tools > div { display: flex; min-width: 0; padding: 4px; border-radius: 30px; background: #272b22; }
+/* Too narrow for one row: the tools, and below them the colours and what can be added. */
+@media (max-width: 507px) { .tools > :first-child { margin: 0 calc(50% - 100px); } }
 .tools label, .tools button { position: relative; display: grid; place-items: center; flex: 0 1 auto; width: 48px; min-width: 0; height: 48px; padding: 0; border: 0; border-radius: 24px; background: none; }
 .tools input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .tools label:has(:checked) { background: #fff; color: #12140f; }
@@ -388,6 +394,7 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
 #sheets.large button { width: 240%; cursor: zoom-out; }
 #sheets img { display: block; width: 100%; height: 100%; }
 #sheets img:not([src]) { visibility: hidden; }
+#sheets:has(+ [hidden]) { margin-bottom: calc(24px + var(--bottom)); }
 
 /* ---- Quick captions ---- */
 
@@ -415,7 +422,13 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
   display: inline-block; margin: 20px 0 6px; padding: 8px 22px; border-radius: 28px; background: var(--vest); color: var(--on-vest);
   font-size: 24px; font-weight: 700; user-select: all; -webkit-user-select: all;
 }
-.tick { width: 104px; height: 104px; margin-bottom: 20px; padding: 26px; border-radius: 50%; background: var(--vest); color: var(--on-vest); stroke-width: 3; }
+.tick { display: block; width: 104px; height: 104px; padding: 26px; border-radius: 50%; background: var(--vest); color: var(--on-vest); stroke-width: 3; }
+.outcome { position: relative; width: fit-content; margin: 0 auto 26px; }
+/* The first page of the report, small enough to leave room for the buttons. The tick moves to its corner. */
+#first-page button { display: block; padding: 0; border: 0; border-radius: 8px; overflow: hidden; background: #fff; box-shadow: 0 2px 14px rgb(18 20 15 / .2); cursor: zoom-in; }
+#first-page img { display: block; max-width: min(320px, 100vw - 80px); max-height: min(334px, 100vh - 424px); }
+#first-page:not(:empty) + .tick { position: absolute; right: -22px; bottom: -14px; width: 56px; height: 56px; padding: 14px; pointer-events: none; }
+#done:has(#first-page > *) { padding-top: calc(28px + var(--top)); }
 
 /* ---- Every size of screen ---- */
 
@@ -431,12 +444,12 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
 /* Tablets, computers and phones held sideways: the details on the left, the photos on the right. */
 @media (min-width: 800px) {
   #form {
-    display: grid; grid-template-columns: minmax(300px, 2fr) 3fr; grid-template-rows: repeat(6, auto) 1fr auto; column-gap: 24px;
+    display: grid; grid-template-columns: minmax(300px, 2fr) 3fr; grid-template-rows: repeat(7, auto) 1fr auto; column-gap: 24px;
     max-width: 1120px; align-items: start;
   }
   #form > * { grid-column: 1; }
   #form > header, #form > .bar { grid-column: 1 / -1; }
-  #form > .photos { grid-column: 2; grid-row: 2 / 8; }
+  #form > .photos { grid-column: 2; grid-row: 2 / 9; }
   .photos .heading { margin-top: 6px; }
   #form > .bar { align-self: end; }
 }
@@ -467,10 +480,20 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
   .bar .primary { min-height: 46px; padding-top: 4px; padding-bottom: 4px; }
   .bar .primary::before { width: 36px; height: 36px; margin-top: -18px; right: 5px; }
   .bar .primary::after { right: 12px; width: 22px; height: 22px; margin-top: -11px; }
-  .message { padding-top: calc(16px + var(--top)); }
-  .tick { width: 56px; height: 56px; margin-bottom: 8px; padding: 14px; }
+  .message { padding-top: calc(16px + var(--top)); padding-bottom: calc(16px + var(--bottom)); }
+  .message p { margin: 6px 0 16px; }
+  .message .primary, .message .secondary { min-height: 46px; padding-top: 4px; padding-bottom: 4px; }
+  #close::before { width: 36px; height: 36px; margin-top: -18px; right: 5px; }
+  #close::after { right: 12px; width: 22px; height: 22px; margin-top: -11px; }
+  .tick { width: 56px; height: 56px; padding: 14px; }
+  .outcome { margin-bottom: 8px; }
 }
 @media (max-height: 500px) and (min-width: 520px) {
+  /* The report on the left, the buttons beside it. */
+  #done { display: grid; grid-template-columns: auto minmax(0, 432px); column-gap: 48px; align-content: center; justify-content: center; min-height: 100vh; max-width: none; }
+  #done > * { grid-column: 2; }
+  #done .outcome { grid-column: 1; grid-row: 1 / 7; align-self: center; margin: 0; }
+  #first-page img { max-width: 40vw; max-height: calc(100vh - 60px); }
   .notice { font-size: 13px; }
   #sheet { height: 100%; padding-top: 8px; padding-bottom: calc(8px + var(--bottom)); border-radius: 0; }
   #sheet .preview { min-height: 0; }

@@ -167,7 +167,7 @@ function draw(event) {
       const tapped = mark.points.length <= 6 && distance(start, mark.points.slice(-2)) < 20;
       const item = tapped && itemAt(start);
       if (item) selected = item;
-      // A tap leaves a dot with the pen, but is no arrow or circle.
+      // A tap leaves a dot with the pen, but is no arrow, circle or rectangle.
       if (item || (tapped && mark.tool !== "pen")) refresh();
       else commit([...earlier, mark]);
     },

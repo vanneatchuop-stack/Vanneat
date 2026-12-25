@@ -23,13 +23,15 @@ cp "$TESTS"/*.mjs "$TESTS"/package.json "$TESTS"/samples/* . && ln -sfn "$PROJEC
 run() { # run <name> <file> [options]
   npx --yes -p node@22 node --no-warnings --import ./hook.mjs "${@:2}" >"$1.log" 2>&1 || echo "FAIL $1 stopped early" >>"$1.log"
 }
-names=(server clip drag)
-run server server.mjs & run clip clip.mjs & run drag drag.mjs 24 &
+names=(server layout clip drag)
+run server server.mjs & run layout layout.mjs & run clip clip.mjs & run drag drag.mjs 24 &
 for file in run-?.mjs; do names+=("${file%.mjs}"); run "${file%.mjs}" "$file" & done
 if [ "${1:-}" = devices ]; then
-  names+=(devices-1 devices-2)
-  run devices-1 devices.mjs fold,small,android,iphone,max,bigtext,sideSmall,side,desk shots &
-  run devices-2 devices.mjs deskwide,foldopen,ipad,ipadside,split,kmphone,dark,kmsmall shots &
+  names+=(devices-1 devices-2 devices-3 devices-4)
+  run devices-1 devices.mjs fold,small,android,iphone,max shots &
+  run devices-2 devices.mjs bigtext,sideSmall,side,desk shots &
+  run devices-3 devices.mjs deskwide,foldopen,ipad,ipadside shots &
+  run devices-4 devices.mjs split,kmphone,dark,kmsmall shots &
 fi
 wait
 

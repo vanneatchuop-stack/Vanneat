@@ -1,5 +1,5 @@
 // What is drawn on a photo. A mark is one of
-//   { tool: "pen" | "arrow" | "circle", color, points: [x, y, x, y, ...] }
+//   { tool: "pen" | "arrow" | "circle" | "rectangle", color, points: [x, y, x, y, ...] }
 //   { tool: "text", color, text, lines, points: [left, top, right, bottom] }
 //   { tool: "picture", jpeg, points: [left, top, right, bottom] }
 // Coordinates are measured so that the photo's longer side is 1000, which keeps a
@@ -34,6 +34,7 @@ export function markPath({ tool, points: p }) {
     const y = (y1 + y2) / 2;
     return `M ${left} ${y} A ${rx} ${ry} 0 0 1 ${left + rx * 2} ${y} A ${rx} ${ry} 0 0 1 ${left} ${y}`;
   }
+  if (tool === "rectangle") return `M ${x1} ${y1} H ${x2} V ${y2} H ${x1} Z`;
   if (tool === "arrow") {
     const angle = Math.atan2(y2 - y1, x2 - x1);
     const size = Math.min(60, Math.hypot(x2 - x1, y2 - y1) / 2);
