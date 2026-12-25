@@ -23,6 +23,15 @@ export const LABEL = { leading: 1.55, baseline: 1.13, side: 0.55, edge: 0.2, cor
 export const labelHeight = (lines, size) => size * (lines.length * LABEL.leading + LABEL.edge * 2);
 export const letterSize = ({ lines, points: [, top, , bottom] }) => (bottom - top) / labelHeight(lines, 1);
 
+// Keeps a text or picture inside the photo, and makes it smaller if it is too large.
+export function fit(space, x, y, width, height) {
+  const scale = Math.min(1, space.width / width, space.height / height);
+  const [w, h] = [width * scale, height * scale];
+  const left = Math.max(0, Math.min(x, space.width - w));
+  const top = Math.max(0, Math.min(y, space.height - h));
+  return [left, top, left + w, top + h];
+}
+
 // The mark as an SVG path, which both the browser and the PDF can draw.
 export function markPath({ tool, points: p }) {
   const [x1, y1] = p;
@@ -86,15 +95,22 @@ function pictureElement(mark, earlier) {
   return group;
 }
 
-// Shows a photo's marks in an <svg> that lies exactly over it.
+// Shows a photo's marks in an <svg> that lies exactly over it. On a cropped photo they can
+// reach past its edge, where they end.
+let edges = 0;
 export function showMarks(svg, photo) {
   const space = markSpace(photo);
   svg.setAttribute("viewBox", `0 0 ${space.width} ${space.height}`);
   // The same <image> is used again, because a new one can flicker while it is moved.
   const earlier = new Map([...svg.querySelectorAll("image")].map((image) => [image.getAttribute("href"), image]));
-  svg.replaceChildren(...(photo.marks ?? []).map((mark) => {
+  const id = `edge-${edges++}`;
+  const edge = svgElement("clipPath", { id });
+  edge.append(svgElement("rect", space));
+  const group = svgElement("g", { "clip-path": `url(#${id})` });
+  group.append(...(photo.marks ?? []).map((mark) => {
     if (mark.tool === "text") return labelElement(mark);
     if (mark.tool === "picture") return pictureElement(mark, earlier);
     return svgElement("path", { d: markPath(mark), stroke: COLORS[mark.color], "stroke-width": LINE_WIDTH });
   }));
+  svg.replaceChildren(edge, group);
 }

@@ -313,18 +313,30 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
 .actions button:disabled { opacity: .45; }
 .actions .danger { color: var(--danger); }
 
-/* ---- Drawing ---- */
+/* ---- Cropping and drawing, on the whole screen ---- */
 
-#draw {
+.editor {
   width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; border-radius: 0; overflow: hidden;
   padding: calc(10px + var(--top)) var(--right) calc(12px + var(--bottom)) var(--left); background: #0d0f0b; color: #fff;
 }
-#draw[open] { display: flex; flex-direction: column; gap: 10px; }
-#draw header { gap: 8px; }
-#draw .link { background: #272b22; }
-#draw .link:disabled { opacity: .45; }
-#draw #draw-done { margin-left: auto; background: var(--vest); color: var(--on-vest); }
+.editor[open] { display: flex; flex-direction: column; gap: 10px; }
+.editor header { gap: 8px; }
+.editor .link { background: #272b22; }
+.editor .link:disabled { opacity: .45; }
+.editor header > :last-child { margin-left: auto; background: var(--vest); color: var(--on-vest); }
 .board { position: relative; flex: 1; min-width: 0; min-height: 0; }
+/* The frame can also be taken from outside the photo. The room for that keeps fingers away from
+   the edge of the screen, where a phone may take it as going back. */
+#crop .board { touch-action: none; }
+#crop .board > * { inset: 16px 22px; width: calc(100% - 44px); height: calc(100% - 32px); }
+#crop-photo { position: absolute; object-fit: contain; }
+#crop-frame { overflow: visible; stroke-linecap: butt; stroke-linejoin: miter; }
+.shade { fill: rgb(13 15 11 / .7); stroke: none; }
+.edge { stroke: #fff; }
+.corners { stroke: var(--vest); }
+.thirds { stroke: #fff; opacity: 0; }
+.held .thirds { opacity: .5; }
+#turn-left svg { transform: scaleX(-1); }
 #draw-marks { pointer-events: auto; touch-action: none; cursor: crosshair; overflow: visible; } /* the handles may stick out */
 .tools { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px clamp(4px, 3vw - 4px, 12px); }
 .tools > div { display: flex; min-width: 0; padding: 4px; border-radius: 30px; background: #272b22; }
@@ -505,12 +517,13 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
   #sheet-caption { max-height: none; padding: 8px 60px 8px 14px; overflow: auto; }
   #phrases-text { max-height: 24px; }
   #sheet-quick { right: 6px; bottom: 6px; width: 44px; height: 44px; }
-  /* The drawing gets the full height, with the buttons at its sides. */
-  #draw[open] { flex-direction: row; padding-top: calc(8px + var(--top)); padding-bottom: calc(8px + var(--bottom)); }
-  #draw header { flex-direction: column; align-items: stretch; justify-content: flex-start; }
-  #draw #draw-done { order: -1; margin: 0; }
+  /* The photo gets the full height, with the buttons at its sides. */
+  .editor[open] { flex-direction: row; padding-top: calc(8px + var(--top)); padding-bottom: calc(8px + var(--bottom)); }
+  .editor header { flex-direction: column; align-items: stretch; justify-content: flex-start; }
+  .editor header > :last-child { order: -1; margin: 0; }
   .tools { gap: 8px; }
   .tools > div { flex-direction: column; justify-content: center; }
+  #crop .tools { align-items: center; }
   .tools label, .tools button { width: 48px; min-height: 40px; }
 }
 

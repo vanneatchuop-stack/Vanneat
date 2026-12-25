@@ -76,6 +76,18 @@ async function computer() {
   ok("text on a photo", (await phone.locator("#draw-marks .label").count()) === 1);
   await picture("text");
   await phone.locator("#draw-done").click();
+
+  // Turned, and back to the original
+  const upright = () => phone.locator("#preview").evaluate((img) => img.naturalHeight > img.naturalWidth);
+  await phone.locator("#crop-open").click();
+  await phone.locator("#turn-right").click();
+  await picture("turned");
+  await pdfChanges(() => phone.locator("#crop-done").click());
+  const turned = await upright();
+  await phone.locator("#crop-open").click();
+  await phone.locator("#crop-reset").click();
+  await pdfChanges(() => phone.locator("#crop-done").click());
+  ok("turning a photo changes the PDF", turned && !(await upright()));
   await phone.locator("#sheet-close").click();
 
   // Saved projects

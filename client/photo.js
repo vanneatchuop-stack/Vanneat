@@ -1,42 +1,74 @@
 import exifr from "exifr/dist/lite.esm.mjs";
+import { WHOLE, partOf, placing } from "./frame.js";
 
 const PHOTO_SIDE = 1280;
 const LOGO_SIDE = 600;
 const PICTURE_SIDE = 800;
 const MINUTE = 60 * 1000;
 
-// Redraws an image no larger than maxSide, which also applies the camera's rotation.
-// Returns { bytes, width, height }.
-async function redraw(file, maxSide, type, background) {
+const files = new WeakMap(); // the file that a photo came from, while the app stays open
+
+export async function loadImage(file) {
   const url = URL.createObjectURL(file);
   try {
     const img = new Image();
     img.src = url;
     await img.decode();
-    const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
-    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
-    const ctx = canvas.getContext("2d");
-    if (background) {
-      ctx.fillStyle = background;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-    }
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, type, 0.82));
-    return { bytes: await blob.arrayBuffer(), width: canvas.width, height: canvas.height };
+    return img;
   } finally {
     URL.revokeObjectURL(url);
   }
 }
 
-export const toJpeg = async (file) => (await redraw(file, PHOTO_SIDE, "image/jpeg", "#fff")).bytes;
-export const toLogo = async (file) => (await redraw(file, LOGO_SIDE, "image/png")).bytes;
+// Draws an image, or only the part of it in a frame, on a canvas and no larger than maxSide.
+export function paint(canvas, img, maxSide, { background, frame = WHOLE } = {}) {
+  const { width, height } = partOf(img, frame);
+  const scale = Math.min(1, maxSide / Math.max(width, height));
+  canvas.width = Math.max(1, Math.round(width * scale));
+  canvas.height = Math.max(1, Math.round(height * scale));
+  const ctx = canvas.getContext("2d");
+  if (background) {
+    ctx.fillStyle = background;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+  ctx.setTransform(placing(img, frame, canvas));
+  ctx.drawImage(img, 0, 0);
+}
 
-// A picture to put on a photo.
-export async function toPicture(file) {
-  const { bytes, width, height } = await redraw(file, PICTURE_SIDE, "image/jpeg", "#fff");
-  return { jpeg: bytes, width, height };
+// The browser also applies the camera's rotation. Returns { bytes, width, height }.
+async function redraw(file, maxSide, type, options) {
+  const canvas = document.createElement("canvas");
+  paint(canvas, await loadImage(file), maxSide, options);
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, type, 0.82));
+  return { bytes: await blob.arrayBuffer(), width: canvas.width, height: canvas.height };
+}
+
+async function asJpeg(file, maxSide, frame) {
+  const { bytes, ...size } = await redraw(file, maxSide, "image/jpeg", { background: "#fff", frame });
+  return { jpeg: bytes, ...size };
+}
+
+export const toLogo = async (file) => (await redraw(file, LOGO_SIDE, "image/png")).bytes;
+export const toPicture = (file) => asJpeg(file, PICTURE_SIDE); // to put on a photo
+
+export async function toJpeg(file) {
+  const { jpeg } = await asJpeg(file, PHOTO_SIDE);
+  files.set(jpeg, file);
+  return jpeg;
+}
+
+// The part of a photo in a frame, as { jpeg, width, height }. The file that the photo came from
+// shows more detail, so it is used for as long as the phone lets the app read it.
+export async function cut(jpeg, frame) {
+  const file = files.get(jpeg);
+  if (file) {
+    try {
+      return await asJpeg(file, PHOTO_SIDE, frame);
+    } catch (err) {
+      console.warn("the photo's file is gone", err);
+    }
+  }
+  return asJpeg(new Blob([jpeg], { type: "image/jpeg" }), PHOTO_SIDE, frame);
 }
 
 const pad = (n) => String(n).padStart(2, "0");

@@ -2,6 +2,7 @@ import { fileName } from "../shared/file-name.js";
 import { createPdf } from "./pdf.js";
 import { loadDraft, saveDraft } from "./draft.js";
 import { api, sendReport } from "./api.js";
+import { openCrop } from "./crop.js";
 import { addPicture, addText, openDrawing } from "./draw.js";
 import { growAll } from "./grow.js";
 import { loadHistory, setUpHistory } from "./history.js";
@@ -306,7 +307,7 @@ $("logo-file").addEventListener("change", async (event) => {
 
 // ---- Photos ----
 
-// photo: { jpeg, taken, place, marks }
+// photo: { jpeg, taken, place, marks, crop }
 function setPhoto(card, photo) {
   const img = card.querySelector("img");
   if (img.src) URL.revokeObjectURL(img.src);
@@ -481,11 +482,24 @@ $("picture-open").addEventListener("change", (event) => {
 });
 $("draw").addEventListener("close", showBackButton);
 
+$("crop-open").addEventListener("click", async () => {
+  const card = selected;
+  await openCrop(card.photo, (photo) => {
+    setPhoto(card, photo);
+    refreshMarks(card);
+    openSheet(card);
+    changed();
+  });
+  showBackButton();
+});
+$("crop").addEventListener("close", showBackButton);
+
 // ---- Telegram's back button closes whatever is on top ----
 
 function topLayer() {
   if ($("words").open) return () => $("words").close();
   if ($("draw").open) return () => $("draw").close();
+  if ($("crop").open) return () => $("crop").close();
   if ($("phrases").open) return () => $("phrases").close();
   if (sheet.open) return () => sheet.close();
   if (!$("history").hidden || !$("members").hidden) return leavePage;

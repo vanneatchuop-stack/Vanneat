@@ -1,5 +1,6 @@
-import { isItem, letterSize, markSpace, showMarks, svgElement } from "./marks.js";
+import { fit, isItem, letterSize, markSpace, showMarks, svgElement } from "./marks.js";
 import { toPicture } from "./photo.js";
+import { onPress, pointIn } from "./pointer.js";
 import { measureLabel } from "./raster.js";
 import { t } from "./i18n.js";
 
@@ -55,16 +56,10 @@ const swap = (from, to) => photo.marks.map((mark) => (mark === from ? to : mark)
 
 // ---- Positions ----
 
-// Where a finger is, in the photo's own coordinates.
-function exactPosition(event) {
-  const { x, y } = new DOMPoint(event.clientX, event.clientY).matrixTransform(board.getScreenCTM().inverse());
-  return [x, y];
-}
-
-// The same, but never outside the photo.
+// Where a finger is, but never outside the photo.
 function position(event) {
   const space = markSpace(photo);
-  const [x, y] = exactPosition(event);
+  const [x, y] = pointIn(board, event);
   const within = (value, max) => Math.round(Math.max(0, Math.min(value, max)));
   return [within(x, space.width), within(y, space.height)];
 }
@@ -72,19 +67,9 @@ function position(event) {
 const distance = (p, [x, y]) => Math.hypot(x - p.at(-2), y - p.at(-1));
 const screenPixel = () => 1 / board.getScreenCTM().a;
 
-// Keeps a text or picture inside the photo, and makes it smaller if it is too large.
-function fit(x, y, width, height) {
-  const space = markSpace(photo);
-  const scale = Math.min(1, space.width / width, space.height / height);
-  const [w, h] = [width * scale, height * scale];
-  const left = Math.max(0, Math.min(x, space.width - w));
-  const top = Math.max(0, Math.min(y, space.height - h));
-  return [left, top, left + w, top + h];
-}
-
 function centred(width, height) {
   const space = markSpace(photo);
-  return fit((space.width - width) / 2, (space.height - height) / 2, width, height);
+  return fit(space, (space.width - width) / 2, (space.height - height) / 2, width, height);
 }
 
 // ---- Moving, resizing and removing a text or picture ----
@@ -111,7 +96,7 @@ const itemAt = (point) => (photo.marks ?? []).findLast((mark) => isItem(mark) &&
 // What a finger on the selected text or picture would do: "remove", "resize", "move" or null.
 function gripAt(event) {
   if (!selected) return null;
-  const point = exactPosition(event);
+  const point = pointIn(board, event);
   const [x1, y1, x2, y2] = selected.points;
   const reach = REACH * screenPixel();
   const near = [["remove", distance([x1, y1], point)], ["resize", distance([x2, y2], point)]].sort((a, b) => a[1] - b[1])[0];
@@ -123,11 +108,11 @@ function adjust(event, grip) {
   const item = selected;
   const [x1, y1, x2, y2] = item.points;
   const [width, height] = [x2 - x1, y2 - y1];
-  const from = exactPosition(event);
+  const from = pointIn(board, event);
   const space = markSpace(photo);
   return {
     move(e) {
-      const to = exactPosition(e);
+      const to = pointIn(board, e);
       if (selected === item && distance(from, to) < 5 * screenPixel()) return; // still a tap
       let points;
       if (grip === "resize") {
@@ -136,7 +121,7 @@ function adjust(event, grip) {
         const largest = Math.min((space.width - x1) / width, (space.height - y1) / height);
         const scale = Math.min(largest, Math.max(wanted, SMALLEST / Math.min(width, height)));
         points = [x1, y1, x1 + width * scale, y1 + height * scale];
-      } else points = fit(x1 + to[0] - from[0], y1 + to[1] - from[1], width, height);
+      } else points = fit(space, x1 + to[0] - from[0], y1 + to[1] - from[1], width, height);
       selected = { ...item, points };
       refresh(swap(item, selected));
     },
@@ -174,21 +159,9 @@ function draw(event) {
   };
 }
 
-board.addEventListener("pointerdown", (event) => {
-  if (!event.isPrimary || event.button !== 0) return;
-  event.preventDefault();
-  board.setPointerCapture(event.pointerId);
+onPress(board, (event) => {
   const grip = gripAt(event);
-  const gesture = grip ? adjust(event, grip) : draw(event);
-  const move = (e) => e.pointerId === event.pointerId && gesture.move(e);
-  const end = (e) => {
-    if (e.pointerId !== event.pointerId) return;
-    board.removeEventListener("pointermove", move);
-    board.removeEventListener("lostpointercapture", end);
-    gesture.end();
-  };
-  board.addEventListener("pointermove", move);
-  board.addEventListener("lostpointercapture", end);
+  return grip ? adjust(event, grip) : draw(event);
 });
 
 // ---- Text ----
@@ -214,9 +187,10 @@ $("words-form").addEventListener("submit", async (event) => {
   }
   if (text === item?.text) return;
   const size = item ? letterSize(item) : LETTERS;
-  const { lines, width, height } = await measureLabel(text, size, markSpace(photo).width * 0.92);
+  const space = markSpace(photo);
+  const { lines, width, height } = await measureLabel(text, size, space.width * 0.92);
   if (photo !== target) return;
-  const points = item ? fit(item.points[0], item.points[1], width, height) : centred(width, height);
+  const points = item ? fit(space, item.points[0], item.points[1], width, height) : centred(width, height);
   const mark = { tool: "text", color: item?.color ?? chosen("color"), text, lines, points };
   commit(item ? swap(item, mark) : [...(photo.marks ?? []), mark], mark);
 });

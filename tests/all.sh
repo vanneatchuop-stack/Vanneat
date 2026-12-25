@@ -1,8 +1,9 @@
 #!/bin/bash
 # Checks the whole app: the server, the pages on a phone, and the finished PDF.
 #
-#   ./tests/all.sh            every check, about half a minute
-#   ./tests/all.sh devices    also opens every page on 17 kinds of screen
+#   ./tests/all.sh                     every check, about half a minute
+#   ./tests/all.sh devices             also opens every page on 17 kinds of screen
+#   ./tests/all.sh devices pictures    and keeps a picture of each of them
 #
 # Needs Node and Google Chrome. Everything runs on this computer with a made-up bot
 # token: nothing is sent to Telegram and the live bot is not touched. The work happens
@@ -23,18 +24,20 @@ done
 (cd "$PROJECT" && npm run --silent build -- --log-level=error) || exit 1
 "$PROJECT/node_modules/.bin/esbuild" project/client/raster.js --bundle --global-name=R --format=iife --outfile=raster.js --allow-overwrite --log-level=error || exit 1
 
+NODE=$(npx --yes -p node@22 which node) || exit 1
 run() { # run <name> <file> [options]
-  npx --yes -p node@22 node --no-warnings --import ./hook.mjs "${@:2}" >"$1.log" 2>&1 || echo "FAIL $1 stopped early" >>"$1.log"
+  "$NODE" --no-warnings --import ./hook.mjs "${@:2}" >"$1.log" 2>&1 || echo "FAIL $1 stopped early" >>"$1.log"
 }
 names=(server layout clip drag)
 run server server.mjs & run layout layout.mjs & run clip clip.mjs & run drag drag.mjs 24 &
 for file in run-?.mjs; do names+=("${file%.mjs}"); run "${file%.mjs}" "$file" & done
 if [ "${1:-}" = devices ]; then
+  shots=${2:+shots}
   names+=(devices-1 devices-2 devices-3 devices-4)
-  run devices-1 devices.mjs fold,small,android,iphone,max shots &
-  run devices-2 devices.mjs bigtext,sideSmall,side,desk shots &
-  run devices-3 devices.mjs deskwide,foldopen,ipad,ipadside shots &
-  run devices-4 devices.mjs split,kmphone,dark,kmsmall shots &
+  run devices-1 devices.mjs fold,small,android,iphone,max $shots &
+  run devices-2 devices.mjs bigtext,sideSmall,side,desk $shots &
+  run devices-3 devices.mjs deskwide,foldopen,ipad,ipadside $shots &
+  run devices-4 devices.mjs split,kmphone,dark,kmsmall $shots &
 fi
 wait
 

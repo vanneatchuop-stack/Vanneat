@@ -5,7 +5,9 @@
 #
 # This leaves the bot's messages alone, so another program can keep running the
 # same bot. Add --take-over-messages only for a bot that nothing else runs: every
-# message then goes to this Worker, and any other program stops receiving them.
+# message then goes to this Worker, and any other program stops receiving them. It
+# also gets the texts in bot/, which people see before they press Start and on the
+# bot's profile page.
 set -euo pipefail
 cd "$(dirname "$0")"
 URL="${1:?Usage: ./setup.sh <worker-url> [--take-over-messages]}"
@@ -32,5 +34,7 @@ if [[ "$MODE" == "--take-over-messages" ]]; then
   printf %s "$SECRET" | secret WEBHOOK_SECRET
   telegram setWebhook --data-urlencode "url=$URL/webhook" \
     --data-urlencode "secret_token=$SECRET" --data-urlencode 'allowed_updates=["message","my_chat_member","callback_query"]'
+  telegram setMyDescription --data-urlencode "description@bot/start-page.txt"
+  telegram setMyShortDescription --data-urlencode "short_description@bot/profile.txt"
 fi
 echo "Done. Open the bot in Telegram and tap Report next to the message box."

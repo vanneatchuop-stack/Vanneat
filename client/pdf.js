@@ -1,4 +1,6 @@
-import { LineCapStyle, PDFDocument, PDFName, PDFRawStream, PDFString, rgb } from "pdf-lib";
+import {
+  LineCapStyle, PDFDocument, PDFName, PDFRawStream, PDFString, clip, endPath, popGraphicsState, pushGraphicsState, rectangle, rgb,
+} from "pdf-lib";
 import { embedLatin, isLatin } from "./font.js";
 import { GAP, PAPERS, arrange } from "./layout.js";
 import { COLORS, FRAME_WIDTH, LINE_WIDTH, markPath, markSpace } from "./marks.js";
@@ -150,7 +152,7 @@ const hexColor = (hex) => rgb(...hex.match(/\w\w/g).map((part) => parseInt(part,
 // among them are already in the PDF, as inserted.
 function drawMarks(page, marks, inserted, image, x, top, width) {
   const scale = width / markSpace(image).width;
-  for (const mark of marks ?? []) {
+  for (const mark of marks) {
     if (inserted.has(mark)) {
       const [x1, y1, x2, y2] = mark.points.map((value) => value * scale);
       const place = { x: x + x1, y: top - y2, width: x2 - x1, height: y2 - y1 };
@@ -168,12 +170,21 @@ function drawMarks(page, marks, inserted, image, x, top, width) {
 // Draws on a page of the PDF and keeps every step, so that the preview can repeat them.
 function recorded(page) {
   const steps = [];
+  let edge = null;
   const record = (name) => (...args) => {
     page[name](...args);
-    steps.push([name, ...args]);
+    steps.push({ name, args, edge });
   };
   return {
     ...page.getSize(), steps, node: page.node,
+    // Whatever draw() draws ends at the edge of this box.
+    inside(box, draw) {
+      page.pushOperators(pushGraphicsState(), rectangle(box.x, box.y, box.width, box.height), clip(), endPath());
+      edge = box;
+      draw();
+      edge = null;
+      page.pushOperators(popGraphicsState());
+    },
     drawText: record("drawText"), drawImage: record("drawImage"), drawLine: record("drawLine"),
     drawRectangle: record("drawRectangle"), drawSvgPath: record("drawSvgPath"),
   };
@@ -192,7 +203,7 @@ export async function readPhotos(pdf) {
 // report: { paper, perPage, title, details, summary, date, logos,
 // photos: [{ jpeg, caption, taken, place, marks }], signers: [{ role, name }],
 // labels: { number(n), page(i, n), summary, sign } }
-// Returns { pdf, pages: [{ width, height, steps }] }. preview.js can show the pages.
+// Returns { pdf, pages: [{ width, height, steps: [{ name, args, edge }] }] }. preview.js can show the pages.
 export async function createPdf({ paper, perPage, title, details, summary, date, logos, photos, signers, labels }) {
   const [pageWidth, pageHeight] = PAPERS[paper];
   const fullWidth = pageWidth - MARGIN * 2;
@@ -288,11 +299,10 @@ export async function createPdf({ paper, perPage, title, details, summary, date,
         const beside = photoWidth !== undefined; // the words, and not below the photo
         const area = photoWidth ?? width;
         const size = image.scaleToFit(area, height);
-        const left = x + (area - size.width) / 2;
-        const low = y - (height + size.height) / 2;
+        const place = { x: x + (area - size.width) / 2, y: y - (height + size.height) / 2, ...size };
         page.drawRectangle({ x, y: y - height, width: area, height, color: BACKDROP });
-        page.drawImage(image, { x: left, y: low, ...size });
-        drawMarks(page, marks, inserted, image, left, low + size.height, size.width);
+        page.drawImage(image, place);
+        if (marks?.length) page.inside(place, () => drawMarks(page, marks, inserted, image, place.x, place.y + place.height, place.width));
         const [wordsX, wordsY, wordsWidth] = beside ? [x + area, y, width - area] : [x, y - height, width];
         const caption = words(wordsWidth);
         await caption.draw(page, wordsX + PAD, wordsY - PAD);

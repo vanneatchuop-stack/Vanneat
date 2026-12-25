@@ -27,6 +27,8 @@
   <symbol id="i-rectangle" viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="1"/></symbol>
   <symbol id="i-pen" viewBox="0 0 24 24"><path d="M3 16c3-9 6-11 7-8s-3 9 0 9 4-7 7-7 1 5 4 5"/></symbol>
   <symbol id="i-text" viewBox="0 0 24 24"><path d="M5 8V5h14v3M12 5v14M9 19h6"/></symbol>
+  <symbol id="i-crop" viewBox="0 0 24 24"><path d="M7 2.5V17h14.5M2.5 7H17v14.5"/></symbol>
+  <symbol id="i-turn" viewBox="0 0 24 24"><rect x="3" y="11" width="11" height="10" rx="1.5"/><path d="M8 6h6a5 5 0 0 1 5 5v3M16 11.5l3 3 3-3"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
 </svg>
 
@@ -151,6 +153,7 @@
     <img id="preview" alt="">
     <svg id="preview-marks" class="marks"></svg>
     <div class="photo-tools">
+      <button id="crop-open" type="button" data-label="crop"><svg><use href="#i-crop"/></svg></button>
       <button id="text-open" type="button" data-label="addText"><svg><use href="#i-text"/></svg></button>
       <label class="pick"><input id="picture-open" type="file" accept="image/*" data-label="addPicture"><svg><use href="#i-image"/></svg></label>
       <button id="draw-open" type="button" data-label="draw"><svg><use href="#i-edit"/></svg></button>
@@ -185,7 +188,25 @@
   </div>
 </dialog>
 
-<dialog id="draw">
+<dialog id="crop" class="editor" data-label="crop">
+  <header>
+    <button id="crop-reset" class="link" type="button" data-t="original"></button>
+    <button id="crop-done" class="link" type="button" data-t="done"></button>
+  </header>
+  <div class="board">
+    <canvas id="crop-photo"></canvas>
+    <svg id="crop-marks" class="marks"></svg>
+    <svg id="crop-frame" class="marks"></svg>
+  </div>
+  <div class="tools">
+    <div>
+      <button id="turn-left" type="button" data-label="turnLeft"><svg><use href="#i-turn"/></svg></button>
+      <button id="turn-right" type="button" data-label="turnRight"><svg><use href="#i-turn"/></svg></button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="draw" class="editor" data-label="draw">
   <header>
     <button id="draw-undo" class="link" type="button" data-t="drawUndo"></button>
     <button id="draw-clear" class="link" type="button" data-t="drawClear"></button>

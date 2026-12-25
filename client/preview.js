@@ -1,4 +1,5 @@
 import { cssColor, fileOf } from "./pdf.js";
+import { loadImage } from "./photo.js";
 
 // Shows the pages that createPdf made. Phones cannot show a PDF inside an app, so this
 // repeats on a canvas every step that drew the PDF.
@@ -6,18 +7,6 @@ const SCALE = 2.5; // pixels per point, sharp enough to read when the page is ma
 const QUALITY = 0.92;
 
 let latest = 0; // pages that are still being drawn are dropped when others are wanted
-
-async function load(file) {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = new Image();
-    img.src = url;
-    await img.decode();
-    return img;
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
 
 // In a PDF, y counts from the bottom of the page. Each of these starts with the canvas's
 // origin at the step's x and y, and y counting down from there.
@@ -28,7 +17,7 @@ const steps = {
     ctx.fillText(text, 0, 0);
   },
   async drawImage(ctx, [image, { width, height }]) {
-    ctx.drawImage(await load(fileOf(image)), 0, -height, width, height);
+    ctx.drawImage(await loadImage(fileOf(image)), 0, -height, width, height);
   },
   drawRectangle(ctx, [{ width, height, color, borderColor, borderWidth }]) {
     if (color) {
@@ -64,10 +53,15 @@ async function picture(canvas, page) {
   const ctx = canvas.getContext("2d");
   ctx.fontKerning = "none"; // as in the PDF
   ctx.textRendering = "optimizeSpeed"; // no joined letters such as fi
-  for (const [name, ...args] of page.steps) {
+  for (const { name, args, edge } of page.steps) {
     const { x, y } = args.at(-1).start ?? args.at(-1);
     ctx.save();
     ctx.scale(SCALE, SCALE);
+    if (edge) {
+      ctx.beginPath();
+      ctx.rect(edge.x, page.height - edge.y - edge.height, edge.width, edge.height);
+      ctx.clip();
+    }
     ctx.translate(x, page.height - y);
     await steps[name](ctx, args);
     ctx.restore();

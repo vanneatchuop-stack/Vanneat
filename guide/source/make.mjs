@@ -16,13 +16,13 @@ const TITLE = "Photo Report guide, Khmer";
 // Each step is as high as the piece of the app next to it. The words of an icon: [icon, words].
 const STEPS = [
   { height: 262, words: "ស្កេន ចុច Start<br>រួចរង់ចាំការអនុម័ត" },
-  { height: 216, piece: "form", words: "ចុច Report<br>រួចបញ្ចូលចំណងជើង", about: "ឡូហ្គោ គម្រោង និងទីតាំង",
+  { height: 204, piece: "form", words: "ចុច Report<br>រួចបញ្ចូលចំណងជើង", about: "ឡូហ្គោ គម្រោង និងទីតាំង",
     rows: [[["logo", "ឡូហ្គោ"], ["pin", "ទីតាំង"]], [["folder", "គម្រោងដែលបានរក្សាទុក"]]] },
   { height: 184, piece: "photos", words: "បន្ថែមរូបថត", about: "រូបថត និងប៊ូតុងកាមេរ៉ា",
     rows: [[["camera", "ថតរូប"], ["image", "ជ្រើសរើស"]], [["quick", "ការពិពណ៌នាដែលមានស្រាប់"]], [["drag", "អូសដើម្បីប្តូរលំដាប់"]]] },
-  { height: 196, piece: "photo", words: "ចុចលើរូបថត<br>ដើម្បីសរសេរ ឬគូរ", about: "រូបថតមានអក្សរ និងព្រួញ",
-    rows: [[["text", "អក្សរ"], ["image", "រូបភាព"]], [["edit", "ព្រួញ រង្វង់ និងចតុកោណ"]]] },
-  { height: 177, piece: "send", words: "ចុច បង្កើត PDF<br>ពិនិត្យ រួចចុច ផ្ញើ", about: "ទំព័រ PDF និងប៊ូតុងផ្ញើ",
+  { height: 218, piece: "photo", words: "ចុចលើរូបថត<br>ដើម្បីកែ ឬគូរ", about: "រូបថតមានអក្សរ និងព្រួញ",
+    rows: [[["crop", "បង្វិល និងច្រឹប"]], [["text", "អក្សរ"], ["image", "រូបភាព"]], [["edit", "ព្រួញ រង្វង់ និងចតុកោណ"]]] },
+  { height: 167, piece: "send", words: "ចុច បង្កើត PDF<br>ពិនិត្យ រួចចុច ផ្ញើ", about: "ទំព័រ PDF និងប៊ូតុងផ្ញើ",
     rows: [[["clock", "របាយការណ៍ដែលបានផ្ញើ"]]] },
 ];
 const GAP = 12, WIDTH = 356; // of the pieces on the page
@@ -35,7 +35,7 @@ await withPhone(async (open, browser) => {
   const shoot = async (piece, top) => {
     const height = STEPS.find((step) => step.piece === piece).height * (PHONE / WIDTH);
     await page.waitForTimeout(500);
-    await page.screenshot({ path: `${folder}/guide-${piece}.png`, clip: { x: 0, y: top(await page.viewportSize().height - height), width: PHONE, height } });
+    await page.screenshot({ path: `${folder}/guide-${piece}.png`, clip: { x: 0, y: top(height), width: PHONE, height } });
   };
   const topOf = (selector) => page.locator(selector).evaluate((e) => e.getBoundingClientRect().top);
 
@@ -45,13 +45,13 @@ await withPhone(async (open, browser) => {
   await shoot("photos", () => card - 7);
   await page.locator("#photos .thumb").first().click();
   await page.waitForTimeout(500);
-  const button = await topOf("#text-open");
-  await shoot("photo", () => button + 62 - 196 * (PHONE / WIDTH));
+  const tools = await topOf(".photo-tools");
+  await shoot("photo", (height) => tools + 62 - height); // down to the end of the photo
   await page.locator("#sheet-close").click();
   await page.setViewportSize({ width: PHONE, height: 640 });
   await page.locator("#submit").click();
   await page.waitForFunction(() => [...document.querySelectorAll("#sheets img")].some((img) => img.naturalWidth));
-  await shoot("send", (bottom) => bottom);
+  await shoot("send", (height) => page.viewportSize().height - height);
 
   const symbols = read("../../public/index.html");
   const icon = (name) => {

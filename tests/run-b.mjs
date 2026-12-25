@@ -32,7 +32,7 @@ await drag([.15,.35],[.5,.5]);ok('arrow',await marks()===1);
 await page.check('input[value=circle]');await page.check('input[value=yellow]');await drag([.45,.42],[.8,.6]);
 await page.check('input[value=pen]');await page.check('input[value=blue]');await drag([.1,.6],[.2,.55],[.3,.62],[.4,.56]);ok('three marks',await marks()===3);
 await page.check('input[value=arrow]');await drag([.5,.5],[.505,.5]);ok('a tap is no arrow',await marks()===3);
-await drag([.5,.5],[1.4,1.4]);{const inside=await page.evaluate(()=>{const s=document.querySelector('#draw-marks'),v=s.viewBox.baseVal;const n=s.lastChild.getAttribute('d').match(/L (\d+) (\d+)/);return +n[1]<=v.width&&+n[2]<=v.height});ok('stays on the photo',inside)}
+await drag([.5,.5],[1.4,1.4]);{const inside=await page.evaluate(()=>{const s=document.querySelector('#draw-marks'),v=s.viewBox.baseVal;const n=[...s.querySelectorAll('path')].at(-1).getAttribute('d').match(/L (\d+) (\d+)/);return +n[1]<=v.width&&+n[2]<=v.height});ok('stays on the photo',inside)}
 await page.click('#draw-undo');ok('undo mark',await marks()===3);await page.click('#draw-clear');ok('clear',await marks()===0);await page.click('#draw-undo');ok('undo clear',await marks()===3);
 await page.waitForTimeout(100);await page.screenshot({path:'8-draw.png'});
 await page.evaluate(()=>back_());ok('back closes drawing only',!(await page.evaluate(()=>document.querySelector('#draw').open))&&await page.evaluate(()=>document.querySelector('#sheet').open&&backShown===1));
