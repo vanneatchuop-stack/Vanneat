@@ -1,4 +1,5 @@
-import { PDFDocument, PDFString, StandardFonts, rgb } from "pdf-lib";
+import { LineCapStyle, PDFDocument, PDFName, PDFRawStream, PDFString, StandardFonts, rgb } from "pdf-lib";
+import { COLORS, LINE_WIDTH, markPath, markSpace } from "./marks.js";
 
 const PAGE = [841.89, 595.28]; // A4 landscape
 const MARGIN = 30;
@@ -114,7 +115,29 @@ function stampLine(doc, font, taken, place) {
   };
 }
 
-// report: { title, details, logo, photos: [{ jpeg, caption, taken, place }], labels: { photo(n), page(i, n) } }
+const hexColor = (hex) => rgb(...hex.match(/\w\w/g).map((part) => parseInt(part, 16) / 255));
+
+// Draws the marks over a photo whose top left corner is at x, top.
+function drawMarks(page, marks, image, x, top, width) {
+  const scale = width / markSpace(image).width;
+  for (const mark of marks ?? []) {
+    page.drawSvgPath(markPath(mark), {
+      x, y: top, scale, borderColor: hexColor(COLORS[mark.color]), borderWidth: LINE_WIDTH,
+      borderLineCap: LineCapStyle.Round,
+    });
+  }
+}
+
+// Takes the photos back out of a PDF made by createPdf, in their original order.
+export async function readPhotos(pdf) {
+  const doc = await PDFDocument.load(pdf);
+  return doc.context.enumerateIndirectObjects()
+    .filter(([, obj]) => obj instanceof PDFRawStream && obj.dict.get(PDFName.of("Filter")) === PDFName.of("DCTDecode"))
+    .sort(([a], [b]) => a.objectNumber - b.objectNumber)
+    .map(([, obj]) => obj.contents.slice().buffer);
+}
+
+// report: { title, details, logo, photos: [{ jpeg, caption, taken, place, marks }], labels: { photo(n), page(i, n) } }
 export async function createPdf({ title, details, logo, photos, labels }, rasterText) {
   const doc = await PDFDocument.create();
   doc.setTitle(title);
@@ -127,14 +150,17 @@ export async function createPdf({ title, details, logo, photos, labels }, raster
   const headWidth = WIDTH - (mark ? markSize.width + 20 : 0);
   const heading = await text(bold, title, { size: 20, width: headWidth, bold: true });
   const meta = await text(body, details, { size: 10, width: headWidth, color: MUTED });
-  const cells = await Promise.all(photos.map(async ({ jpeg, caption, taken, place }, i) => {
+  const images = [];
+  for (const { jpeg } of photos) images.push(await doc.embedJpg(jpeg)); // in order, for readPhotos
+  const cells = await Promise.all(photos.map(async ({ caption, taken, place, marks }, i) => {
     const label = await text(bold, labels.photo(i + 1), {
       size: 8, width: COL_W - PAD * 2, color: MUTED, bold: true,
     });
     const stamp = stampLine(doc, body, taken, place);
     const words = await text(body, caption, { size: 10, width: COL_W - PAD * 2 });
     return {
-      image: await doc.embedJpg(jpeg),
+      image: images[i],
+      marks,
       textHeight: PAD * 2 + label.height + stamp.height + words.height,
       drawText(page, x, top) {
         label.draw(page, x + PAD, top - PAD);
@@ -180,11 +206,10 @@ export async function createPdf({ title, details, logo, photos, labels }, raster
         const x = MARGIN + col * (COL_W + GAP);
         const size = cell.image.scaleToFit(COL_W, imgH);
         page.drawRectangle({ x, y: y - imgH, width: COL_W, height: imgH, color: BACKDROP });
-        page.drawImage(cell.image, {
-          x: x + (COL_W - size.width) / 2,
-          y: y - (imgH + size.height) / 2,
-          ...size,
-        });
+        const left = x + (COL_W - size.width) / 2;
+        const bottom = y - (imgH + size.height) / 2;
+        page.drawImage(cell.image, { x: left, y: bottom, ...size });
+        drawMarks(page, cell.marks, cell.image, left, bottom + size.height, size.width);
         cell.drawText(page, x, y - imgH);
         page.drawRectangle({
           x, y: y - height, width: COL_W, height, borderColor: RULE, borderWidth: 0.75,

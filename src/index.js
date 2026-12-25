@@ -2,6 +2,8 @@ export { Directory } from "./directory.js";
 
 const MAX_PDF_BYTES = 20 * 1024 * 1024;
 const LOGIN_MAX_AGE = 24 * 60 * 60; // seconds
+const MAX_INFO_BYTES = 1024 * 1024;
+const HISTORY_PAGE = 30;
 const MAX_GROUP_CHECKS = 40; // Cloudflare's free plan allows 50 outgoing calls per request
 
 // Everything in public/ (the mini app) is served before this code runs.
@@ -19,6 +21,8 @@ export default {
       if (!access.allowed) return new Response("This bot is for team members only.", { status: 403 });
       if (pathname === "/api/setup") return setup(env, user, access);
       if (pathname === "/api/report") return report(request, env, user, access);
+      if (pathname === "/api/history") return history(request, env, user, access);
+      if (pathname.startsWith("/api/history/")) return pastReport(request, env, user, access, pathname);
     }
     return new Response("Not found", { status: 404 });
   },
@@ -159,17 +163,27 @@ async function setup(env, user, { owner, groups }) {
 }
 
 // Receives the finished PDF, sends it to the user's own chat and then to their group.
+// The body is the report's details as JSON, x-info-size bytes long, followed by the PDF.
 async function report(request, env, user, { groups }) {
-  if (Number(request.headers.get("content-length")) > MAX_PDF_BYTES) return tooLarge();
-  const pdf = await request.arrayBuffer();
+  const tooLarge = () => new Response("The report is too large. Use fewer photos.", { status: 413 });
+  const infoSize = Number(request.headers.get("x-info-size"));
+  if (infoSize > MAX_INFO_BYTES || Number(request.headers.get("content-length")) > MAX_PDF_BYTES + MAX_INFO_BYTES) {
+    return tooLarge();
+  }
+  const body = await request.arrayBuffer();
+  const pdf = body.slice(infoSize);
   if (pdf.byteLength > MAX_PDF_BYTES) return tooLarge();
-  const info = readInfo(request.headers.get("x-report"));
+  const info = readInfo(body.slice(0, infoSize));
   if (!info || new TextDecoder().decode(pdf.slice(0, 5)) !== "%PDF-") {
     return new Response("That is not a report.", { status: 400 });
   }
-  const { id, number, title, date, group } = info;
+  const { id, number, title, date, author, group, details } = info;
   if (group && !groups.some((g) => g.id === group)) {
     return new Response("You are not in that group.", { status: 410 });
+  }
+  const earlier = await directory(env).report(id);
+  if (earlier && earlier.user_id !== user.id) {
+    return new Response("Only its author can change a report.", { status: 400 });
   }
   const scope = group ? `group:${group}` : `user:${user.id}`;
   if (number && !(await directory(env).claim(scope, number, id))) {
@@ -179,9 +193,9 @@ async function report(request, env, user, { groups }) {
   const form = new FormData();
   form.set("chat_id", String(user.id));
   form.set("document", new Blob([pdf], { type: "application/pdf" }), fileName([number, title, date]));
-  let message;
+  let fileId;
   try {
-    message = await telegram(env, "sendDocument", form);
+    fileId = (await telegram(env, "sendDocument", form)).document.file_id;
   } catch (err) {
     console.error("send failed", err);
     return new Response("Telegram did not accept the report. Send /start to the bot, then try again.", { status: 502 });
@@ -190,33 +204,86 @@ async function report(request, env, user, { groups }) {
   let posted = false;
   if (group) {
     try {
-      await telegram(env, "sendDocument", {
-        chat_id: group,
-        document: message.document.file_id,
-        caption: [title, number].filter(Boolean).join("\n"),
-      });
+      await telegram(env, "sendDocument", { chat_id: group, document: fileId, caption: caption(title, number) });
       posted = true;
     } catch (err) {
       console.error("group post failed", err);
     }
   }
+  try {
+    await directory(env).saveReport({
+      id, userId: user.id, number, title, date, fileId, details,
+      group: posted ? group : "", // the team only sees what was really posted
+      author: author || user.first_name || "",
+    });
+  } catch (err) {
+    console.error("history not saved", err); // the report itself has been sent
+  }
   return Response.json({ posted, last: await directory(env).last(scope) });
 }
 
-const tooLarge = () => new Response("The report is too large. Use fewer photos.", { status: 413 });
+const caption = (title, number) => [title, number].filter(Boolean).join("\n");
 
-// The report's details travel in a header, next to the PDF itself.
-function readInfo(header) {
+function readInfo(bytes) {
   try {
-    const info = JSON.parse(decodeURIComponent(header));
+    const info = JSON.parse(new TextDecoder().decode(bytes));
     const text = (key, max) => String(info[key] ?? "").trim().slice(0, max);
+    if (!text("id", 64)) return null;
     return {
-      id: text("id", 64), number: text("number", 40), title: text("title", 200),
-      date: text("date", 10), group: text("group", 32),
+      id: text("id", 64), number: text("number", 40), title: text("title", 200), date: text("date", 10),
+      author: text("author", 80), group: text("group", 32), details: JSON.stringify(info.details ?? {}),
     };
   } catch {
     return null;
   }
+}
+
+// ---- Sent reports ----
+
+async function history(request, env, user, { groups }) {
+  const { before } = await request.json().catch(() => ({}));
+  const found = await directory(env).reports(
+    user.id, groups.map((g) => g.id), Number(before) || Date.now() + 1, HISTORY_PAGE + 1,
+  );
+  const titles = new Map(groups.map((g) => [g.id, g.title]));
+  return Response.json({
+    more: found.length > HISTORY_PAGE,
+    reports: found.slice(0, HISTORY_PAGE).map((r) => ({
+      id: r.id, number: r.number, title: r.title, date: r.date, author: r.author, sentAt: r.sent_at,
+      group: titles.get(r.group_id) ?? "", mine: r.user_id === user.id,
+    })),
+  });
+}
+
+// Sends one earlier report to the user's chat again, or returns what the app needs to open it.
+async function pastReport(request, env, user, { groups }, pathname) {
+  const { id } = await request.json().catch(() => ({}));
+  const found = id && (await directory(env).report(String(id)));
+  if (!found || (found.user_id !== user.id && !groups.some((g) => g.id === found.group_id))) {
+    return new Response("Report not found.", { status: 404 });
+  }
+  try {
+    if (pathname === "/api/history/send") {
+      await telegram(env, "sendDocument", {
+        chat_id: user.id, document: found.file_id, caption: caption(found.title, found.number),
+      });
+      return new Response("ok");
+    }
+    if (pathname === "/api/history/details") {
+      const { id, number, title, date, author, group_id: group } = found;
+      return Response.json({ ...JSON.parse(found.details), id, number, title, date, author, group });
+    }
+    if (pathname === "/api/history/pdf") {
+      const { file_path } = await telegram(env, "getFile", { file_id: found.file_id });
+      const file = await fetch(`https://api.telegram.org/file/bot${env.TELEGRAM_BOT_TOKEN}/${file_path}`);
+      if (!file.ok) throw new Error(`file download failed: ${file.status}`);
+      return new Response(file.body, { headers: { "content-type": "application/pdf" } });
+    }
+  } catch (err) {
+    console.error("past report failed", err);
+    return new Response("Telegram could not provide the report.", { status: 502 });
+  }
+  return new Response("Not found", { status: 404 });
 }
 
 function fileName(parts) {

@@ -1,6 +1,10 @@
 import { createPdf } from "./pdf.js";
 import { rasterText } from "./raster.js";
 import { loadDraft, saveDraft } from "./draft.js";
+import { api, sendReport } from "./api.js";
+import { openDrawing } from "./draw.js";
+import { loadHistory, setUpHistory } from "./history.js";
+import { showMarks } from "./marks.js";
 import { currentPlace, formatPlace, formatTaken, readStamp, toJpeg, toLogo } from "./photo.js";
 import { makeSortable } from "./reorder.js";
 import { getLanguage, hasText, setLanguage, setText, t, translate } from "./i18n.js";
@@ -53,8 +57,9 @@ function markInvalid(el, key) {
 const clearInvalid = () => form.querySelectorAll(".invalid").forEach((el) => el.classList.remove("invalid"));
 
 function show(screen) {
-  for (const el of [form, $("done"), $("outside"), $("private")]) el.hidden = el !== screen;
+  for (const el of [form, $("done"), $("history"), $("outside"), $("private")]) el.hidden = el !== screen;
   scrollTo(0, 0);
+  showBackButton();
 }
 
 // ---- Draft ----
@@ -116,14 +121,9 @@ function startOver() {
 
 async function loadDirectory() {
   try {
-    const res = await fetch("/api/setup", { method: "POST", headers: { "x-init-data": tg.initData } });
-    if (res.status === 403) {
-      show($("private"));
-      return;
-    }
-    if (!res.ok) throw new Error(await res.text());
-    directory = await res.json();
+    directory = await (await api("setup")).json();
   } catch (err) {
+    if (err.status === 403) show($("private"));
     console.warn("groups not loaded", err); // the app still works without them
     return;
   }
@@ -198,7 +198,7 @@ $("logo-remove").addEventListener("click", () => {
 
 // ---- Photos ----
 
-// photo: { jpeg, taken, place }
+// photo: { jpeg, taken, place, marks }
 function setPhoto(card, photo) {
   const img = card.querySelector("img");
   if (img.src) URL.revokeObjectURL(img.src);
@@ -206,11 +206,24 @@ function setPhoto(card, photo) {
   card.photo = photo;
 }
 
+// Draws the marks as the thumbnail and the large photo show them: cropped and whole.
+function refreshMarks(card) {
+  const small = card.querySelector(".marks");
+  small.setAttribute("preserveAspectRatio", "xMidYMid slice");
+  showMarks(small, card.photo);
+  if (card === selected) showMarks($("preview-marks"), card.photo);
+}
+
 function addCard({ caption = "", ...photo }) {
   const card = $("card").content.firstElementChild.cloneNode(true);
   translate(card);
   setPhoto(card, photo);
   captionBox(card).value = caption;
+  card.querySelector("img").addEventListener("load", ({ target }) => {
+    card.photo.width = target.naturalWidth;
+    card.photo.height = target.naturalHeight;
+    refreshMarks(card);
+  });
   card.querySelector(".thumb").addEventListener("click", () => openSheet(card));
   makeSortable(card, card.querySelector(".handle"), {
     bottomBar: bar,
@@ -267,12 +280,13 @@ function openSheet(card) {
   const { taken, place } = card.photo;
   if (taken || place) $("sheet-stamp").textContent = [formatTaken(taken), formatPlace(place)].filter(Boolean).join("   ");
   else setText($("sheet-stamp"), "noStamp");
+  showMarks($("preview-marks"), card.photo);
   $("sheet-caption").value = captionBox(card).value;
   $("previous").disabled = !card.previousElementSibling;
   $("next").disabled = !card.nextElementSibling;
   if (!sheet.open) {
     sheet.showModal();
-    tg.BackButton?.show();
+    showBackButton();
   }
 }
 
@@ -309,9 +323,72 @@ sheet.addEventListener("click", (event) => {
   if (event.target === sheet && event.clientY < box.top) sheet.close(); // tapped outside
 });
 sheet.addEventListener("close", () => {
-  tg.BackButton?.hide();
+  showBackButton();
   selected.scrollIntoView({ block: "nearest" });
 });
+
+$("draw-open").addEventListener("click", () => {
+  const card = selected;
+  openDrawing(card.photo, $("preview").src, () => {
+    refreshMarks(card);
+    changed();
+  });
+  showBackButton();
+});
+$("draw").addEventListener("close", showBackButton);
+
+// ---- Telegram's back button closes whatever is on top ----
+
+function topLayer() {
+  if ($("draw").open) return () => $("draw").close();
+  if (sheet.open) return () => sheet.close();
+  if (!$("history").hidden) return leaveHistory;
+  return null;
+}
+
+function showBackButton() {
+  if (topLayer()) tg?.BackButton?.show();
+  else tg?.BackButton?.hide();
+}
+
+// ---- Sent reports ----
+
+function openHistory() {
+  show($("history"));
+  loadHistory();
+}
+
+const leaveHistory = () => (sent ? showSent(false) : show(form));
+
+const confirmed = (key) => new Promise((resolve) => tg.showConfirm(t(key).join("\n"), resolve));
+
+// Fills the form from a sent report, either to correct it or as the start of a new one.
+async function openReport(report, asNew) {
+  const busyWithAnother = !sent && report.id !== reportId && (list.children.length || fields.title.value);
+  if (busyWithAnother && !(await confirmed("confirmReplace"))) return;
+  await startOver();
+  fields.title.value = report.title;
+  fields.location.value = report.location ?? "";
+  $("stamp").checked = report.stamp ?? true;
+  report.photos.forEach(addCard);
+  if (!asNew) {
+    reportId = report.id;
+    numberFixed = true;
+    fields.number.value = report.number;
+    fields.date.value = report.date;
+    fields.author.value = report.author;
+    group = directory?.groups.find((g) => g.id === report.group) ?? null;
+    showGroups();
+  }
+  changed();
+  await save();
+  show(form);
+}
+
+setUpHistory({ open: openReport, refused: () => show($("private")) });
+$("open-history").addEventListener("click", openHistory);
+$("done-history").addEventListener("click", openHistory);
+$("history-back").addEventListener("click", leaveHistory);
 
 // ---- Report ----
 
@@ -333,24 +410,6 @@ const pdfLabels = {
   photo: (n) => t("photoNumber", n).join(" / "),
   page: (i, n) => t("pageNumber", i, n).join(" / "),
 };
-
-// XMLHttpRequest, because fetch cannot report upload progress.
-function send(pdf, info, onProgress) {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open("POST", "/api/report");
-    xhr.setRequestHeader("content-type", "application/pdf");
-    xhr.setRequestHeader("x-init-data", tg.initData);
-    xhr.setRequestHeader("x-report", encodeURIComponent(JSON.stringify(info)));
-    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(Math.floor((e.loaded / e.total) * 100));
-    xhr.onload = () =>
-      xhr.status === 200
-        ? resolve(JSON.parse(xhr.responseText))
-        : reject(Object.assign(new Error(xhr.responseText), { status: xhr.status }));
-    xhr.onerror = () => reject(new Error("network error"));
-    xhr.send(pdf);
-  });
-}
 
 form.addEventListener("input", changed);
 form.addEventListener("keydown", (event) => {
@@ -382,12 +441,21 @@ form.addEventListener("submit", async (event) => {
   setText(submit, "creating");
   clearStatus();
   try {
+    const stamp = $("stamp").checked;
     const photos = [...list.children].map(photoOf).map(({ taken, place, ...photo }) =>
-      $("stamp").checked ? { ...photo, taken: formatTaken(taken), place: formatPlace(place) } : photo);
+      stamp ? { ...photo, taken: formatTaken(taken), place: formatPlace(place) } : photo);
     const pdf = await createPdf({ title, details: details(), logo, photos, labels: pdfLabels }, rasterText);
     setText(submit, "sending");
-    const info = { id: reportId, number, title, date: fields.date.value, group: group?.id };
-    const result = await send(pdf, info, (percent) => {
+    const info = {
+      id: reportId, number, title, date: fields.date.value, author: fields.author.value.trim(), group: group?.id,
+      // What the history needs to open this report again; the photos are in the PDF.
+      details: {
+        location: fields.location.value, stamp,
+        photos: [...list.children].map(photoOf).map(({ caption, taken, place, marks }) =>
+          (stamp ? { caption, marks, taken, place } : { caption, marks })),
+      },
+    };
+    const result = await sendReport(info, pdf, (percent) => {
       if (percent < 100) setText(submit, "sendingPercent", percent);
       else setText(submit, "sending");
     });
@@ -425,7 +493,7 @@ function showSent(justNow, posted) {
 }
 
 $("restart").addEventListener("click", () => {
-  tg.showConfirm(t("confirmClear").join("\n"), (ok) => ok && startOver());
+  confirmed("confirmClear").then((ok) => ok && startOver());
 });
 $("languages").addEventListener("change", (event) => {
   setLanguage(event.target.value); // the form's input event then saves it
@@ -439,7 +507,7 @@ $("again").addEventListener("click", async () => {
 });
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && !form.hidden) save();
-  else if (!document.hidden && directory) loadDirectory(); // the bot may have joined a group meanwhile
+  else if (!document.hidden && directory && !form.hidden) loadDirectory(); // the bot may have joined a group meanwhile
 });
 
 // ---- Start ----
@@ -460,7 +528,7 @@ async function start() {
   tg.ready();
   tg.expand();
   tg.disableVerticalSwipes?.(); // scrolling and dragging must not close the app
-  tg.BackButton?.onClick(() => sheet.close());
+  tg.BackButton?.onClick(() => topLayer()?.());
   applyTheme();
   tg.onEvent("themeChanged", applyTheme);
 
