@@ -40,7 +40,7 @@ const STRINGS = {
   another: ["New report", "របាយការណ៍ថ្មី"],
   editReport: ["Edit this report", "កែរបាយការណ៍នេះ"],
   outside: ["Open this in Telegram", "សូមបើកក្នុង Telegram"],
-  outsideNote: ["Send /start to the bot, then tap Create report.", "សូមផ្ញើ /start ទៅ bot រួចចុច បង្កើតរបាយការណ៍។"],
+  outsideNote: ["In the chat with the bot, tap Report next to the message box.", "ក្នុងការជជែកជាមួយ bot សូមចុច Report នៅជិតប្រអប់សារ។"],
   confirmClear: ["Clear the title and all photos?", "សម្អាតចំណងជើង និងរូបថតទាំងអស់មែនទេ?"],
   adding: [(i, n) => `Adding photo ${i} of ${n}…`, (i, n) => `កំពុងបន្ថែមរូបថត ${i}/${n}…`],
   // Problems

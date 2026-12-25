@@ -15,36 +15,48 @@ export function makeSortable(card, handle, { bottomBar, onStep, onDone }) {
     onStep();
   }
 
-  const middle = (el) => {
-    const box = el.getBoundingClientRect();
-    return box.top + box.height / 2;
-  };
+  const middle = (el) => el.offsetTop + el.offsetHeight / 2; // ignores running animations
 
   handle.addEventListener("pointerdown", (event) => {
     if (event.button !== 0) return;
     event.preventDefault();
     handle.setPointerCapture(event.pointerId);
     card.classList.add("dragging");
-    const grip = event.clientY - card.getBoundingClientRect().top;
-    let pointer = event.clientY;
+    const start = event.clientY;
+    const grip = start - card.getBoundingClientRect().top;
+    let pointer = start;
     let frame;
 
-    const follow = () => {
-      if (pointer < EDGE) scrollBy(0, -8);
-      else if (pointer > bottomBar.getBoundingClientRect().top - EDGE) scrollBy(0, 8);
+    const list = card.parentElement;
 
-      card.style.transform = "";
-      const top = pointer - grip;
-      const { previousElementSibling: prev, nextElementSibling: next } = card;
-      if (prev && top < middle(prev)) swap(prev, () => card.after(prev));
-      else if (next && top + card.offsetHeight > middle(next)) swap(next, () => card.before(next));
-      card.style.transform = `translateY(${top - card.getBoundingClientRect().top}px)`;
+    // Keeps the card inside its list and moves it past as many neighbours as needed.
+    const place = () => {
+      const lowest = list.offsetTop + list.offsetHeight - card.offsetHeight;
+      const top = Math.max(list.offsetTop, Math.min(pointer - grip + scrollY, lowest));
+      for (;;) {
+        const { previousElementSibling: prev, nextElementSibling: next } = card;
+        if (prev && top < middle(prev)) swap(prev, () => card.after(prev));
+        else if (next && top + card.offsetHeight > middle(next)) swap(next, () => card.before(next));
+        else break;
+      }
+      card.style.transform = `translateY(${top - card.offsetTop}px)`;
+    };
+    const follow = () => {
+      // Scroll only the way the card is being dragged (it may be picked up near an
+      // edge), and only until the end of the list is in view.
+      const view = list.getBoundingClientRect();
+      const bottom = bottomBar.getBoundingClientRect().top;
+      if (pointer < EDGE && pointer < start && view.top < EDGE) scrollBy(0, -8);
+      else if (pointer > bottom - EDGE && pointer > start && view.bottom > bottom - EDGE) scrollBy(0, 8);
+
+      place();
       frame = requestAnimationFrame(follow);
     };
     const move = (e) => { pointer = e.clientY; };
     handle.addEventListener("pointermove", move);
     handle.addEventListener("lostpointercapture", () => {
       cancelAnimationFrame(frame);
+      place();
       handle.removeEventListener("pointermove", move);
       card.classList.remove("dragging");
       card.style.transform = "";
