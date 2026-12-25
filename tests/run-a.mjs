@@ -1,5 +1,5 @@
 import http from 'node:http';import {readFileSync,writeFileSync,existsSync} from 'node:fs';import {chromium} from 'playwright-core';
-import {pack,call,hook,login,sent,state,env,ok,summary} from './common.mjs';
+import {pack,call,hook,login,sent,state,env,ok,summary,tick,ticked} from './common.mjs';
 const P='./project',good=login(42),user=JSON.stringify({id:42,first_name:'Test',last_name:'User'});
 state.members={'-100':{42:'member'},'-200':{42:'member'}};
 await hook({message:{chat:{id:42,type:'private'},from:{id:42},text:'/start own-code1'}});
@@ -58,7 +58,7 @@ state.fail=()=>true;await page.click('#submit');await page.click('#send');await 
 ok('send failure keeps the PDF ready to send',(await page.textContent('#check-status')).includes('/start')&&await page.isVisible('#check')&&await page.isEnabled('#send')&&(await page.textContent('#send'))==='Send');state.fail=null;await page.click('#check-back');ok('and the form',await page.isVisible('#form')&&await page.locator('#photos li').count()===6);
 for(const l of ['en','km']){await page.check(`[value=${l}]`);
  const txt=await page.evaluate(()=>[...document.querySelectorAll('#form [data-t],#form [data-placeholder]')].map(e=>e.textContent+(e.placeholder??'')).join(' '));
- ok('only '+l,l==='en'?!/[\u1780-\u17ff]/.test(txt):!/[A-Za-z]/.test(txt.replace(/PDF|bot/g,'')));
+ ok('only '+l,l==='en'?!/[\u1780-\u17ff]/.test(txt):!/[A-Za-z]/.test(txt.replace(/PDF|bot|Telegram/g,'')));
  await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:`lang-${l}.png`});
  if(l==='km'){await page.waitForTimeout(700);await page.reload();await page.waitForFunction(()=>document.querySelectorAll('#photos li').length===6);ok('language remembered',await page.isChecked('[value=km]'))}
  // Send without clearing the draft, by failing after the PDF is captured
@@ -83,7 +83,7 @@ const t=Date.now();await page.click('#submit');await page.click('#send');await p
 writeFileSync('many.pdf',sent.at(-1).buf);
 await page.click('#again');await page.fill('#title','x');await page.click('#restart');ok('start over',(await page.inputValue('#title'))==='');
 // Date, place, logo, group, number
-await page.waitForFunction(()=>document.querySelectorAll('#group option').length===3);
+await page.waitForFunction(()=>document.querySelectorAll('#groups label').length===2);
 await page.fill('#title','Column C4 rebar');
 await page.setInputFiles('#picker',['dated.jpg','west.jpg','dateonly.jpg','now.jpg','plain.jpg']);await page.waitForFunction(()=>document.querySelectorAll('#photos li').length===5&&!document.querySelector('#submit').disabled);
 ok('date and place read',(await stamp(0))==='09/03/2025 07:05   11.55640, 104.92820',await stamp(0));ok('south and west',(await stamp(1))==='02/01/2024 23:59   -33.90000, -70.60000');
@@ -97,20 +97,20 @@ await page.evaluate(()=>window.deny=true);ok('location refused',/^\S+ \d\d:\d\d$
 await page.evaluate(()=>{window.asked=0;window.deny=false});await page.click('details summary');await page.uncheck('#stamp');await cam(fresh());ok('switched off: does not ask',await page.evaluate(()=>window.asked)===0);await page.check('#stamp');
 await page.setInputFiles('#logo-file','logo.png');await page.waitForSelector('#logos .logo');
 ok('own number first',(await page.inputValue('#number'))==='003',await page.inputValue('#number'));
-await page.selectOption('#group',{label:'Site team'});ok('group counts from 001',(await page.inputValue('#number'))==='001');
+await tick(page,'Site team');ok('group counts from 001',(await page.inputValue('#number'))==='001');
 await page.fill('#number','A12-009');await page.locator('#send-to').scrollIntoViewIfNeeded();await page.evaluate(()=>scrollTo(0,document.body.scrollHeight));await page.screenshot({path:'6-group.png'});
 await page.click('#submit');await page.click('#send');await page.waitForSelector('#done:visible');await page.screenshot({path:'6-sent.png'});
 ok('posted in group',sent.at(-1).chat_id==='-100'&&sent.at(-1).caption==='Column C4 rebar\nA12-009'&&(await page.textContent('#sent-note')).includes('Site team'));writeFileSync('stamped.pdf',sent.at(-2).buf);
 await page.click('#edit-report');await page.fill('#location','Block 7');await page.click('#submit');await page.click('#send');await page.waitForSelector('#done:visible');ok('correction keeps number',sent.at(-1).caption.endsWith('A12-009'));
 await page.click('#again');ok('number follows group',(await page.inputValue('#number'))==='A12-010');
-{const[h,b]=pack({id:'other',number:'A12-010',title:'x',group:'-100'});await call('/api/report',{'x-init-data':good,...h},b)}
+{const[h,b]=pack({id:'other',number:'A12-010',title:'x',groups:['-100']});await call('/api/report',{'x-init-data':good,...h},b)}
 await page.fill('#title','Clash');await page.setInputFiles('#picker','dated.jpg');await page.waitForFunction(()=>document.querySelectorAll('#photos li').length===1&&!document.querySelector('#submit').disabled);
 let before=sent.length;await page.click('#submit');await page.click('#send');await page.waitForSelector('#status.error:not(:empty)');ok('taken number moves on',(await page.inputValue('#number'))==='A12-011'&&sent.length===before,await page.textContent('#status'));
 state.fail=x=>x.chat_id==='-100';await page.click('#submit');await page.click('#send');await page.waitForSelector('#done:visible');state.fail=null;ok('group refusal is explained',(await page.textContent('#sent-note')).includes('could not be posted'));
-await page.reload();await page.waitForSelector('#done:visible');await page.click('#edit-report');ok('settings remembered',await page.evaluate(()=>document.querySelectorAll('#logos .logo').length===1&&document.querySelector('#stamp').checked)&&(await page.inputValue('#group'))==='-100'&&(await page.inputValue('#number'))==='A12-011');
+await page.reload();await page.waitForSelector('#done:visible');await page.click('#edit-report');ok('settings remembered',await page.evaluate(()=>document.querySelectorAll('#logos .logo').length===1&&document.querySelector('#stamp').checked)&&(await ticked(page)).join()==='Site team'&&(await page.inputValue('#number'))==='A12-011');
 await page.waitForFunction(()=>!document.querySelector('#add-group').hidden);await page.click('#add-group');ok('add to group link',(await page.evaluate(()=>opened))==='https://t.me/Test_bot?startgroup=true');
-state.members['-100'][42]='left';await page.waitForTimeout(500);await page.reload();await page.waitForSelector('#done:visible');await page.click('#edit-report');await page.waitForFunction(()=>document.querySelectorAll('#group option').length===2);ok('left group is dropped',(await page.inputValue('#group'))===''&&(await page.textContent('#status')).includes('no longer available'));
+state.members['-100'][42]='left';await page.waitForTimeout(500);await page.reload();await page.waitForSelector('#done:visible');await page.click('#edit-report');await page.waitForFunction(()=>document.querySelectorAll('#groups label').length===1);ok('left group is dropped',!(await ticked(page)).length&&(await page.textContent('#status')).startsWith('Not available any more: Site team.'));
 await page.click('details summary');await page.click('#logos .logo');ok('logo removed',await page.locator('#logos .logo').count()===0);await page.waitForTimeout(600);
-await page.route('**/api/setup',r=>r.abort());await page.reload();await page.waitForSelector('#form:visible, #done:visible');ok('works without group list',await page.locator('#group option').count()===1&&await page.isHidden('#add-group'));await page.unroute('**/api/setup');if(await page.isVisible('#done'))await page.click('#again');await page.waitForSelector('#form:visible');await page.waitForTimeout(600);
+await page.route('**/api/setup',r=>r.abort());await page.reload();await page.waitForSelector('#form:visible, #done:visible');ok('works without group list',await page.locator('#groups label').count()===0&&await page.isHidden('#add-group'));await page.unroute('**/api/setup');if(await page.isVisible('#done'))await page.click('#again');await page.waitForSelector('#form:visible');await page.waitForTimeout(600);
 ok('no page errors',!errs.length,errs.join());
 await b.close();srv.close();summary();

@@ -1,5 +1,5 @@
 import http from 'node:http';import {readFileSync,writeFileSync,existsSync} from 'node:fs';import {chromium} from 'playwright-core';
-import {pack,call,hook,login,sent,state,env,ok,summary} from './common.mjs';
+import {pack,call,hook,login,sent,state,env,ok,summary,pdfReader} from './common.mjs';
 const P='./project',good=login(42),user=JSON.stringify({id:42,first_name:'Test',last_name:'User'});
 state.members={'-100':{42:'member'},'-200':{42:'member'}};
 await hook({message:{chat:{id:42,type:'private'},from:{id:42},text:'/start own-code1'}});
@@ -23,15 +23,15 @@ const history=async()=>{await page.locator('#open-history:visible,#done-history:
 const names=()=>page.locator('#logos .logo').count(),label=s=>page.getAttribute(s,'aria-label');
 
 // ---- The PDF before it is sent ----
-const pdfjs='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';const reader=await b.newPage();await reader.setContent(`<script src="${pdfjs}pdf.min.js"></script>`);
+const reader=await pdfReader(b);
 const shots=()=>page.evaluate(()=>Promise.all([...document.querySelectorAll('#sheets img')].map(async i=>{const c=document.createElement('canvas');c.width=i.naturalWidth;c.height=i.naturalHeight;c.getContext('2d').drawImage(i,0,0);return c.toDataURL('image/png')})));
 // How much of each page differs from the real PDF, in 6-pixel blocks, so that softer edges do not count.
-const compare=(buf,imgs,name)=>reader.evaluate(async([s,imgs,base])=>{pdfjsLib.GlobalWorkerOptions.workerSrc=base+'pdf.worker.min.js';const d=await pdfjsLib.getDocument({data:Uint8Array.from(atob(s),c=>c.charCodeAt(0))}).promise,out=[];
+const compare=(buf,imgs,name)=>reader.evaluate(async([s,imgs])=>{const d=await pdfjsLib.getDocument({data:Uint8Array.from(atob(s),c=>c.charCodeAt(0))}).promise,out=[];
  for(let n=1;n<=d.numPages;n++){const g=await d.getPage(n),v=g.getViewport({scale:2.5}),c=document.createElement('canvas');c.width=Math.round(v.width);c.height=Math.round(v.height);const x=c.getContext('2d');await g.render({canvasContext:x,viewport:v}).promise;
   const i=new Image();i.src=imgs[n-1];await i.decode();const c2=document.createElement('canvas');c2.width=c.width;c2.height=c.height;const y=c2.getContext('2d');y.drawImage(i,0,0);
   const small=t=>{const k=document.createElement('canvas');k.width=Math.round(c.width/6);k.height=Math.round(c.height/6);const z=k.getContext('2d');z.imageSmoothingQuality='high';z.drawImage(t,0,0,k.width,k.height);return z.getImageData(0,0,k.width,k.height).data};
   const a=small(c),b=small(c2);let far=0,max=0;for(let j=0;j<a.length;j+=4){const e=Math.max(Math.abs(a[j]-b[j]),Math.abs(a[j+1]-b[j+1]),Math.abs(a[j+2]-b[j+2]));max=Math.max(max,e);if(e>40)far++}
-  out.push({same:i.naturalWidth===c.width&&i.naturalHeight===c.height,far:+(far/(a.length/4)*100).toFixed(3),max,png:n===1?c.toDataURL('image/png').split(',')[1]:0})}return{n:d.numPages,out}},[buf.toString('base64'),imgs,pdfjs]).then(r=>{writeFileSync(`prev-${name}-pdf.png`,Buffer.from(r.out[0].png,'base64'));writeFileSync(`prev-${name}-app.png`,Buffer.from(imgs[0].split(',')[1],'base64'));r.out.forEach(o=>delete o.png);return r});
+  out.push({same:i.naturalWidth===c.width&&i.naturalHeight===c.height,far:+(far/(a.length/4)*100).toFixed(3),max,png:n===1?c.toDataURL('image/png').split(',')[1]:0})}return{n:d.numPages,out}},[buf.toString('base64'),imgs]).then(r=>{writeFileSync(`prev-${name}-pdf.png`,Buffer.from(r.out[0].png,'base64'));writeFileSync(`prev-${name}-app.png`,Buffer.from(imgs[0].split(',')[1],'base64'));r.out.forEach(o=>delete o.png);return r});
 const drawn=n=>page.waitForFunction(n=>{const i=[...document.querySelectorAll('#sheets img')];return i.length===n&&i.every(x=>x.src&&x.complete&&x.naturalWidth)},n);
 
 import {PDFDocument} from './project/node_modules/pdf-lib/cjs/index.js';

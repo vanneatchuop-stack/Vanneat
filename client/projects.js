@@ -56,12 +56,12 @@ save.addEventListener("click", () => busy("loading", async () => {
   return ["projectSaved", short(project.name)];
 }));
 
-function row({ id, name, location, group, mine }) {
+function row({ id, name, location, groups, mine }) {
   const item = $("project-row").content.firstElementChild.cloneNode(true);
   const part = (kind) => item.querySelector(`.${kind}`);
   part("avatar").textContent = [...name][0].toUpperCase();
   part("name").textContent = name;
-  part("about").textContent = [location, group].filter(Boolean).join("  |  ");
+  part("about").textContent = [location, ...groups].filter(Boolean).join("  |  ");
   part("use").addEventListener("click", () => busy("loading", async () => {
     const project = await (await api("projects/open", { id })).json();
     handlers.use({ ...project, logos: project.logos.map(fromBase64) });

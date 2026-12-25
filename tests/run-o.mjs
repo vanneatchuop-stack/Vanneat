@@ -1,5 +1,5 @@
 import http from 'node:http';import {readFileSync,writeFileSync,existsSync} from 'node:fs';import {chromium} from 'playwright-core';
-import {pack,call,hook,login,sent,state,env,ok,summary} from './common.mjs';
+import {pack,call,hook,login,sent,state,env,ok,summary,pdfReader} from './common.mjs';
 const P='./project',good=login(42),user=JSON.stringify({id:42,first_name:'Test',last_name:'User'});
 state.members={'-100':{42:'member'},'-200':{42:'member'}};
 await hook({message:{chat:{id:42,type:'private'},from:{id:42},text:'/start own-code1'}});
@@ -27,7 +27,7 @@ const ready = (n) => page.waitForFunction((n) => document.querySelectorAll('#pho
 const value = (id) => page.inputValue(`#${id}`);
 const chosen = (id) => page.locator(`#${id} :checked`).getAttribute('value');
 const count = (query) => page.locator(query).count();
-const kept = async () => [await value('summary'), await page.isChecked('#sign'), await value('checker'), await chosen('size')];
+const kept = async () => [await value('summary'), await page.isChecked('#sign'), await value('checker'), await chosen('per-page')];
 const check = async () => {
   await page.click('#submit');
   await page.waitForSelector('#check:visible');
@@ -41,11 +41,8 @@ const history = async () => {
 const details = async () => JSON.parse((await env.dir.report((await env.dir.reports(42, [], Date.now() + 1e4, 1))[0].id)).details);
 
 // Every text in a PDF, with its page and place on it
-const pdfjs = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
-const reader = await b.newPage();
-await reader.setContent(`<script src="${pdfjs}pdf.min.js"></script>`);
-const read = (buf) => reader.evaluate(async ([s, base]) => {
-  pdfjsLib.GlobalWorkerOptions.workerSrc = `${base}pdf.worker.min.js`;
+const reader = await pdfReader(b);
+const read = (buf) => reader.evaluate(async (s) => {
   const doc = await pdfjsLib.getDocument({ data: Uint8Array.from(atob(s), (c) => c.charCodeAt(0)) }).promise;
   const out = [];
   for (let n = 1; n <= doc.numPages; n++) {
@@ -53,11 +50,11 @@ const read = (buf) => reader.evaluate(async ([s, base]) => {
     out.push(items.filter((i) => i.str.trim()).map((i) => ({ text: i.str, x: Math.round(i.transform[4]), y: Math.round(i.transform[5]) })));
   }
   return out;
-}, [buf.toString('base64'), pdfjs]);
+}, buf.toString('base64'));
 const find = (pages, text) => pages.flatMap((items, n) => items.filter((i) => i.text === text).map((i) => ({ ...i, n })))[0];
 
-// ---- Summary, signatures and photo size ----
-ok('small photos and nothing extra at first', eq(await kept(), ['', false, '', 'small']) && await page.isHidden('#checked-by'));
+// ---- Summary, signatures and photos per page ----
+ok('six photos per page and nothing extra at first', eq(await kept(), ['', false, '', '6']) && await page.isHidden('#checked-by'));
 await page.click('#summary');
 await page.keyboard.type('Line one');
 ok('a summary alone can be cleared', await page.isVisible('#restart'));
@@ -68,6 +65,7 @@ await page.fill('#title', 'Weekly walk');
 await page.press('#title', 'Enter');
 ok('but not in the title', await value('title') === 'Weekly walk' && await page.evaluate(() => document.activeElement === document.body));
 await page.check('[value=portrait]');
+await page.check('#per-page [value="8"]');
 await page.fill('#date', '2026-12-25');
 await page.setInputFiles('#picker', ['dated.jpg', 'tall.jpg', 'tall.jpg', 'tall.jpg', 'dated.jpg', 'west.jpg', 'now.jpg']);
 await ready(7);
@@ -92,12 +90,12 @@ ok('signatures side by side below the photos', prepared.y === checked.y && prepa
 ok('with names and a line for each', find(pages, 'Test User').x === 30 && find(pages, 'Dara').x === checked.x && pages[0].filter((i) => i.text === 'Signature and date').length === 2);
 ok('the author is not there twice', !pages[0].some((i) => i.text.includes('Prepared by Test User')));
 let saved = await details();
-ok('saved with the report', eq([saved.overview, saved.sign, saved.checker, saved.size], ['Line one\nLine two', true, 'Dara', 'small']) && !('summary' in saved), JSON.stringify(saved).slice(0, 200));
+ok('saved with the report', eq([saved.overview, saved.sign, saved.checker, saved.perPage], ['Line one\nLine two', true, 'Dara', '8']) && !('summary' in saved), JSON.stringify(saved).slice(0, 200));
 
 await page.click('#edit-report');
-await page.locator('#size label').nth(1).click();
+await page.locator('#per-page label').nth(1).click();
 await check();
-ok('large photos take more pages', await count('#sheets button') === 3, await count('#sheets button'));
+ok('three photos per page take more pages', await count('#sheets button') === 3, await count('#sheets button'));
 await page.click('#sheets button');
 await send();
 pages = await read(last().buf);
@@ -125,7 +123,7 @@ await page.reload();
 await page.waitForSelector('#done:visible');
 ok('only the tick after closing', await count('#first-page img') === 0 && await tick() === '104px');
 await page.click('#edit-report');
-ok('kept after closing', eq(await kept(), ['Line one\nLine two', true, 'Dara', 'large']) && await page.isVisible('#checked-by'));
+ok('kept after closing', eq(await kept(), ['Line one\nLine two', true, 'Dara', '3']) && await page.isVisible('#checked-by'));
 await check();
 ok('the title is back', await page.textContent('#check-title') === 'Check the PDF' && await page.isVisible('#send'));
 await page.click('#check-back');
@@ -156,28 +154,29 @@ ok('without pages there is only the tick', await count('#first-page img') === 0 
 // ---- The next report, a copy and an older one ----
 await page.click('#again');
 await page.waitForSelector('#form:visible');
-ok('a new report has no summary, the rest stays', eq(await kept(), ['', true, 'Dara', 'large']) && await page.isHidden('#restart'));
+ok('a new report has no summary, the rest stays', eq(await kept(), ['', true, 'Dara', '3']) && await page.isHidden('#restart'));
 await page.uncheck('#sign');
 await page.fill('#checker', '').catch(() => {});
-await page.check('[value=small]');
+await page.check('#per-page [value="6"]');
 await history();
 await page.locator('#reports summary').first().click();
 await page.locator('#reports .copy').first().click();
 await page.waitForSelector('#form:visible');
-ok('a copy has all of it', eq(await kept(), ['Line one\nLine two', true, 'Dara', 'large']) && await page.isVisible('#checked-by'));
+ok('a copy has all of it', eq(await kept(), ['Line one\nLine two', true, 'Dara', '3']) && await page.isVisible('#checked-by'));
 await page.waitForTimeout(700);
 await page.evaluate(() => new Promise((resolve) => {
   indexedDB.open('site-report').onsuccess = ({ target: { result: db } }) => {
     const store = db.transaction('draft', 'readwrite').objectStore('draft');
     store.get('current').onsuccess = ({ target: { result: draft } }) => {
-      for (const key of ['summary', 'sign', 'checker', 'size']) delete draft[key];
+      for (const key of ['summary', 'sign', 'checker', 'perPage']) delete draft[key];
+      draft.size = 'large';
       store.put(draft, 'current').onsuccess = resolve;
     };
   };
 }));
 await page.reload();
 await page.waitForSelector('#form:visible');
-ok('an unfinished report of the version before opens', eq(await kept(), ['', false, '', 'small']) && await count('#photos li') === 7 && await page.isHidden('#checked-by'));
+ok('an unfinished report of an older version opens', eq(await kept(), ['', false, '', '6']) && await count('#photos li') === 7 && await page.isHidden('#checked-by'));
 
 // ---- Rectangle ----
 await page.locator('.thumb').nth(0).click();
@@ -224,7 +223,7 @@ ok('comes back from the list', await page.locator('#photos .marks path').getAttr
 await page.check('[value=km]');
 await page.fill('#summary', 'សសរជាន់ទី 3 រួចរាល់ហើយ។');
 await page.check('#sign');
-ok('Khmer labels', await page.getAttribute('[value=large]', 'aria-label') === 'រូបថតធំ' && (await page.textContent('#checked-by span')) === 'ពិនិត្យដោយ');
+ok('Khmer labels', await page.getAttribute('#per-page', 'aria-label') === 'រូបថតក្នុងមួយទំព័រ' && (await page.textContent('#checked-by span')) === 'ពិនិត្យដោយ');
 await check();
 await send();
 ok('Khmer report', (await page.getAttribute('#first-page button', 'aria-label')) === 'បង្ហាញរបាយការណ៍' && (await read(last().buf)).length >= 1);

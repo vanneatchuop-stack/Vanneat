@@ -1,7 +1,7 @@
 import {pack,call,hook,login,sign,now,sent,state,env,ok,summary} from './common.mjs';
 const good=login(42),pdf='%PDF-1.7 x',rep=(o,l=good,b=pdf)=>{const[h,body]=pack({id:'r1',title:'T',date:'2026-12-25',...o},b);return call('/api/report',{'x-init-data':l,...h},body)};
 const setup=async(l=good)=>(await call('/api/setup',{'x-init-data':l})).json();
-let r,n,j,s;const dm=(id,text)=>hook({message:{chat:{id,type:'private'},from:{id},text}});
+let r,n,j,s;const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);const dm=(id,text)=>hook({message:{chat:{id,type:'private'},from:{id},text}});
 // before anyone owns the bot
 ok('locked until claimed',(await rep({})).status===403&&(await call('/api/setup',{'x-init-data':good})).status===403&&sent.length===0);
 await dm(42,'/start');ok('no owner yet: explained, no button',!sent.at(-1).reply_markup&&sent.at(-1).text.includes('no owner yet'));
@@ -30,16 +30,16 @@ s=await setup();ok('only the user\'s groups, sorted',JSON.stringify(s.groups.map
 ok('stranger refused',(await call('/api/setup',{'x-init-data':login(43)})).status===403);
 n=sent.length;await hook({message:{chat:{...G,title:'Site A2'},from:{id:42},text:'/start@Test_bot true'}});ok('group told how to use it',sent.length===n+1&&sent.at(-1).chat_id===-100&&sent.at(-1).reply_markup.inline_keyboard[0][0].url==='https://t.me/Test_bot');
 n=sent.length;await hook({message:{chat:G,from:{id:44},text:'hello'}});ok('quiet in groups, title follows',sent.length===n&&(await setup()).groups[1].title==='Site A');
-n=sent.length;r=await rep({group:'-100',number:'A-009',id:'g1'});j=await r.json();ok('posted to both',j.posted===true&&j.last==='A-009'&&sent.length===n+2&&sent.at(-1).chat_id==='-100'&&/^FILE\d+$/.test(sent.at(-1).document)&&sent.at(-1).caption==='T\nA-009');
-n=sent.length;ok('stranger cannot post',(await rep({group:'-100'},login(43))).status===403&&sent.length===n);ok('unknown group',(await rep({group:'-999'})).status===410);
-state.members['-100'][44]='member';ok('in the group but not added: refused',(await rep({group:'-100',id:'nope'},login(44))).status===403);await env.dir.addMember(44,null);r=await rep({group:'-100',number:'A-009',id:'g2'},login(44));ok('number taken in group',r.status===409&&(await r.json()).last==='A-009'&&sent.length===n);
-ok('correction keeps its number',(await rep({group:'-100',number:'A-009',id:'g1'})).status===200);
-await rep({group:'-100',number:'A-010',id:'g3'});await rep({group:'-100',number:'A-009',id:'g1'});ok('correction does not turn the count back',(await setup()).groups[1].last==='A-010');
+n=sent.length;r=await rep({groups:['-100'],number:'A-009',id:'g1'});j=await r.json();ok('posted to both',eq(j.failed,[])&&j.last==='A-009'&&sent.length===n+2&&sent.at(-1).chat_id==='-100'&&/^FILE\d+$/.test(sent.at(-1).document)&&sent.at(-1).caption==='T\nA-009');
+n=sent.length;ok('stranger cannot post',(await rep({groups:['-100']},login(43))).status===403&&sent.length===n);ok('unknown group',(await rep({groups:['-999']})).status===410);
+state.members['-100'][44]='member';ok('in the group but not added: refused',(await rep({groups:['-100'],id:'nope'},login(44))).status===403);await env.dir.addMember(44,null);r=await rep({groups:['-100'],number:'A-009',id:'g2'},login(44));ok('number taken in group',r.status===409&&(await r.json()).last==='A-009'&&sent.length===n);
+ok('correction keeps its number',(await rep({groups:['-100'],number:'A-009',id:'g1'})).status===200);
+await rep({groups:['-100'],number:'A-010',id:'g3'});await rep({groups:['-100'],number:'A-009',id:'g1'});ok('correction does not turn the count back',(await setup()).groups[1].last==='A-010');
 ok('own count is separate',(await setup()).last==='001'&&(await setup(login(44))).last==='');ok('no number is fine',(await rep({id:'x'})).status===200);
-state.fail=x=>x.chat_id==='-100';r=await rep({group:'-100',number:'A-011',id:'g4'});ok('group refuses, own chat still gets it',r.status===200&&(await r.json()).posted===false);
-state.fail=()=>true;r=await rep({group:'-100',number:'A-012',id:'g5'});state.fail=null;ok('own chat refuses',r.status===502);ok('retry after failure',(await rep({group:'-100',number:'A-012',id:'g5'})).status===200);
-await hook({message:{chat:{id:-200,type:'group',title:'Alpha'},migrate_to_chat_id:-1002}});state.members['-1002']={42:'member'};await rep({group:'-1002',number:'5',id:'m'});s=await setup();ok('group upgrade',s.groups.length===2&&s.groups[0].id==='-1002');
-await hook({message:{chat:{id:-100,type:'group',title:'Site A'},migrate_to_chat_id:-1001}});state.members['-1001']={42:'member'};s=await setup();ok('upgrade keeps numbers',s.groups.find(g=>g.id==='-1001').last==='A-012'&&(await rep({group:'-1001',number:'A-010',id:'zz'})).status===409);
+state.fail=x=>x.chat_id==='-100';r=await rep({groups:['-100'],number:'A-011',id:'g4'});ok('group refuses, own chat still gets it',r.status===200&&eq((await r.json()).failed,['-100']));
+state.fail=()=>true;r=await rep({groups:['-100'],number:'A-012',id:'g5'});state.fail=null;ok('own chat refuses',r.status===502);ok('retry after failure',(await rep({groups:['-100'],number:'A-012',id:'g5'})).status===200);
+await hook({message:{chat:{id:-200,type:'group',title:'Alpha'},migrate_to_chat_id:-1002}});state.members['-1002']={42:'member'};await rep({groups:['-1002'],number:'5',id:'m'});s=await setup();ok('group upgrade',s.groups.length===2&&s.groups[0].id==='-1002');
+await hook({message:{chat:{id:-100,type:'group',title:'Site A'},migrate_to_chat_id:-1001}});state.members['-1001']={42:'member'};s=await setup();ok('upgrade keeps numbers',s.groups.find(g=>g.id==='-1001').last==='A-012'&&(await rep({groups:['-1001'],number:'A-010',id:'zz'})).status===409);
 await member({id:-1001,type:'supergroup',title:'Site A'},'left');ok('removed from group',(await setup()).groups.length===1);
 // team rules
 state.members['-500']={43:'creator',45:'member'};await hook({my_chat_member:{chat:{id:-500,type:'group',title:'Theirs'},from:{id:43},new_chat_member:{status:'administrator'}}});
@@ -47,25 +47,25 @@ await hook({message:{chat:{id:-500,type:'group',title:'Theirs'},from:{id:43},tex
 n=sent.length;await hook({message:{chat:{id:-500,type:'group',title:'Theirs'},from:{id:43},text:'hi'}});await hook({message:{chat:{id:-500,type:'group',title:'Theirs'},migrate_to_chat_id:-501}});ok('unconnected group stays out',sent.length===n&&!(await env.dir.hasGroup('-501')));
 await hook({message:{chat:{id:-500,type:'group',title:'Theirs'},from:{id:42},text:'/start'}});ok('group told who decides',sent.at(-1).text.includes('owner decides'));ok('connecting a group lets nobody in',(await call('/api/setup',{'x-init-data':login(45)})).status===403);await env.dir.addMember(45,null);s=await setup(login(45));ok('added member sees their group',s.groups.length===1&&s.owner===false&&(await setup()).owner===true);
 await dm(45,'hello');ok('member gets the button',!!sent.at(-1).reply_markup);
-state.members['-500'][45]='left';ok('left the group: own chat only',(await rep({id:'u45'},login(45))).status===200&&(await rep({id:'u46',group:'-500'},login(45))).status===410);await env.dir.removeMember((await env.dir.members()).find(m=>m.userId===45).id);ok('removing ends access',(await rep({id:'u45'},login(45))).status===403);
+state.members['-500'][45]='left';ok('left the group: own chat only',(await rep({id:'u45'},login(45))).status===200&&(await rep({id:'u46',groups:['-500']},login(45))).status===410);await env.dir.removeMember((await env.dir.members()).find(m=>m.userId===45).id);ok('removing ends access',(await rep({id:'u45'},login(45))).status===403);
 await dm(43,'/start own-code1');env.OWNER_CODE='code2';await dm(46,'/start own-code2');ok('new code hands over',(await env.dir.owner())===46);
 // history
 {const H=(p,b,l=good)=>call('/api/history'+p,{'x-init-data':l},JSON.stringify(b??{}));const L=async(b,l)=>(await H('',b,l)).json();
 state.members={'-1':{42:'member',50:'member',51:'member'},'-2':{52:'member'}};for(const g of await env.dir.groups())await env.dir.removeGroup(g.id);await env.dir.setGroup('-1','Team');await env.dir.setGroup('-2','Other');
 for(const i of [50,51,52])await env.dir.addMember(i,null);const me=login(50),mate=login(51),out=login(52);const before=(await L({},me)).reports.length;
-await rep({id:'h1',title:'Mine',number:'H-1',group:'-1',author:'Dara',details:{title:'Fake',id:'x',location:'A',photos:[{caption:'c'}]}},me,'%PDF-one');await new Promise(r=>setTimeout(r,3));await rep({id:'h2',title:'Private',number:'9'},me,'%PDF-two');
+await rep({id:'h1',title:'Mine',number:'H-1',groups:['-1'],author:'Dara',details:{title:'Fake',id:'x',location:'A',photos:[{caption:'c'}]}},me,'%PDF-one');await new Promise(r=>setTimeout(r,3));await rep({id:'h2',title:'Private',number:'9'},me,'%PDF-two');
 let a=await L({},me),b=await L({},mate),c=await L({},out);
-ok('own list newest first',before===0&&a.reports.map(x=>x.id).join()==='h2,h1'&&a.reports[1].mine&&a.reports[1].group==='Team'&&a.reports[1].author==='Dara'&&a.reports[0].author==='Test'&&a.more===false);
+ok('own list newest first',before===0&&a.reports.map(x=>x.id).join()==='h2,h1'&&a.reports[1].mine&&eq(a.reports[1].groups,['Team'])&&a.reports[1].author==='Dara'&&a.reports[0].author==='Test'&&a.more===false);
 ok('team sees only what was posted',b.reports.map(x=>x.id).join()==='h1'&&b.reports[0].mine===false);ok('other group sees nothing',c.reports.length===0);
 ok('others are refused',(await H('/details',{id:'h2'},mate)).status===404&&(await H('/pdf',{id:'h1'},out)).status===404&&(await H('/send',{id:'h1'},out)).status===404&&(await H('',{},login(99))).status===403&&(await H('/details',{id:'zz'},me)).status===404&&(await call('/api/history/pdf',{'x-init-data':me},'junk')).status===404);
-const d=await(await H('/details',{id:'h1'},mate)).json();ok('details',d.title==='Mine'&&d.group==='-1'&&d.location==='A'&&d.photos[0].caption==='c'&&!('file_id' in d));
+const d=await(await H('/details',{id:'h1'},mate)).json();ok('details',d.title==='Mine'&&eq(d.groups,['-1'])&&d.location==='A'&&d.photos[0].caption==='c'&&!('file_id' in d));
 ok('pdf comes back',(await(await H('/pdf',{id:'h1'},mate)).text())==='%PDF-one');
 n=sent.length;await H('/send',{id:'h1'},mate);ok('send again goes to who asked',sent.length===n+1&&sent.at(-1).chat_id===51&&sent.at(-1).caption==='Mine\nH-1');
-n=sent.length;ok('only the author can change it',(await rep({id:'h1',title:'Hijack',group:'-1',number:'H-1'},mate)).status===400&&sent.length===n);
-await rep({id:'h1',title:'Mine 2',number:'H-1',group:'-1'},me,'%PDF-new');a=await L({},me);ok('a correction replaces the old one',a.reports.length===2&&a.reports[0].title==='Mine 2'&&(await(await H('/pdf',{id:'h1'},me)).text())==='%PDF-new');
-state.fail=x=>x.chat_id==='-1';await rep({id:'h3',title:'Not posted',group:'-1',number:'H-3'},me);state.fail=null;ok('failed post is not shown to the team',(await L({},mate)).reports.length===1);
+n=sent.length;ok('only the author can change it',(await rep({id:'h1',title:'Hijack',groups:['-1'],number:'H-1'},mate)).status===400&&sent.length===n);
+await rep({id:'h1',title:'Mine 2',number:'H-1',groups:['-1']},me,'%PDF-new');a=await L({},me);ok('a correction replaces the old one',a.reports.length===2&&a.reports[0].title==='Mine 2'&&(await(await H('/pdf',{id:'h1'},me)).text())==='%PDF-new');
+state.fail=x=>x.chat_id==='-1';await rep({id:'h3',title:'Not posted',groups:['-1'],number:'H-3'},me);state.fail=null;ok('failed post is not shown to the team',(await L({},mate)).reports.length===1);
 await hook({message:{chat:{id:-1,type:'group',title:'Team'},migrate_to_chat_id:-11}});state.members['-11']={51:'member'};ok('history follows a group upgrade',(await L({},mate)).reports.length===1);
-state.members['-11'][50]='member';for(let i=0;i<35;i++){await env.dir.saveReport({id:'p'+i,userId:50,group:'',number:'',title:'p',date:'',author:'',fileId:'f',details:'{}'});await new Promise(r=>setTimeout(r,2))}
+state.members['-11'][50]='member';for(let i=0;i<35;i++){await env.dir.saveReport({id:'p'+i,userId:50,groups:[],number:'',title:'p',date:'',author:'',fileId:'f',details:'{}'});await new Promise(r=>setTimeout(r,2))}
 a=await L({},me);b=await L({before:a.reports.at(-1).sentAt},me);ok('pages',a.reports.length===30&&a.more&&b.reports.length===8&&!b.more&&new Set([...a.reports,...b.reports].map(x=>x.id)).size===38);
 state.files={};ok('file gone',(await H('/pdf',{id:'h1'},me)).status===502)}
 {const P=(b,l=good)=>call('/api/place',{'x-init-data':l},typeof b==='string'?b:JSON.stringify(b)),own=await env.dir.owner(),me=login(own);
@@ -119,16 +119,38 @@ ok('no number, no project',await nm({id:'n3',title:'Visit',number:''})==='2026-1
 {const own=login(await env.dir.owner()),J=(o={})=>JSON.stringify(o),Q=(p,o,h=own)=>call('/api/projects'+p,{'x-init-data':h},J(o)),L=async h=>(await(await Q('',{},h)).json()).projects;const png='iVBORw0KGgo'+'A'.repeat(33);
 for(const u of [8101,8102])await env.dir.addMember(u,null);const a=login(8101,'Ann'),c=login(8102,'Ben');state.members['-100']={...state.members['-100'],8101:'member'};await env.dir.setGroup('-100','Site team');
 ok('projects: strangers kept out',(await Q('',{},login(8999))).status===403&&(await Q('/save',{name:'X'},login(8999))).status===403);ok('projects: empty at first',(await L(own)).length===0);
-r=await Q('/save',{name:'  Riverside   Tower ',location:'Phnom Penh',group:'-100',logos:[png,png+'BB']},a);let l=(await r.json()).projects;ok('project saved, name tidied',r.status===200&&l.length===1&&l[0].name==='Riverside Tower'&&l[0].group==='Site team'&&l[0].mine===true);
-const id=l[0].id;l=await L(c);ok('everyone sees it, but not a group they are not in',l.length===1&&l[0].group===''&&l[0].mine===false,J(l));
-let o=await(await Q('/open',{id},a)).json();ok('opens with logos in order',o.name==='Riverside Tower'&&o.location==='Phnom Penh'&&o.group==='-100'&&J(o.logos)===J([png,png+'BB']));o=await(await Q('/open',{id},c)).json();ok('group id is not told either',o.group===''&&o.logos.length===2);
+r=await Q('/save',{name:'  Riverside   Tower ',location:'Phnom Penh',groups:['-100'],logos:[png,png+'BB']},a);let l=(await r.json()).projects;ok('project saved, name tidied',r.status===200&&l.length===1&&l[0].name==='Riverside Tower'&&eq(l[0].groups,['Site team'])&&l[0].mine===true);
+const id=l[0].id;l=await L(c);ok('everyone sees it, but not a group they are not in',l.length===1&&eq(l[0].groups,[])&&l[0].mine===false,J(l));
+let o=await(await Q('/open',{id},a)).json();ok('opens with logos in order',o.name==='Riverside Tower'&&o.location==='Phnom Penh'&&eq(o.groups,['-100'])&&J(o.logos)===J([png,png+'BB']));o=await(await Q('/open',{id},c)).json();ok('group id is not told either',eq(o.groups,[])&&o.logos.length===2);
 ok('others cannot change it',(await Q('/save',{name:'riverside tower',location:'Hacked'},c)).status===409&&(await Q('/remove',{id},c)).status===409&&(await(await Q('/open',{id},a)).json()).location==='Phnom Penh');
-ok('its author can, without a second entry',(l=(await(await Q('/save',{name:'RIVERSIDE Tower',location:'Kandal',group:'',logos:[]},a)).json()).projects).length===1&&l[0].name==='RIVERSIDE Tower'&&l[0].location==='Kandal'&&l[0].id===id);ok('old logos are gone',(await(await Q('/open',{id},a)).json()).logos.length===0);
+ok('its author can, without a second entry',(l=(await(await Q('/save',{name:'RIVERSIDE Tower',location:'Kandal',groups:[],logos:[]},a)).json()).projects).length===1&&l[0].name==='RIVERSIDE Tower'&&l[0].location==='Kandal'&&l[0].id===id);ok('old logos are gone',(await(await Q('/open',{id},a)).json()).logos.length===0);
 ok('the owner can too',(await Q('/save',{name:'RIVERSIDE Tower',location:'Takeo',logos:[png]},own)).status===200&&(await L(a))[0].mine===true&&(await L(a))[0].location==='Takeo');
 ok('khmer name',(await(await Q('/save',{name:'គម្រោងសាងសង់'},c)).json()).projects.some(p=>p.name==='គម្រោងសាងសង់'&&p.mine));
-ok('not in that group',(await Q('/save',{name:'Y',group:'-100'},c)).status===410);
+ok('not in that group',(await Q('/save',{name:'Y',groups:['-100']},c)).status===410);
 const bad=[{},{name:' '},{name:'Z',logos:'x'},{name:'Z',logos:[png,png,png,png]},{name:'Z',logos:['<svg>']},{name:'Z',logos:[5]},{name:'Z',logos:[png+'"']},{name:'Z',logos:['iVBORw0KGgo'+'A'.repeat(2e6)]}];const st=[];for(const x of bad)st.push((await Q('/save',x)).status);ok('bad projects refused',st.every(s=>s===400),J(st));ok('nothing left of them',(await L(own)).length===2);
 ok('unknown project',(await Q('/open',{id:999})).status===404&&(await Q('/open',{id:'x'})).status===404);
-await Q('/save',{name:'Moves',group:'-100'},a);await hook({message:{chat:{id:-100,type:'group',title:'Site team'},from:{id:8101},migrate_to_chat_id:-10099}});state.members['-10099']={8101:'member'};ok('follows a group that moved',(await(await Q('/open',{id:(await L(a)).find(p=>p.name==='Moves').id},a)).json()).group==='-10099');
+await Q('/save',{name:'Moves',groups:['-100']},a);await hook({message:{chat:{id:-100,type:'group',title:'Site team'},from:{id:8101},migrate_to_chat_id:-10099}});state.members['-10099']={8101:'member'};ok('follows a group that moved',(await(await Q('/open',{id:(await L(a)).find(p=>p.name==='Moves').id},a)).json()).groups.join()==='-10099');
 ok('removed',(await(await Q('/remove',{id},a)).json()).projects.every(p=>p.id!==id)&&(await Q('/open',{id},a)).status===404);ok('removing it again is fine',(await Q('/remove',{id},a)).status===200)}
+// Several groups
+{const own=await env.dir.owner(),me=login(9101,'Ann'),mate=login(9102,'Ben'),far=login(9103,'Cat'),near=login(9104,'Dan');for(const u of [9101,9102,9103,9104])await env.dir.addMember(u,null);
+const groups=async o=>{for(const g of await env.dir.groups())await env.dir.removeGroup(g.id);for(const id in o)await env.dir.setGroup(id,o[id])};await groups({'-21':'North','-22':'South','-23':'East','-2':'Near'});
+state.members={'-21':{9101:'member',9102:'member'},'-22':{9101:'member',9103:'member'},'-23':{9102:'member'},'-2':{9104:'member'}};
+const H=(p,b,l)=>call('/api/history'+p,{'x-init-data':l},JSON.stringify(b??{})),L=async(l,b)=>(await(await H('',b,l)).json()).reports,lasts=async()=>Object.fromEntries((await setup(me)).groups.map(g=>[g.title,g.last])),J=JSON.stringify;
+n=sent.length;j=await(await rep({id:'a1',title:'Both',number:'N-1',groups:['-22','-21']},me)).json();let q=sent.slice(n);
+ok('posted in every ticked group',eq(j,{failed:[],last:'N-1'})&&q[0].chat==='9101'&&eq(q.slice(1).map(x=>x.chat_id).sort(),['-21','-22'])&&q[1].document===q[2].document&&q[2].caption==='Both\nN-1',J(j));
+ok('the first one counts the numbers',eq(await lasts(),{North:'',South:'N-1'}),J(await lasts()));
+ok('each team sees it, and only the names of their own groups',eq((await L(me))[0].groups,['South','North'])&&eq((await L(mate))[0].groups,['North'])&&eq((await L(far))[0].groups,['South']));ok('a group with a similar id does not',(await L(near)).length===0&&(await H('/details',{id:'a1'},near)).status===404);
+ok('opens with the groups in their order',eq((await(await H('/details',{id:'a1'},me)).json()).groups,['-22','-21'])&&eq((await(await H('/details',{id:'a1'},mate)).json()).groups,['-21']));
+state.fail=x=>x.chat_id==='-22';j=await(await rep({id:'a2',title:'One fails',number:'N-2',groups:['-22','-21']},me)).json();state.fail=null;ok('says which group did not get it',eq(j.failed,['-22'])&&(await L(far)).length===1&&(await L(mate)).length===2);
+n=sent.length;ok('one group that is not theirs: nothing is sent',(await rep({id:'a3',groups:['-21','-23']},me)).status===410&&sent.length===n);
+await rep({id:'a4',groups:['-21','-21']},me);ok('the same group twice is one post',sent.length===n+2);n=sent.length;for(const x of ['-21',null,{},5])await rep({id:'a4',groups:x},me);ok('no list of groups: own chat only',sent.length===n+4&&sent.slice(n).every(x=>x.chat==='9101'));
+await hook({message:{chat:{id:-21,type:'group',title:'North'},migrate_to_chat_id:-1021}});state.members['-1021']={9101:'member',9102:'member'};ok('one of the groups gets a new id',eq((await(await H('/details',{id:'a1'},me)).json()).groups,['-22','-1021'])&&(await L(mate)).length===2&&(await L(far)).length===1);
+// Saved projects with several groups
+{const Q=async(p,o,l)=>(await call('/api/projects'+p,{'x-init-data':l},J(o))).json(),saved=(await Q('/save',{name:'Two groups',groups:['-22','-1021','-22']},me)).projects.find(p=>p.name==='Two groups');ok('project with two groups',eq(saved.groups,['South','North'])&&eq((await Q('/open',{id:saved.id},me)).groups,['-22','-1021'])&&eq((await Q('/open',{id:saved.id},mate)).groups,['-1021']));}
+// Sending to someone else: Telegram keeps the message and lets the user pick who gets it
+r=await H('/share',{id:'a1'},me);q=sent.at(-1);ok('ready to share',r.status===200&&(await r.json()).id.startsWith('ready')&&q.method==='savePreparedInlineMessage'&&q.user_id===9101&&q.allow_user_chats&&q.allow_group_chats&&eq([q.result.type,q.result.title,q.result.caption],['document','Both','Both\nN-1'])&&/^FILE\d+$/.test(q.result.document_file_id)&&q.result.id.length<=64,J(q));
+ok('also for the team',(await H('/share',{id:'a1'},mate)).status===200&&sent.at(-1).user_id===9102);n=sent.length;ok('but nobody else',(await H('/share',{id:'a1'},near)).status===404&&(await H('/share',{id:'zz'},me)).status===404&&(await H('/share',{},me)).status===404&&(await H('/share',{id:'a1'},login(99))).status===403&&sent.length===n);
+state.fail=x=>x.method==='savePreparedInlineMessage';ok('Telegram refuses',(await H('/share',{id:'a1'},me)).status===502);state.fail=null;
+// Many groups: a request may make 50 calls
+{const many=Object.fromEntries(Array.from({length:33},(_,i)=>['-3'+String(i).padStart(2,'0'),'G'+i]));await groups(many);state.members=Object.fromEntries(Object.keys(many).map(g=>[g,{9101:'member'}]));const mine=(await setup(me)).groups.map(g=>g.id);state.calls=0;n=sent.length;j=await(await rep({id:'b1',groups:mine},me)).json();ok('many groups: some get it, the others are named',mine.length===30&&sent.length===n+16&&j.failed.length===15&&state.calls<=48,[mine.length,sent.length-n,j.failed.length,state.calls].join());}}
 summary();

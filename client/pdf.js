@@ -189,12 +189,12 @@ export async function readPhotos(pdf) {
     .map(([, obj]) => obj.contents.slice().buffer);
 }
 
-// report: { paper, photoSize: "small" | "large", title, details, summary, date, logos,
+// report: { paper, perPage, title, details, summary, date, logos,
 // photos: [{ jpeg, caption, taken, place, marks }], signers: [{ role, name }],
 // labels: { number(n), page(i, n), summary, sign } }
 // Returns { pdf, pages: [{ width, height, steps }] }. preview.js can show the pages.
-export async function createPdf({ paper, photoSize, title, details, summary, date, logos, photos, signers, labels }) {
-  const { size: [pageWidth, pageHeight], [photoSize]: photoHeights } = PAPERS[paper];
+export async function createPdf({ paper, perPage, title, details, summary, date, logos, photos, signers, labels }) {
+  const [pageWidth, pageHeight] = PAPERS[paper];
   const fullWidth = pageWidth - MARGIN * 2;
   const bottom = MARGIN + FOOTER;
 
@@ -276,7 +276,7 @@ export async function createPdf({ paper, photoSize, title, details, summary, dat
   });
   const laidOut = arrange(cells, {
     width: fullWidth, space: pageHeight - MARGIN - bottom, first: y - bottom, last: signers.length ? SIGN_H : 0,
-  }, photoHeights);
+  }, perPage);
   for (const [n, rows] of laidOut.entries()) {
     if (n) {
       page = newPage();
@@ -284,16 +284,19 @@ export async function createPdf({ paper, photoSize, title, details, summary, dat
     }
     for (const { height, textHeight, boxes } of rows) {
       let x = MARGIN;
-      for (const { cell: { image, marks, words, stamp }, width } of boxes) {
-        const size = image.scaleToFit(width, height);
-        const left = x + (width - size.width) / 2;
+      for (const { cell: { image, marks, words, stamp }, width, photoWidth } of boxes) {
+        const beside = photoWidth !== undefined; // the words, and not below the photo
+        const area = photoWidth ?? width;
+        const size = image.scaleToFit(area, height);
+        const left = x + (area - size.width) / 2;
         const low = y - (height + size.height) / 2;
-        page.drawRectangle({ x, y: y - height, width, height, color: BACKDROP });
+        page.drawRectangle({ x, y: y - height, width: area, height, color: BACKDROP });
         page.drawImage(image, { x: left, y: low, ...size });
         drawMarks(page, marks, inserted, image, left, low + size.height, size.width);
-        const caption = words(width);
-        await caption.draw(page, x + PAD, y - height - PAD);
-        stamp(width).draw(page, x + PAD, y - height - PAD - caption.height);
+        const [wordsX, wordsY, wordsWidth] = beside ? [x + area, y, width - area] : [x, y - height, width];
+        const caption = words(wordsWidth);
+        await caption.draw(page, wordsX + PAD, wordsY - PAD);
+        stamp(wordsWidth).draw(page, wordsX + PAD, wordsY - PAD - caption.height);
         page.drawRectangle({
           x, y: y - height - textHeight, width, height: height + textHeight, borderColor: RULE, borderWidth: 0.75,
         });

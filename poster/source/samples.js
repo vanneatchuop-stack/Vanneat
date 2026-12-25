@@ -32,7 +32,7 @@ export const reports = [];
 
 export const keepsChanges = false;
 export const report = {
-  language: km ? "km" : "en", sent: false, reportId: "sample", numberFixed: true, logos: [tower, north], group: groups[0], stamp: true,
+  language: km ? "km" : "en", sent: false, reportId: "sample", numberFixed: true, logos: [tower, north], groups, stamp: true,
   paper: "portrait", suffix: "", title: say("Weekly progress", "វឌ្ឍនភាពប្រចាំសប្តាហ៍"), project: "Riverside Tower", number: "001", date: "2026-12-25",
   location: say("Phnom Penh", "ភ្នំពេញ"), author: "", photos,
 };

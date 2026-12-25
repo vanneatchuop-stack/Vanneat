@@ -8,7 +8,7 @@ async function showLive() {
     if (run !== liveRun) return;
     showFileName();
     parent.postMessage({
-      kind: "report", pdf, file: $("file-name").textContent, title: info.title, group: group?.title ?? "",
+      kind: "report", pdf, file: $("file-name").textContent, title: info.title, group: namesOf(groups),
       line: [info.project, info.number].filter(Boolean).join("  |  "),
     }, "*");
   } catch (err) { console.error(err); }

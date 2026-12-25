@@ -10,6 +10,10 @@ const SEARCHED = `lower(replace(number || char(10) || title || char(10) || autho
   ${DATE} || '/' || ${MONTH} || '/' || ${YEAR} || char(10) ||
   ltrim(${DATE}, '0') || '/' || ltrim(${MONTH}, '0') || '/' || ${YEAR}, char(8203), ''))`;
 
+// In a report or project, group_id holds the ids of all its groups, with commas between them.
+const IN_GROUP = "instr(',' || group_id || ',', ',' || ? || ',')";
+const withGroups = ({ group_id, ...row }) => ({ ...row, groups: group_id.split(",").filter(Boolean) });
+
 // One shared object that remembers the bot's owner, the people and groups the owner
 // added, which report numbers are taken and what was sent.
 // Numbers are counted per scope: a group, or one user's own chat.
@@ -26,7 +30,8 @@ export class Directory extends DurableObject {
       file_id TEXT NOT NULL, details TEXT NOT NULL
     )`);
     this.sql.exec("CREATE INDEX IF NOT EXISTS reports_by_user ON reports (user_id, sent_at)");
-    this.sql.exec("CREATE INDEX IF NOT EXISTS reports_by_group ON reports (group_id, sent_at)");
+    this.sql.exec("CREATE INDEX IF NOT EXISTS reports_by_time ON reports (sent_at)");
+    this.sql.exec("DROP INDEX IF EXISTS reports_by_group"); // from when a report had only one group
     // Someone added by username has no user_id until they first open the bot.
     this.sql.exec(`CREATE TABLE IF NOT EXISTS members (
       id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, username TEXT, name TEXT NOT NULL DEFAULT ''
@@ -154,7 +159,10 @@ export class Directory extends DurableObject {
       }
     }
     for (const table of ["reports", "projects"]) {
-      this.sql.exec(`UPDATE ${table} SET group_id = ? WHERE group_id = ?`, String(to), String(from));
+      this.sql.exec(
+        `UPDATE ${table} SET group_id = trim(replace(',' || group_id || ',', ?, ?), ',') WHERE ${IN_GROUP}`,
+        `,${from},`, `,${to},`, String(from),
+      );
     }
   }
 
@@ -166,27 +174,27 @@ export class Directory extends DurableObject {
   // ---- Saved projects ----
 
   async projects() {
-    return this.sql.exec("SELECT * FROM projects ORDER BY name COLLATE NOCASE").toArray();
+    return this.sql.exec("SELECT * FROM projects ORDER BY name COLLATE NOCASE").toArray().map(withGroups);
   }
 
   async project(id) {
     const [project] = this.sql.exec("SELECT * FROM projects WHERE id = ?", id).toArray();
     if (!project) return null;
     const logos = this.sql.exec("SELECT png FROM project_logos WHERE project_id = ? ORDER BY rowid", id).toArray();
-    return { ...project, logos: logos.map(({ png }) => png) };
+    return { ...withGroups(project), logos: logos.map(({ png }) => png) };
   }
 
   // Saving a name that is already there changes that project. Only the person who saved it
   // and the owner may do that or remove it; both return false for anyone else.
-  async saveProject(userId, isOwner, { name, location, group, logos }) {
+  async saveProject(userId, isOwner, { name, location, groups, logos }) {
     const find = () => this.sql.exec("SELECT id, user_id FROM projects WHERE name = ?", name).toArray()[0];
     const earlier = find();
     if (earlier && earlier.user_id !== userId && !isOwner) return false;
     if (earlier) {
-      this.sql.exec("UPDATE projects SET name = ?, location = ?, group_id = ? WHERE id = ?", name, location, group, earlier.id);
+      this.sql.exec("UPDATE projects SET name = ?, location = ?, group_id = ? WHERE id = ?", name, location, groups.join(","), earlier.id);
       this.sql.exec("DELETE FROM project_logos WHERE project_id = ?", earlier.id);
     } else {
-      this.sql.exec("INSERT INTO projects (user_id, name, location, group_id) VALUES (?, ?, ?, ?)", userId, name, location, group);
+      this.sql.exec("INSERT INTO projects (user_id, name, location, group_id) VALUES (?, ?, ?, ?)", userId, name, location, groups.join(","));
     }
     const { id } = find();
     for (const png of logos) this.sql.exec("INSERT INTO project_logos (project_id, png) VALUES (?, ?)", id, png);
@@ -224,23 +232,22 @@ export class Directory extends DurableObject {
     this.sql.exec(
       `INSERT OR REPLACE INTO reports (id, user_id, group_id, sent_at, number, title, date, author, file_id, details)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      r.id, r.userId, r.group, Date.now(), r.number, r.title, r.date, r.author, r.fileId, r.details,
+      r.id, r.userId, r.groups.join(","), Date.now(), r.number, r.title, r.date, r.author, r.fileId, r.details,
     );
   }
 
   async report(id) {
-    return this.sql.exec("SELECT * FROM reports WHERE id = ?", id).toArray()[0] ?? null;
+    return this.sql.exec("SELECT * FROM reports WHERE id = ?", id).toArray().map(withGroups)[0] ?? null;
   }
 
   // The user's own reports and those posted in their groups, newest first. With words,
   // only the reports that have all of them.
   async reports(userId, groupIds, before, limit, words = []) {
-    const marks = groupIds.map(() => "?").join(", ");
     return this.sql.exec(
       `SELECT id, user_id, group_id, sent_at, number, title, date, author, details ->> 'project' AS project FROM reports
-       WHERE (user_id = ? OR group_id IN (${marks})) AND sent_at < ?
+       WHERE (user_id = ? ${groupIds.map(() => `OR ${IN_GROUP}`).join(" ")}) AND sent_at < ?
        ${words.map(() => `AND instr(${SEARCHED}, lower(?)) > 0`).join(" ")} ORDER BY sent_at DESC LIMIT ?`,
       userId, ...groupIds, before, ...words, limit,
-    ).toArray();
+    ).toArray().map(withGroups);
   }
 }

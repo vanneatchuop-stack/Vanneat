@@ -23,8 +23,9 @@ const history=async()=>{await page.locator('#open-history:visible,#done-history:
 const names=()=>page.locator('#logos .logo').count(),label=s=>page.getAttribute(s,'aria-label');
 // Icons without words still have a name
 ok('title',await page.title()==='Photo Report'&&await page.textContent('h1')==='Photo report');
-ok('icons only',(await page.evaluate(()=>['.pages','.add','#paper','#size'].map(s=>document.querySelector(s).textContent.trim()).join('')))==='');
-ok('icons have names',eq([await label('#logo-file'),await label('#open-history'),await label('#open-members'),await label('#camera'),await label('#picker'),await label('[value=portrait]'),await label('[value=small]'),await label('[value=large]')],['Add a logo','Sent reports','Members','Take photo','Choose photos','Portrait','Small photos','Large photos']));
+ok('icons only',(await page.evaluate(()=>['.pages','.add','#paper'].map(s=>document.querySelector(s).textContent.trim()).join('')))==='');
+ok('icons have names',eq([await label('#logo-file'),await label('#open-history'),await label('#open-members'),await label('#camera'),await label('#picker'),await label('[value=portrait]')],['Add a logo','Sent reports','Members','Take photo','Choose photos','Portrait']));
+ok('photos per page',await label('#per-page')==='Photos per page'&&eq(await page.locator('#per-page label').allTextContents(),['2','3','4','6','8']));
 // Logos
 await page.setInputFiles('#logo-file','logo.png');await page.waitForFunction(()=>document.querySelectorAll('#logos .logo').length===1);await page.setInputFiles('#logo-file',['logo-tall.png','logo.png','logo-tall.png']);await page.waitForFunction(()=>document.querySelectorAll('#logos .logo').length===3);ok('three at most',await page.isHidden('#add-logo')&&(await page.textContent('#status')).includes('3 logos'),await page.textContent('#status'));
 await page.waitForTimeout(400);await page.screenshot({path:'17-top.png'});
@@ -38,7 +39,7 @@ const old=()=>page.evaluate(()=>new Promise(r=>{const q=indexedDB.open('site-rep
 await old();await page.reload();await page.waitForSelector('#form:visible');ok('the one logo from before is kept',await names()===1);
 await page.setInputFiles('#logo-file','bad.jpg');await page.waitForFunction(()=>document.querySelector('#status').textContent);ok('bad logo',await names()===1&&(await page.textContent('#status')).includes('could not be opened'));
 // Search
-const add=async(id,o)=>{await new Promise(r=>setTimeout(r,2));return env.dir.saveReport({userId:42,group:'',number:'',title:'',date:'',author:'',fileId:'f',id,...o,details:JSON.stringify({photos:[],...o.details})})};
+const add=async(id,o)=>{await new Promise(r=>setTimeout(r,2));return env.dir.saveReport({userId:42,groups:[],number:'',title:'',date:'',author:'',fileId:'f',id,...o,details:JSON.stringify({photos:[],...o.details})})};
 for(let i=0;i<35;i++)await add('f'+i,{number:'F-'+String(i).padStart(3,'0'),title:'Filler',date:'2025-03-0'+(i%9+1),author:'Dara'});
 await add('k1',{number:'RST-7',title:'វឌ្ឍនភាពការងារប្រចាំ\u200bសប្តាហ៍នៅជាន់ទីពីរនៃអគារសាលារៀនថ្មី',date:'2026-12-25',author:'សុខា',details:{project:'គម្រោងសាលារៀន',location:'Phnom Penh'}});await add('x1',{userId:77,number:'SECRET-1',title:'Weekly progress someone else',date:'2026-01-05'});await add('p1',{number:'50%_a',title:"It's 100% done \\ ok",date:'2024-02-29'});
 await page.click('#open-history');await page.waitForSelector('#search-box:visible');const n=()=>page.locator('#reports li').count();ok('first page',await n()===30&&await page.isVisible('#older'));

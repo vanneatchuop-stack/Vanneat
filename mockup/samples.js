@@ -25,24 +25,24 @@ export const photos = [
 export const groups = [{ id: "-1", title: "Riverside site team", last: "RT-006" }, { id: "-2", title: "ក្រុមការងារ", last: "012" }];
 
 export const projects = [
-  { id: 1, name: "Market Street School", location: "Market Street", group: "-2", logos: [north] },
-  { id: 2, name: "Riverside Tower", location: "Level 2, Street 12, Phnom Penh", group: "-1", logos: [tower, north] },
+  { id: 1, name: "Market Street School", location: "Market Street", groups: ["-2"], logos: [north] },
+  { id: 2, name: "Riverside Tower", location: "Level 2, Street 12, Phnom Penh", groups: ["-1", "-2"], logos: [tower, north] },
 ];
 
 // Reports that were sent earlier. photos are positions in the list above.
 export const reports = [
   { daysAgo: 1, number: "RT-006", project: "Riverside Tower", title: "Slab preparation, level 3", location: "Level 3, zone B", photos: [2] },
   { daysAgo: 4, number: "RT-005", project: "Riverside Tower", title: "Water pipes in the basement", location: "Basement 1", photos: [1], mine: false, author: "Dara Sample" },
-  { daysAgo: 9, number: "012", project: "Market Street School", title: "វឌ្ឍនភាពការងារប្រចាំសប្តាហ៍", location: "", photos: [0, 1], group: "-2" },
+  { daysAgo: 9, number: "012", project: "Market Street School", title: "វឌ្ឍនភាពការងារប្រចាំសប្តាហ៍", location: "", photos: [0, 1], groups: ["-2"] },
 ].map(({ daysAgo, ...report }, i) => ({
-  id: `s${i}`, group: "-1", mine: true, author: "Site supervisor", date: day(daysAgo), sentAt: Date.now() - daysAgo * 864e5, ...report,
+  id: `s${i}`, groups: ["-1"], mine: true, author: "Site supervisor", date: day(daysAgo), sentAt: Date.now() - daysAgo * 864e5, ...report,
 }));
 
 // The report on the screen, half done. Whatever a visitor changes is kept in their browser.
 export const keepsChanges = true;
 export const report = {
-  language: "en", sent: false, reportId: "sample", numberFixed: true, logos: [tower, north], group: groups[0], stamp: true,
+  language: "en", sent: false, reportId: "sample", numberFixed: true, logos: [tower, north], groups: [groups[0]], stamp: true,
   paper: "landscape", suffix: "_CVN", title: "Weekly progress", project: "Riverside Tower", number: "RT-007", date: day(0),
-  location: "Level 2, Street 12, Phnom Penh", author: "Site supervisor", photos, size: "small",
+  location: "Level 2, Street 12, Phnom Penh", author: "Site supervisor", photos, perPage: "6",
   summary: "The column on level 2 is ready and the new water pipe is in. Next: concrete for the level 3 slab.", sign: true, checker: "",
 };

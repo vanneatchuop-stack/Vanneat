@@ -101,16 +101,21 @@
         <label><input type="radio" name="paper" value="portrait" data-label="portrait"><span><svg viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="1.5"/></svg></span></label>
         <label><input type="radio" name="paper" value="landscape" data-label="landscape" checked><span><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="1.5"/></svg></span></label>
       </div></div>
-    <div><span data-t="size"></span>
-      <div id="size" class="segments" role="radiogroup" data-label="size">
-        <label><input type="radio" name="size" value="small" data-label="small" checked><span><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg></span></label>
-        <label><input type="radio" name="size" value="large" data-label="large"><span><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 16.5l4.5-4.5 3 3 3.5-4 5 5.5"/></svg></span></label>
+    <div><span data-t="perPage"></span>
+      <div id="per-page" class="segments" role="radiogroup" data-label="perPage">
+        <label><input type="radio" name="per-page" value="2"><span>2</span></label>
+        <label><input type="radio" name="per-page" value="3"><span>3</span></label>
+        <label><input type="radio" name="per-page" value="4"><span>4</span></label>
+        <label><input type="radio" name="per-page" value="6" checked><span>6</span></label>
+        <label><input type="radio" name="per-page" value="8"><span>8</span></label>
       </div></div>
   </div>
 
-  <div class="panel" id="send-to">
-    <label class="field"><span data-t="alsoSend"></span>
-      <select id="group"></select></label>
+  <div id="send-to" class="panel" role="group" data-label="sendTo">
+    <p class="panel-title" data-t="sendTo"></p>
+    <p class="row"><span data-t="myChat"></span><svg><use href="#i-check"/></svg></p>
+    <div id="groups"></div>
+    <label id="other-chat" class="row"><span><span data-t="otherChat"></span><small data-t="otherNote"></small></span><input id="other" type="checkbox"></label>
     <button id="add-group" class="row link" type="button" data-t="addGroup" hidden></button>
   </div>
 
@@ -281,8 +286,11 @@
   <p id="sent-note"></p>
   <button id="close" class="primary" type="button" data-t="back"></button>
   <button id="again" class="secondary" type="button" data-t="another"></button>
-  <button id="edit-report" class="secondary" type="button" data-t="editReport"></button>
-  <button id="done-history" class="secondary" type="button" data-t="history"></button>
+  <button id="share" class="secondary" type="button" data-t="share"></button>
+  <div class="pair">
+    <button id="edit-report" class="secondary" type="button" data-t="editReport"></button>
+    <button id="done-history" class="secondary" type="button" data-t="history"></button>
+  </div>
 </section>
 
 <section id="outside" class="message" hidden>
@@ -307,6 +315,10 @@
     </div>
     <button class="handle" type="button" data-label="movePhoto"><svg><use href="#i-drag"/></svg></button>
   </li>
+</template>
+
+<template id="group-row">
+  <label class="row"><span></span><input type="checkbox"></label>
 </template>
 
 <template id="logo">
@@ -346,6 +358,7 @@
     <summary><span class="number"></span><span class="name"></span><span class="about"></span></summary>
     <div class="actions">
       <button class="send" type="button" data-t="sendToMe"></button>
+      <button class="share" type="button" data-t="share"></button>
       <button class="copy" type="button" data-t="copy"></button>
       <button class="edit" type="button" data-t="editSent"></button>
     </div>

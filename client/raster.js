@@ -4,8 +4,10 @@ import { COLORS, LABEL, labelHeight, letterSize, lettersOn } from "./marks.js";
 
 const fontOf = (size, bold) => `${bold ? "bold " : ""}${size}px Kantumruy, sans-serif`;
 
-const toPng = async (canvas) =>
-  (await new Promise((resolve) => canvas.toBlob(resolve, "image/png"))).arrayBuffer();
+// Not with toBlob: Chrome then waits for a spare moment, sometimes half a second for each picture,
+// and a report in Khmer has two or three pictures of text per photo.
+const toPng = (canvas) =>
+  Uint8Array.from(atob(canvas.toDataURL("image/png").split(",")[1]), (c) => c.charCodeAt(0)).buffer;
 
 function segments(text, granularity) {
   if (!Intl.Segmenter) return granularity === "word" ? text.split(/(\s+)/) : [...text];
@@ -64,7 +66,7 @@ export async function rasterText(text, { size, width, bold, right, color }) {
   ctx.fillStyle = color;
   ctx.textAlign = right ? "right" : "left";
   lines.forEach((l, n) => ctx.fillText(l, right ? width : 0, baseline + n * leading));
-  return { png: await toPng(canvas), height };
+  return { png: toPng(canvas), height };
 }
 
 // Breaks the text for a label on a photo into lines: { lines, width, height } of the label.

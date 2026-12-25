@@ -60,13 +60,13 @@ async function computer() {
   await phone.locator("#phrases-close").click();
   ok("quick captions", (await phone.locator("#photos textarea").nth(2).inputValue()).endsWith("OK. General view"));
 
-  // Summary, signatures and photo size
+  // Summary, signatures and photos per page
   await pdfChanges(() => phone.locator("#summary").fill("All fine this week."));
-  await pdfChanges(() => phone.locator("#size label").nth(1).click());
-  await picture("large");
-  await pdfChanges(() => phone.locator("#size label").nth(0).click());
+  await pdfChanges(() => phone.locator("#per-page label").nth(0).click());
+  await picture("two");
+  await pdfChanges(() => phone.locator("#per-page label").nth(3).click());
   await pdfChanges(() => phone.locator("#sign").uncheck());
-  ok("summary, photo size and signatures change the PDF", true);
+  ok("summary, photos per page and signatures change the PDF", true);
 
   // Text on a photo
   await phone.locator("#photos .thumb").nth(0).click();
@@ -88,6 +88,13 @@ async function computer() {
   await phone.locator("#form").waitFor();
   ok("project fills in the report", (await phone.locator("#project").inputValue()) === "Market Street School" && (await phone.locator("#location").inputValue()) === "Market Street" && (await phone.locator("#logos .logo").count()) === 1);
 
+  // Several groups, and someone else
+  await phone.locator("#groups label").nth(0).click();
+  await phone.locator("#other").check();
+  await page.waitForTimeout(700);
+  ok("the message is for both groups", (await page.textContent("#where")).includes("ក្រុមការងារ, Riverside site team"), await page.textContent("#where"));
+  await picture("groups");
+
   // Check and send
   await phone.locator("#number").fill("020");
   await phone.locator("#submit").click();
@@ -96,7 +103,9 @@ async function computer() {
   await picture("check");
   await phone.locator("#send").click();
   await phone.locator("#done").waitFor();
-  ok("sent", (await phone.locator("#sent-note").textContent()).includes("ក្រុមការងារ"), await phone.locator("#sent-note").textContent());
+  ok("sent", (await phone.locator("#sent-note").textContent()).includes("ក្រុមការងារ, Riverside site team"), await phone.locator("#sent-note").textContent());
+  await phone.locator(".ask button").click();
+  ok("Telegram's list of chats", await phone.locator("#share").isVisible());
   await phone.locator("#first-page img[src]").click();
   ok("the last screen opens the report", (await phone.locator("#check-title").textContent()) === "Your report" && (await phone.locator("#send").isHidden()));
   await page.click("#back");

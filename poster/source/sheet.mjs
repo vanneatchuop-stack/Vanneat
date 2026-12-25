@@ -1,4 +1,4 @@
-// What the posters and the guide share: the QR code, the page around a design, and printing it.
+// What the posters and the guide share: the logo, the QR code, the page around a design, and printing it.
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { crc32 } from "node:zlib";
@@ -24,6 +24,11 @@ for (let y = 0; y < size; y++) {
 }
 // The QR code that opens the bot, with the white edge that a camera needs.
 export const qrCode = (label, style) => `<svg role="img" aria-label="${label}" viewBox="0 0 ${size + 8} ${size + 8}" shape-rendering="crispEdges" style="${style}"><path fill="#12140f" d="${squares}"></path></svg>`;
+
+// The bot's logo, this many pixels high, without its background: that has the colour of the posters.
+export const logo = (height) => readFileSync(`${PROJECT}logo/photo-report-logo.svg`, "utf8").trim()
+  .replace(/<(\w+)([^>]*)\/>/g, "<$1$2></$1>")
+  .replace(/<svg.*\n<rect.*\n/, `<svg aria-hidden="true" viewBox="234 156 556 712" style="flex: none; width: ${Math.round((height * 556) / 712)}px; height: ${height}px">\n`);
 
 // A design as the design canvas on claude.ai stores it.
 export const canvasPage = (language, title, design) => `<!doctype html>

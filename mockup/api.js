@@ -9,14 +9,14 @@ const { groups, reports, photos: samplePhotos } = samples;
 let own = "003";
 const member = (id, username, name, userId) => ({ id, username, name, userId });
 let members = [member(3, "dara_sample", "Dara Sample", 700000001), member(2, "sokha_sample", "", null), member(1, null, "សុខា", 700000003)];
-const taken = new Map(reports.map((r) => [`${r.group} ${r.number}`, r.id]));
-const title = (id) => groups.find((g) => g.id === id)?.title ?? "";
+const taken = new Map(reports.map((r) => [`${r.groups[0] ?? ""} ${r.number}`, r.id]));
+const titles = (ids) => groups.filter((g) => ids.includes(g.id)).map((g) => g.title);
 const toBase64 = (bytes) => btoa(Array.from(new Uint8Array(bytes), (byte) => String.fromCharCode(byte)).join(""));
 
 let projects = samples.projects.map((p) => ({ ...p, logos: p.logos.map(toBase64) }));
 const projectList = () => ({
   projects: [...projects].sort((a, b) => a.name.localeCompare(b.name))
-    .map(({ id, name, location, group }) => ({ id, name, location, group: title(group), mine: true })),
+    .map(({ id, name, location, groups: ids }) => ({ id, name, location, groups: titles(ids), mine: true })),
 });
 
 const answers = {
@@ -48,9 +48,10 @@ const answers = {
       const text = [r.number, r.title, r.project, r.location, r.author, r.date, r.date.split("-").reverse().join("/")].join("\n").toLowerCase();
       return search.toLowerCase().split(/\s+/).every((word) => text.includes(word));
     }).sort((a, b) => b.sentAt - a.sentAt)
-      .map(({ id, number, project, title: name, date, author, group, mine, sentAt }) => ({ id, number, project, title: name, date, author, group: title(group), mine, sentAt })),
+      .map(({ id, number, project, title, date, author, groups: ids, mine, sentAt }) => ({ id, number, project, title, date, author, groups: titles(ids), mine, sentAt })),
   }),
   "history/send": () => ({}),
+  "history/share": ({ id }) => ({ id }),
   "history/details"({ id }) {
     const report = reports.find((r) => r.id === id);
     if (report.pdf) return { ...report, pdf: undefined };
@@ -64,7 +65,7 @@ const answers = {
     // Only its photos matter: they come back out when the report is opened.
     const labels = { number: String, page: () => "", summary: "", sign: "" };
     return (await createPdf({
-      paper: "landscape", photoSize: "small", title: report.title, details: "", summary: "", date: "", logos: [], photos, signers: [], labels,
+      paper: "landscape", perPage: 6, title: report.title, details: "", summary: "", date: "", logos: [], photos, signers: [], labels,
     })).pdf;
   },
 };
@@ -77,9 +78,9 @@ export async function api(path, body = {}) {
 
 export async function sendReport(info, pdf, onProgress) {
   for (const p of [20, 55, 85, 100]) { onProgress(p); await wait(160); }
-  const group = groups.find((g) => g.id === info.group);
+  const group = groups.find((g) => g.id === info.groups[0]); // counts the numbers
   const last = () => (group ? group.last : own);
-  const key = `${info.group ?? ""} ${info.number}`;
+  const key = `${group?.id ?? ""} ${info.number}`;
   if (info.number && (taken.get(key) ?? info.id) !== info.id) throw failure(409, JSON.stringify({ last: last() }));
   if (info.number && !taken.has(key)) {
     taken.set(key, info.id);
@@ -88,6 +89,6 @@ export async function sendReport(info, pdf, onProgress) {
   const old = reports.findIndex((r) => r.id === info.id);
   if (old >= 0) reports.splice(old, 1);
   const { details, ...rest } = info;
-  reports.push({ ...details, ...rest, group: info.group ?? "", mine: true, sentAt: Date.now(), pdf: pdf.slice() });
-  return { posted: Boolean(group), last: last() };
+  reports.push({ ...details, ...rest, mine: true, sentAt: Date.now(), pdf: pdf.slice() });
+  return { failed: [], last: last() };
 }

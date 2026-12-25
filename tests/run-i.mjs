@@ -1,5 +1,5 @@
 import http from 'node:http';import {readFileSync,writeFileSync,existsSync} from 'node:fs';import {chromium} from 'playwright-core';
-import {pack,call,hook,login,sent,state,env,ok,summary} from './common.mjs';
+import {pack,call,hook,login,sent,state,env,ok,summary,tick,ticked} from './common.mjs';
 const P='./project',good=login(42),user=JSON.stringify({id:42,first_name:'Test',last_name:'User'});
 state.members={'-100':{42:'member'},'-200':{42:'member'}};
 await hook({message:{chat:{id:42,type:'private'},from:{id:42},text:'/start own-code1'}});
@@ -23,9 +23,9 @@ const history=async()=>{await page.locator('#open-history:visible,#done-history:
 await page.fill('#title','Site walk');await page.fill('#project','Riverside Tower');await page.setInputFiles('#picker',['dated.jpg','tall.jpg','wide.jpg']);await ready(3);
 ok('no status on the photos',await page.locator('.status,[data-status]').count()===0&&!(await page.textContent('#photos')).includes('Status'));
 await page.locator('.thumb').nth(0).click();await page.waitForTimeout(500);await page.screenshot({path:'15-sheet.png'});ok('nor on the large photo',await page.locator('#sheet [id*=status]').count()===0&&await page.isVisible('#draw-open'));await page.click('#sheet-close');
-await page.selectOption('#group','-100');await page.fill('#number','S-0');await send();writeFileSync('status-none.pdf',last().buf);ok('group message',sent.at(-1).caption==='Site walk\nRiverside Tower  |  S-0',JSON.stringify(sent.at(-1).caption));
+await tick(page,'Site team');await page.fill('#number','S-0');await send();writeFileSync('status-none.pdf',last().buf);ok('group message',sent.at(-1).caption==='Site walk\nRiverside Tower  |  S-0',JSON.stringify(sent.at(-1).caption));
 // Sent and saved while there still was a status
-await env.dir.saveReport({id:'old',userId:42,group:'',number:'O-1',title:'Old one',date:'2026-12-01',author:'Test',fileId:'FILE1',details:JSON.stringify({location:'A',open:2,fixed:1,project:'P',summary:'2 open, 1 fixed',photos:[{caption:'c',status:'open'},{caption:'d',status:'open'},{caption:'e',status:'fixed'}]})});
+await env.dir.saveReport({id:'old',userId:42,groups:[],number:'O-1',title:'Old one',date:'2026-12-01',author:'Test',fileId:'FILE1',details:JSON.stringify({location:'A',open:2,fixed:1,project:'P',summary:'2 open, 1 fixed',photos:[{caption:'c',status:'open'},{caption:'d',status:'open'},{caption:'e',status:'fixed'}]})});
 let rows=await history();ok('old report shows none',!/open|fixed/i.test(await rows.nth(0).textContent()),await rows.nth(0).textContent());await rows.nth(0).locator('summary').click();const n=sent.length;await rows.nth(0).locator('.send').click();await page.waitForFunction(()=>!document.querySelector('#history').inert);ok('sent again without',sent.length===n+1&&sent.at(-1).caption==='Old one\nP  |  O-1',sent.at(-1).caption);
 await rows.nth(0).locator('.copy').click();await page.waitForSelector('#form:visible');ok('old report opens',(await page.locator('#photos textarea').evaluateAll(a=>a.map(e=>e.value).join()))==='c,d,e');ok('its old kind of summary is left out',await page.inputValue('#summary')==='');await send();const d=JSON.parse((await env.dir.reports(42,[],Date.now()+1e4,1).then(r=>env.dir.report(r[0].id))).details);ok('and is sent without',!JSON.stringify(d).includes('status')&&!('open' in d),JSON.stringify(d).slice(0,200));
 ok('no page errors',!errs.length,errs.join());

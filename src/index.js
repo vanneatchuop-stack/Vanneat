@@ -8,7 +8,9 @@ const MAX_INFO_BYTES = 1024 * 1024;
 const HISTORY_PAGE = 30;
 const MAX_LOGOS = 3;
 const MAX_LOGO_TEXT = 1_950_000; // characters of base64; a row in the database holds 2 MB
-const MAX_GROUP_CHECKS = 40; // Cloudflare's free plan allows 50 outgoing calls per request
+// Cloudflare's free plan allows 50 outgoing calls per request.
+const MAX_GROUP_CHECKS = 30;
+const MAX_POSTS = 15;
 
 // Everything in public/ (the mini app) is served before this code runs.
 export default {
@@ -171,7 +173,7 @@ async function groupMessage(env, message) {
   await telegram(env, "sendMessage", connected
     ? {
         chat_id: chat.id,
-        text: "Photo reports can now be posted here. Choose this group under “Also send to group” in the app. The bot's owner decides who can make reports.\n" +
+        text: "Photo reports can now be posted here. Tick this group under “Send to” in the app. The bot's owner decides who can make reports.\n" +
           "ឥឡូវនេះអាចផ្ញើរបាយការណ៍រូបថតមកទីនេះបានហើយ។ សូមជ្រើសរើសក្រុមនេះនៅក្នុងកម្មវិធី។ ម្ចាស់ bot ជាអ្នកកំណត់ថានរណាអាចបង្កើតរបាយការណ៍។",
         reply_markup: {
           inline_keyboard: [[{ text: "Open the bot / បើក bot", url: `https://t.me/${await botName(env)}` }]],
@@ -257,20 +259,20 @@ async function welcome(env, userId, origin) {
 }
 
 // The team's saved projects: lists them, returns one to fill in a report with, saves or removes one.
-// A project may be posted to a group that this user is not in. They are not told about that group.
+// A project may have groups that this user is not in. They are not told about those.
 async function projects(request, env, user, { owner, groups }, pathname) {
   const body = await request.json().catch(() => ({}));
   const titles = new Map(groups.map((g) => [g.id, g.title]));
   if (pathname === "/api/projects/open") {
     const found = await directory(env).project(Number(body.id));
     if (!found) return new Response("Project not found.", { status: 404 });
-    const { name, location, group_id: group, logos } = found;
-    return Response.json({ name, location, logos, group: titles.has(group) ? group : "" });
+    const { name, location, logos } = found;
+    return Response.json({ name, location, logos, groups: found.groups.filter((id) => titles.has(id)) });
   }
   if (pathname === "/api/projects/save") {
     const project = readProject(body);
     if (!project) return new Response("That is not a project.", { status: 400 });
-    if (project.group && !titles.has(project.group)) return new Response("You are not in that group.", { status: 410 });
+    if (!project.groups.every((id) => titles.has(id))) return new Response("You are not in one of the groups.", { status: 410 });
     if (!(await directory(env).saveProject(user.id, owner, project))) return new Response("Saved by someone else.", { status: 409 });
   }
   if (pathname === "/api/projects/remove" && !(await directory(env).removeProject(user.id, owner, Number(body.id)))) {
@@ -278,16 +280,20 @@ async function projects(request, env, user, { owner, groups }, pathname) {
   }
   return Response.json({
     projects: (await directory(env).projects()).map((p) => ({
-      id: p.id, name: p.name, location: p.location, group: titles.get(p.group_id) ?? "", mine: owner || p.user_id === user.id,
+      id: p.id, name: p.name, location: p.location, mine: owner || p.user_id === user.id,
+      groups: p.groups.map((id) => titles.get(id)).filter(Boolean),
     })),
   });
 }
 
-function readProject({ name, location, group, logos = [] }) {
+// The ids of the groups that the user ticked, each of them once.
+const readGroups = (ids) => (Array.isArray(ids) ? [...new Set(ids.map(String))] : []);
+
+function readProject({ name, location, groups, logos = [] }) {
   const text = (value, max) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
   const isLogo = (png) => typeof png === "string" && png.length <= MAX_LOGO_TEXT && /^iVBORw0KGgo[A-Za-z0-9+/]+={0,2}$/.test(png);
   if (!text(name, 100) || !Array.isArray(logos) || logos.length > MAX_LOGOS || !logos.every(isLogo)) return null;
-  return { name: text(name, 100), location: text(location, 200), group: text(group, 32), logos };
+  return { name: text(name, 100), location: text(location, 200), groups: readGroups(groups), logos };
 }
 
 // Turns a position into the name of the place, using OpenStreetMap. It only gets the
@@ -321,9 +327,9 @@ async function placeName(request) {
   }
 }
 
-// Receives the finished PDF, sends it to the user's own chat and then to their group.
+// Receives the finished PDF, sends it to the user's own chat and then to the groups they ticked.
 // The body is the report's details as JSON, x-info-size bytes long, followed by the PDF.
-async function report(request, env, user, { groups }) {
+async function report(request, env, user, access) {
   const tooLarge = () => new Response("The report is too large. Use fewer photos.", { status: 413 });
   const infoSize = Number(request.headers.get("x-info-size"));
   if (infoSize > MAX_INFO_BYTES || Number(request.headers.get("content-length")) > MAX_PDF_BYTES + MAX_INFO_BYTES) {
@@ -336,15 +342,15 @@ async function report(request, env, user, { groups }) {
   if (!info || new TextDecoder().decode(pdf.slice(0, 5)) !== "%PDF-") {
     return new Response("That is not a report.", { status: 400 });
   }
-  const { id, project, number, title, date, author, group, suffix, details } = info;
-  if (group && !groups.some((g) => g.id === group)) {
-    return new Response("You are not in that group.", { status: 410 });
+  const { id, project, number, title, date, author, groups, suffix, details } = info;
+  if (!groups.every((group) => access.groups.some((g) => g.id === group))) {
+    return new Response("You are not in one of the groups.", { status: 410 });
   }
   const earlier = await directory(env).report(id);
   if (earlier && earlier.user_id !== user.id) {
     return new Response("Only its author can change a report.", { status: 400 });
   }
-  const scope = group ? `group:${group}` : `user:${user.id}`;
+  const scope = groups.length ? `group:${groups[0]}` : `user:${user.id}`;
   if (number && !(await directory(env).claim(scope, number, id))) {
     return Response.json({ last: await directory(env).last(scope) }, { status: 409 });
   }
@@ -360,25 +366,26 @@ async function report(request, env, user, { groups }) {
     return new Response("Telegram did not accept the report. Send /start to the bot, then try again.", { status: 502 });
   }
 
-  let posted = false;
-  if (group) {
+  const posted = await Promise.all(groups.map(async (group, i) => {
+    if (i >= MAX_POSTS) return false;
     try {
       await telegram(env, "sendDocument", { chat_id: group, document: fileId, caption: caption(title, project, number) });
-      posted = true;
+      return true;
     } catch (err) {
       console.error("group post failed", err);
+      return false;
     }
-  }
+  }));
   try {
     await directory(env).saveReport({
       id, userId: user.id, number, title, date, fileId, details,
-      group: posted ? group : "", // the team only sees what was really posted
+      groups: groups.filter((_, i) => posted[i]), // a team only sees what was really posted
       author: author || user.first_name || "",
     });
   } catch (err) {
     console.error("history not saved", err); // the report itself has been sent
   }
-  return Response.json({ posted, last: await directory(env).last(scope) });
+  return Response.json({ failed: groups.filter((_, i) => !posted[i]), last: await directory(env).last(scope) });
 }
 
 const caption = (title, project, number) =>
@@ -392,7 +399,7 @@ function readInfo(bytes) {
     const project = text("project", 100);
     return {
       id: text("id", 64), project, number: text("number", 40), title: text("title", 200), date: text("date", 10),
-      author: text("author", 80), group: text("group", 32), suffix: text("suffix", 40),
+      author: text("author", 80), groups: readGroups(info.groups), suffix: text("suffix", 40),
       details: JSON.stringify({ ...info.details, project }),
     };
   } catch {
@@ -414,32 +421,43 @@ async function history(request, env, user, { groups }) {
     more: found.length > HISTORY_PAGE,
     reports: found.slice(0, HISTORY_PAGE).map((r) => ({
       id: r.id, project: r.project ?? "", number: r.number, title: r.title, date: r.date, author: r.author, sentAt: r.sent_at,
-      group: titles.get(r.group_id) ?? "", mine: r.user_id === user.id,
+      groups: r.groups.map((id) => titles.get(id)).filter(Boolean), mine: r.user_id === user.id,
     })),
   });
 }
 
-// Sends one earlier report to the user's chat again, or returns what the app needs to open it.
-async function pastReport(request, env, user, { groups }, pathname) {
+// Sends one earlier report to the user's chat again, prepares it for someone else, or returns
+// what the app needs to open it.
+async function pastReport(request, env, user, access, pathname) {
   const { id } = await request.json().catch(() => ({}));
-  const found = id && (await directory(env).report(String(id)));
-  if (!found || (found.user_id !== user.id && !groups.some((g) => g.id === found.group_id))) {
+  const found = id ? await directory(env).report(String(id)) : null;
+  const groups = found?.groups.filter((group) => access.groups.some((g) => g.id === group));
+  if (!found || (found.user_id !== user.id && !groups.length)) {
     return new Response("Report not found.", { status: 404 });
   }
+  const { number, title, date, author, file_id } = found;
+  const details = JSON.parse(found.details);
+  const message = caption(title, details.project, number);
   try {
     if (pathname === "/api/history/send") {
-      const { project } = JSON.parse(found.details);
-      await telegram(env, "sendDocument", {
-        chat_id: user.id, document: found.file_id, caption: caption(found.title, project, found.number),
-      });
+      await telegram(env, "sendDocument", { chat_id: user.id, document: file_id, caption: message });
       return new Response("ok");
     }
+    // Telegram keeps the message for a moment. The app then opens Telegram's own list of
+    // chats, where the user picks the person or group that gets it.
+    if (pathname === "/api/history/share") {
+      const prepared = await telegram(env, "savePreparedInlineMessage", {
+        user_id: user.id,
+        result: { type: "document", id: "report", title: title || "PDF", document_file_id: file_id, caption: message },
+        allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true,
+      });
+      return Response.json({ id: prepared.id });
+    }
     if (pathname === "/api/history/details") {
-      const { id, number, title, date, author, group_id: group } = found;
-      return Response.json({ ...JSON.parse(found.details), id, number, title, date, author, group });
+      return Response.json({ ...details, id: found.id, number, title, date, author, groups });
     }
     if (pathname === "/api/history/pdf") {
-      const { file_path } = await telegram(env, "getFile", { file_id: found.file_id });
+      const { file_path } = await telegram(env, "getFile", { file_id });
       const file = await fetch(`https://api.telegram.org/file/bot${env.TELEGRAM_BOT_TOKEN}/${file_path}`);
       if (!file.ok) throw new Error(`file download failed: ${file.status}`);
       return new Response(file.body, { headers: { "content-type": "application/pdf" } });

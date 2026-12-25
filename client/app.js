@@ -12,6 +12,7 @@ import { currentPlace, formatPlace, formatTaken, readStamp, toJpeg, toLogo } fro
 import { clearPages, showPages } from "./preview.js";
 import { loadProjects, setUpProjects } from "./projects.js";
 import { makeSortable } from "./reorder.js";
+import { canShare, shareReport } from "./share.js";
 import { getLanguage, hasText, setLanguage, setText, t, translate } from "./i18n.js";
 
 const MAX_PHOTOS = 20;
@@ -37,7 +38,7 @@ let reportId = crypto.randomUUID(); // lets a corrected report keep its number
 let numberFixed = false; // the number was typed in or used for sending, so do not suggest another
 let logos = []; // PNGs
 let phrases = []; // the user's own quick captions
-let group = null; // { id, title } of the group that also gets the report
+let groups = []; // { id, title } of each group that also gets the report, in the order they were ticked
 let directory = null; // { bot, owner, last, groups: [{ id, title, last }] }, once the server has answered
 
 // ---- Messages ----
@@ -97,9 +98,9 @@ async function save() {
   clearTimeout(saveTimer);
   const saved = await saveDraft({
     language: getLanguage(),
-    sent, reportId, numberFixed, logos, group,
+    sent, reportId, numberFixed, logos, groups, other: $("other").checked,
     stamp: $("stamp").checked, sign: $("sign").checked,
-    paper: choice("paper"), size: choice("size"), suffix: $("suffix").value, phrases,
+    paper: choice("paper"), perPage: choice("per-page"), suffix: $("suffix").value, phrases,
     ...Object.fromEntries(Object.entries(fields).map(([k, el]) => [k, el.value])),
     photos: [...list.children].map(photoOf),
   });
@@ -150,6 +151,9 @@ function startOver() {
 
 // ---- Groups and report numbers ----
 
+const namesOf = (list) => list.map((g) => g.title).join(", ");
+const groupsWith = (ids) => ids.map((id) => directory?.groups.find((g) => g.id === id)).filter(Boolean);
+
 async function loadDirectory() {
   try {
     directory = await (await api("setup")).json();
@@ -158,54 +162,62 @@ async function loadDirectory() {
     console.warn("groups not loaded", err); // the app still works without them
     return;
   }
-  if (group && !directory.groups.some((g) => g.id === group.id)) {
-    const { title } = group;
-    group = null;
-    sayError("groupGone", title);
+  const gone = groups.filter(({ id }) => !directory.groups.some((g) => g.id === id));
+  groups = groupsWith(groups.map(({ id }) => id)); // with their latest names
+  if (gone.length) {
+    sayError("groupGone", namesOf(gone));
     save();
   }
   showGroups();
   suggestNumber();
 }
 
+function groupRow(group) {
+  const row = $("group-row").content.firstElementChild.cloneNode(true);
+  const [name, box] = row.children;
+  name.textContent = group.title;
+  box.checked = groups.some(({ id }) => id === group.id);
+  box.addEventListener("input", () => {
+    groups = box.checked ? [...groups, group] : groups.filter(({ id }) => id !== group.id);
+    showDestination();
+    suggestNumber();
+  });
+  return row;
+}
+
 function showGroups() {
-  const groups = directory?.groups ?? (group ? [group] : []);
-  $("group").replaceChildren(
-    new Option(t("onlyMe"), ""),
-    ...groups.map((g) => new Option(g.title, g.id)),
-  );
-  $("group").value = group?.id ?? "";
+  $("groups").replaceChildren(...(directory?.groups ?? groups).map(groupRow));
   showDestination();
   // Only the owner can connect a group or choose who may use the bot.
   $("add-group").hidden = $("open-members").hidden = !directory?.owner;
 }
 
-// Easy to miss otherwise, because the group is remembered from the last report.
+// Whether the user wants to pick another person or group in Telegram after sending.
+const sharing = () => canShare() && $("other").checked;
+
+// Easy to miss otherwise, because the groups are remembered from the last report.
 function showDestination() {
+  const names = [namesOf(groups), sharing() && t("otherChat").toLowerCase()].filter(Boolean).join(", ");
   for (const line of document.querySelectorAll(".goes-to")) {
-    line.hidden = !group;
-    if (group) setText(line, "goesTo", group.title);
+    line.hidden = !names;
+    setText(line, "goesTo", names);
   }
 }
+$("other").addEventListener("input", showDestination);
 
 // "TOWER-009" is followed by "TOWER-010".
 const nextNumber = (last) =>
   last ? last.replace(/\d+(?=\D*$)/, (n) => String(Number(n) + 1).padStart(n.length, "0")) : "001";
 
-// Numbers run on per group, or per person for reports that go to nobody else.
-const counter = () => (group ? directory?.groups.find((g) => g.id === group.id) : directory);
+// Numbers run on per group, or per person for reports that go to no group. With several
+// groups, the one that was ticked first counts.
+const counter = () => (groups.length ? groupsWith([groups[0].id])[0] : directory);
 
 function suggestNumber() {
   if (!numberFixed && !made && counter()) fields.number.value = nextNumber(counter().last);
 }
 
 fields.number.addEventListener("input", () => { numberFixed = true; });
-$("group").addEventListener("change", (event) => {
-  group = directory?.groups.find((g) => g.id === event.target.value) ?? null;
-  showDestination();
-  suggestNumber();
-  changed();
-});
 $("add-group").addEventListener("click", () => {
   tg.openTelegramLink(`https://t.me/${directory.bot}?startgroup=true`);
 });
@@ -494,7 +506,7 @@ function openHistory() {
   loadHistory();
 }
 
-const leavePage = () => (sent ? showSent(false) : show(form));
+const leavePage = () => (sent ? showSent() : show(form));
 
 const confirmed = (key, ...args) => new Promise((resolve) => tg.showConfirm(t(key, ...args), resolve));
 
@@ -512,7 +524,7 @@ async function openReport(report, asNew) {
   $("sign").checked = report.sign ?? false;
   showChecker();
   choose("paper", report.paper ?? "landscape");
-  choose("size", report.size ?? "small");
+  choose("per-page", report.perPage ?? "6");
   report.photos.forEach(addCard);
   if (!asNew) {
     reportId = report.id;
@@ -520,7 +532,7 @@ async function openReport(report, asNew) {
     fields.number.value = report.number;
     fields.date.value = report.date;
     fields.author.value = report.author;
-    group = directory?.groups.find((g) => g.id === report.group) ?? null;
+    groups = groupsWith(report.groups);
     showGroups();
   }
   changed();
@@ -539,12 +551,12 @@ $("history-back").addEventListener("click", leavePage);
 setUpProjects({
   confirmed, refused,
   current: () => ({
-    name: fields.project.value.trim(), location: fields.location.value.trim(), group: group?.id ?? "", logos,
+    name: fields.project.value.trim(), location: fields.location.value.trim(), groups: groups.map(({ id }) => id), logos,
   }),
   use(project) {
     fields.project.value = project.name;
     fields.location.value = project.location;
-    group = directory?.groups.find((g) => g.id === project.group) ?? null;
+    groups = groupsWith(project.groups);
     showGroups();
     suggestNumber();
     setLogos(project.logos);
@@ -632,11 +644,11 @@ form.addEventListener("submit", async (event) => {
 async function makeReport(title) {
   const stamp = $("stamp").checked;
   const sign = $("sign").checked;
-  const [paper, size] = [choice("paper"), choice("size")];
+  const [paper, perPage] = [choice("paper"), choice("per-page")];
   const [author, checker] = [fields.author, fields.checker].map((el) => el.value.trim());
   const photos = [...list.children].map(photoOf);
   const { pdf, pages } = await createPdf({
-    paper, photoSize: size, title, details: details(), summary: fields.summary.value, date: reportDate(), logos,
+    paper, perPage: Number(perPage), title, details: details(), summary: fields.summary.value, date: reportDate(), logos,
     signers: sign ? [{ role: t("author"), name: author }, { role: t("checkedBy"), name: checker }] : [],
     labels: {
       number: (n) => t("digits", n), page: (i, n) => t("pageNumber", i, n), summary: t("summary"), sign: t("signHere"),
@@ -646,11 +658,11 @@ async function makeReport(title) {
   });
   const info = {
     id: reportId, number: fields.number.value.trim(), title, date: fields.date.value, author,
-    group: group?.id, project: fields.project.value.trim(), suffix: $("suffix").value.trim(),
+    groups: groups.map(({ id }) => id), project: fields.project.value.trim(), suffix: $("suffix").value.trim(),
     // What the history needs to open this report again; the photos are in the PDF.
     // The summary is saved as overview, because older reports have another kind of summary.
     details: {
-      location: fields.location.value, overview: fields.summary.value, checker, sign, stamp, paper, size,
+      location: fields.location.value, overview: fields.summary.value, checker, sign, stamp, paper, perPage,
       photos: photos.map(({ caption, taken, place, marks = [] }) => {
         const words = { caption, marks: marks.map(({ jpeg, ...mark }) => mark) };
         return stamp ? { ...words, taken, place } : words;
@@ -724,7 +736,8 @@ $("send").addEventListener("click", async () => {
     await save(); // kept, so that a mistake can still be corrected
     made = null;
     showFirstPage();
-    showSent(true, result.posted);
+    showSent(result.failed);
+    if (sharing()) shareSent();
   } catch (err) {
     console.error(err);
     tg.HapticFeedback?.notificationOccurred("error");
@@ -753,6 +766,7 @@ function explainNotSent({ status, message }, number) {
     save();
   } else if (hasText(`error${status}`)) sayError(`error${status}`);
   else sayError(navigator.onLine ? "failed" : "offline");
+  if (status === 410) loadDirectory(); // says which group it is
 }
 
 // The last screen shows the first page of the report as soon as it is drawn. If the pages
@@ -771,22 +785,36 @@ function showFirstPage() {
   else drawn.addEventListener("load", add, { once: true });
 }
 
-// Right after sending, the next step is the chat. When the app is opened again
-// later, it is usually a new report.
-function showSent(justNow, posted) {
-  if (justNow && group) setText($("sent-note"), posted ? "sentGroup" : "groupFailed", group.title);
-  else setText($("sent-note"), "sentNote");
-  $("close").hidden = !justNow;
-  $("again").className = justNow ? "secondary" : "primary";
+// Right after sending, the next step is the chat, and failed has the ids of the groups that did
+// not get the report. When the app is opened again later, it is usually a new report.
+function showSent(failed) {
+  const posted = failed ? groups.filter(({ id }) => !failed.includes(id)) : [];
+  setText($("sent-note"), posted.length ? "sentGroups" : "sentNote", namesOf(posted));
+  if (failed?.length) $("sent-note").append(` ${t("notPosted", namesOf(groups.filter((g) => !posted.includes(g))))}`);
+  $("close").hidden = !failed;
+  $("again").className = failed ? "secondary" : "primary";
   show($("done"));
 }
+
+// Lets the user pick a person or group that also gets the report.
+async function shareSent() {
+  $("share").disabled = true;
+  try {
+    await shareReport(reportId);
+  } catch (err) {
+    console.error(err);
+    tg.showAlert(t("notShared"));
+  }
+  $("share").disabled = false;
+}
+$("share").addEventListener("click", shareSent);
 
 $("restart").addEventListener("click", () => {
   confirmed("confirmClear").then((ok) => ok && startOver());
 });
 $("languages").addEventListener("change", (event) => {
   setLanguage(event.target.value); // the form's input event then saves it
-  showGroups();
+  showDestination();
   showFileName();
   growAll();
 });
@@ -828,12 +856,15 @@ async function start() {
   tg.BackButton?.onClick(() => topLayer()?.());
   applyTheme();
   tg.onEvent("themeChanged", applyTheme);
+  tg.onEvent("shareMessageFailed", ({ error }) => {
+    if (error !== "USER_DECLINED") tg.showAlert(t("notShared")); // else the user just closed the list
+  });
 
   const draft = await loadDraft();
   setLanguage(["en", "km"].includes(draft?.language) ? draft.language : usual);
   choose("languages", getLanguage());
   choose("paper", draft?.paper);
-  choose("size", draft?.size);
+  choose("per-page", draft?.perPage);
   $("suffix").value = draft?.suffix ?? "";
   phrases = draft?.phrases ?? [];
   showFileName();
@@ -850,7 +881,9 @@ async function start() {
   reportId = draft?.reportId ?? reportId;
   numberFixed = draft?.numberFixed ?? false;
   logos = draft?.logos ?? [draft?.logo].filter(Boolean); // older drafts had one
-  group = draft?.group ?? null;
+  groups = draft?.groups ?? [draft?.group].filter(Boolean); // older drafts had one
+  $("other").checked = draft?.other ?? false;
+  $("other-chat").hidden = $("share").hidden = !canShare();
   $("stamp").checked = draft?.stamp ?? true;
   $("sign").checked = draft?.sign ?? false;
   showChecker();
@@ -859,7 +892,7 @@ async function start() {
   draft?.photos.forEach(addCard);
   refresh();
   sent = Boolean(draft?.sent);
-  if (sent) showSent(false);
+  if (sent) showSent();
   else show(form);
   loadDirectory();
 }

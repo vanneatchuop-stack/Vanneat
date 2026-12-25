@@ -7,7 +7,7 @@
 // are loaded from the addresses in poster/source/urls.json, so upload new ones first.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { withPhone } from "../../poster/source/phone.mjs";
-import { canvasPage, print, qrCode } from "../../poster/source/sheet.mjs";
+import { canvasPage, logo, print, qrCode } from "../../poster/source/sheet.mjs";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const folder = process.argv[2];
@@ -71,8 +71,11 @@ ${qrCode("កូដ QR សម្រាប់បើក Photo Report ក្នុ�
 </div>
 ${STEPS.slice(1).map((step, i) => `<img src="${src(`guide-${step.piece}`)}" alt="${step.about}" style="display: block; width: ${WIDTH}px; height: ${step.height}px; border-radius: ${i === STEPS.length - 2 ? "18px 18px 39px 39px" : "18px"}">`).join("\n")}
 </div>
-<div style="position: absolute; left: 44px; top: 36px; width: 310px">
+<div style="position: absolute; left: 44px; top: 30px; width: 310px">
+<div style="display: flex; align-items: center; gap: 10px; margin-bottom: 6px">
+${logo(32)}
 <p style="margin: 0; font-size: 26px; line-height: 1.2; font-weight: 700; letter-spacing: -0.02em">Photo Report</p>
+</div>
 <h1 style="margin: 0; font-size: 84px; line-height: 1.26; font-weight: 700; white-space: nowrap">របៀបប្រើ</h1>
 </div>
 ${STEPS.map((step, i) => `<div style="position: absolute; left: 44px; top: ${i ? places[i] : 184}px; width: 318px; display: flex; gap: 12px">

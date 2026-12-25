@@ -2,6 +2,7 @@ import { api } from "./api.js";
 import { busyPage } from "./busy.js";
 import { translate } from "./i18n.js";
 import { readPhotos } from "./pdf.js";
+import { canShare, shareReport } from "./share.js";
 
 const $ = (id) => document.getElementById(id);
 const list = $("reports");
@@ -62,7 +63,7 @@ function row(report) {
   part("number").textContent = report.number;
   part("number").hidden = !report.number;
   part("name").textContent = report.title;
-  part("about").textContent = [report.project, report.date.split("-").reverse().join("/"), report.author, report.group]
+  part("about").textContent = [report.project, report.date.split("-").reverse().join("/"), report.author, ...report.groups]
     .filter(Boolean).join("  |  ");
   part("edit").hidden = !report.mine; // a correction keeps the number, so only its author may make one
   part("edit").addEventListener("click", () => reopen(report, false));
@@ -71,6 +72,8 @@ function row(report) {
     await api("history/send", { id: report.id });
     return "resent";
   }));
+  part("share").hidden = !canShare();
+  part("share").addEventListener("click", () => busy("loading", () => shareReport(report.id)));
   return item;
 }
 

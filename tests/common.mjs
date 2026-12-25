@@ -9,16 +9,21 @@ export const sign=(o,tok='1:fake')=>{const s=Object.entries(o).map(([k,v])=>`${k
 export const now=Math.floor(Date.now()/1000);
 export const login=(id,first='Test')=>sign({auth_date:now,query_id:'q',signature:'abc',user:JSON.stringify({id,first_name:first,last_name:'User'})});
 let fileNo=0;export const sent=[],state={fail:null,members:{},files:{}};
-globalThis.fetch=async(u,o)=>{if(String(u).startsWith('https://nominatim')){const q=new URL(u).searchParams;state.asked=[String(u),JSON.stringify(o.headers)];if(state.map==='down')return new Response('busy',{status:429});if(state.map==='sea')return Response.json({error:'Unable to geocode'});
+globalThis.fetch=async(u,o)=>{state.calls=(state.calls??0)+1;if(String(u).startsWith('https://nominatim')){const q=new URL(u).searchParams;state.asked=[String(u),JSON.stringify(o.headers)];if(state.map==='down')return new Response('busy',{status:429});if(state.map==='sea')return Response.json({error:'Unable to geocode'});
  return Response.json({address:q.get('accept-language').startsWith('km')?{hamlet:'ភូមិព្រៃទា',village:'សង្កាត់កាកាបទី២',state:'រាជធានីភ្នំពេញ',country:'កម្ពុជា'}:{tourism:'A shop',road:'Street 12',village:'Sangkat Chraoy Chongvar Ti Muoy',town:'Khan Chraoy Chongvar',city:'Phnom Penh',state:'Phnom Penh','ISO3166-2-lvl4':'KH-12',postcode:'120102',country:'Cambodia',country_code:'kh'}})}const m=String(u).split('/').pop();if(String(u).includes('/file/'))return new Response(state.files[m]);const isForm=o.body instanceof FormData;const b=isForm?Object.fromEntries(o.body):JSON.parse(o.body);
  if(m==='getFile')return Response.json(state.files[b.file_id]?{ok:true,result:{file_path:b.file_id}}:{ok:false,description:'gone'});
  if(m==='getMe')return Response.json({ok:true,result:{username:'Test_bot'}});
  if(m==='getChatMember'){const s=state.members[b.chat_id]?.[b.user_id];return Response.json(s==='error'?{ok:false,description:'no'}:{ok:true,result:s==='restricted'?{status:s,is_member:true}:{status:s??'left'}})}
  const rec={method:m,...b};if(isForm){rec.name=b.document.name;rec.chat=b.chat_id;rec.buf=Buffer.from(await b.document.arrayBuffer())}
  if(state.fail?.(rec))return Response.json({ok:false,description:'chat not found'});
- sent.push(rec);const fid=isForm?'FILE'+(++fileNo):'FILE';if(isForm)state.files[fid]=rec.buf;return Response.json({ok:true,result:{document:{file_id:fid}}})};
+ sent.push(rec);if(m==='savePreparedInlineMessage')return Response.json({ok:true,result:{id:'ready'+sent.length,expiration_date:now+600}});const fid=isForm?'FILE'+(++fileNo):'FILE';if(isForm)state.files[fid]=rec.buf;return Response.json({ok:true,result:{document:{file_id:fid}}})};
 export const call=(path,headers,body)=>worker.fetch(new Request('https://bot.example'+path,{method:'POST',headers,body}),env);
 export const hook=(u,secret='s')=>call('/webhook',{'X-Telegram-Bot-Api-Secret-Token':secret},JSON.stringify(u));
 const checks=[];export const ok=(n,c,x='')=>{checks.push(c);console.log(c?'PASS':'FAIL',n,x)};
 export const summary=()=>console.log(`${checks.filter(Boolean).length}/${checks.length}`);
+// On the page: ticks only these groups, by name and in this order. And the names of the ticked ones, as listed.
+export const tick=async(page,...names)=>{while(await page.locator('#groups :checked').count())await page.locator('#groups :checked').first().click();for(const n of names)await page.locator('#groups label',{hasText:n}).click()};
+export const ticked=page=>page.locator('#groups label:has(:checked)').allTextContents();
+// A page that can read PDFs. all.sh fetched pdf.js once, so this needs no internet.
+export const pdfReader=async b=>{const page=await b.newPage();for(const path of ['pdf.min.js','pdf.worker.min.js'])await page.addScriptTag({path});return page};
 export const pack=(info,pdf='%PDF-1.7 x')=>{const j=Buffer.from(typeof info==='string'?info:JSON.stringify(info));return[{'x-info-size':String(j.length)},Buffer.concat([j,Buffer.from(pdf)])]};

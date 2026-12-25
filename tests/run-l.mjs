@@ -1,5 +1,5 @@
 import http from 'node:http';import {readFileSync,writeFileSync,existsSync} from 'node:fs';import {chromium} from 'playwright-core';
-import {pack,call,hook,login,sent,state,env,ok,summary} from './common.mjs';
+import {pack,call,hook,login,sent,state,env,ok,summary,pdfReader} from './common.mjs';
 const P='./project',good=login(42),user=JSON.stringify({id:42,first_name:'Test',last_name:'User'});
 state.members={'-100':{42:'member'},'-200':{42:'member'}};
 await hook({message:{chat:{id:42,type:'private'},from:{id:42},text:'/start own-code1'}});
@@ -24,8 +24,8 @@ const names=()=>page.locator('#logos .logo').count(),label=s=>page.getAttribute(
 
 import {PDFDocument} from './project/node_modules/pdf-lib/cjs/index.js';
 // The report date at the bottom left of every page
-const reader=await b.newPage();await reader.setContent('<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>');
-const read=buf=>reader.evaluate(async s=>{pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';const d=await pdfjsLib.getDocument({data:Uint8Array.from(atob(s),c=>c.charCodeAt(0))}).promise;const out=[];for(let i=1;i<=d.numPages;i++){const p=await d.getPage(i),v=p.getViewport({scale:1}),c=await p.getTextContent();const low=c.items.filter(t=>t.transform[5]<50&&t.str.trim());const cv=document.createElement('canvas');cv.width=v.width;cv.height=v.height;const x=cv.getContext('2d');await p.render({canvasContext:x,viewport:v}).promise;const ink=x.getImageData(28,v.height-40,v.width/3,24).data;let n=0;for(let j=0;j<ink.length;j+=4)if(ink[j]<150)n++;out.push({low:low.map(t=>[t.str,Math.round(t.transform[4]),Math.round(t.transform[4]+t.width)]),n,w:Math.round(v.width)})}return out},buf.toString('base64'));
+const reader=await pdfReader(b);
+const read=buf=>reader.evaluate(async s=>{const d=await pdfjsLib.getDocument({data:Uint8Array.from(atob(s),c=>c.charCodeAt(0))}).promise;const out=[];for(let i=1;i<=d.numPages;i++){const p=await d.getPage(i),v=p.getViewport({scale:1}),c=await p.getTextContent();const low=c.items.filter(t=>t.transform[5]<50&&t.str.trim());const cv=document.createElement('canvas');cv.width=v.width;cv.height=v.height;const x=cv.getContext('2d');await p.render({canvasContext:x,viewport:v}).promise;const ink=x.getImageData(28,v.height-40,v.width/3,24).data;let n=0;for(let j=0;j<ink.length;j+=4)if(ink[j]<150)n++;out.push({low:low.map(t=>[t.str,Math.round(t.transform[4]),Math.round(t.transform[4]+t.width)]),n,w:Math.round(v.width)})}return out},buf.toString('base64'));
 await page.fill('#title','Opening day');await page.fill('#date','2026-12-25');await page.setInputFiles('#picker',Array(7).fill('dated.jpg'));await ready(7);
 const save=async n=>{const d=await PDFDocument.load(last().buf);writeFileSync(n+'.pdf',last().buf);for(let i=0;i<d.getPageCount();i++){const o=await PDFDocument.create();o.addPage((await o.copyPages(d,[i]))[0]);writeFileSync(n+'-'+(i+1)+'.pdf',await o.save())}};
 for(const paper of ['portrait','landscape']){await page.check(`[value=${paper}]`);await send();const r=await read(last().buf);ok(paper+' date left, page right, on both pages',r.length===2&&r.every((p,i)=>p.low.length===2&&p.low.some(([s,x])=>s==='25 December 2026'&&x===30)&&p.low.some(([s,,e])=>s===`Page ${i+1} of 2`&&e===p.w-30)),JSON.stringify(r));await save('foot-'+paper);await page.click('#edit-report')}
