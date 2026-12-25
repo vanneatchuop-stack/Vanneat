@@ -1,6 +1,7 @@
 import { createPdf } from "./pdf.js";
 import { rasterText } from "./raster.js";
 import { loadDraft, saveDraft } from "./draft.js";
+import { makeSortable } from "./reorder.js";
 import { getLanguage, hasText, setLanguage, setText, t, translate } from "./i18n.js";
 
 const MAX_PHOTOS = 20;
@@ -11,13 +12,19 @@ const form = $("form");
 const list = $("photos");
 const submit = $("submit");
 const sheet = $("sheet");
+const bar = document.querySelector(".bar");
 const fields = { title: $("title"), location: $("location"), date: $("date"), author: $("author") };
 
 let selected = null; // the photo card open in the sheet
+let removed = null; // { card, index } of the photo that Undo brings back
+let sent = false; // the report has not changed since it was last sent
+
+// ---- Messages ----
 
 function say(key, ...args) {
   setText($("status"), key, ...args);
   $("status").classList.remove("error");
+  $("undo").hidden = true;
 }
 
 function sayError(key, ...args) {
@@ -25,35 +32,76 @@ function sayError(key, ...args) {
   $("status").classList.add("error");
 }
 
-const clearStatus = () => $("status").replaceChildren();
+function clearStatus() {
+  $("status").replaceChildren();
+  $("undo").hidden = true;
+}
+
+// Points at the part of the form that needs attention.
+function markInvalid(el, key) {
+  sayError(key);
+  el.classList.add("invalid");
+  el.scrollIntoView({ block: "center" });
+  tg.HapticFeedback?.notificationOccurred("error");
+}
+
+const clearInvalid = () => form.querySelectorAll(".invalid").forEach((el) => el.classList.remove("invalid"));
+
+function show(screen) {
+  for (const el of [form, $("done"), $("outside")]) el.hidden = el !== screen;
+  scrollTo(0, 0);
+}
+
+// ---- Draft ----
+
+let saveTimer;
+const captionBox = (card) => card.querySelector("textarea");
+
+async function save() {
+  clearTimeout(saveTimer);
+  const saved = await saveDraft({
+    language: getLanguage(),
+    sent,
+    ...Object.fromEntries(Object.entries(fields).map(([k, el]) => [k, el.value])),
+    photos: [...list.children].map((card) => ({ jpeg: card.jpeg, caption: captionBox(card).value })),
+  });
+  $("saved").hidden = !saved || $("restart").hidden;
+}
+
+function refresh() {
+  const count = list.children.length;
+  $("count").textContent = count ? `${count} / ${MAX_PHOTOS}` : "";
+  $("hint").hidden = count > 0;
+  $("add").hidden = count >= MAX_PHOTOS;
+  $("restart").hidden = !count && !fields.title.value;
+  if ($("restart").hidden) $("saved").hidden = true;
+}
+
+function changed() {
+  sent = false;
+  clearInvalid();
+  clearStatus();
+  refresh();
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(save, 400);
+}
 
 function today() {
   const d = new Date();
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 }
 
-// ---- Draft ----
-
-let saveTimer;
-const captionOf = (card) => card.querySelector("textarea").value;
-
-function save() {
-  clearTimeout(saveTimer);
-  return saveDraft({
-    language: getLanguage(),
-    ...Object.fromEntries(Object.entries(fields).map(([k, el]) => [k, el.value])),
-    photos: [...list.children].map((card) => ({ jpeg: card.jpeg, caption: captionOf(card) })),
-  });
+// Location, author and language usually stay the same from one report to the next.
+function startOver() {
+  for (const img of list.querySelectorAll("img")) URL.revokeObjectURL(img.src);
+  list.replaceChildren();
+  fields.title.value = "";
+  fields.date.value = today();
+  changed();
+  return save();
 }
 
-function changed() {
-  const count = list.children.length;
-  $("count").textContent = count ? `${count} / ${MAX_PHOTOS}` : "";
-  $("add").hidden = count >= MAX_PHOTOS;
-  $("clear").hidden = !count && !fields.title.value;
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(save, 400);
-}
+// ---- Photos ----
 
 function setPhoto(card, jpeg) {
   const img = card.querySelector("img");
@@ -66,27 +114,16 @@ function addCard(jpeg, caption = "") {
   const card = $("card").content.firstElementChild.cloneNode(true);
   translate(card);
   setPhoto(card, jpeg);
-  card.querySelector("textarea").value = caption;
-  card.querySelector("button").addEventListener("click", () => openSheet(card));
+  captionBox(card).value = caption;
+  card.querySelector(".thumb").addEventListener("click", () => openSheet(card));
+  makeSortable(card, card.querySelector(".handle"), {
+    bottomBar: bar,
+    onStep: () => tg.HapticFeedback?.selectionChanged(),
+    onDone: changed,
+  });
   list.append(card);
+  return card;
 }
-
-function removeCard(card) {
-  URL.revokeObjectURL(card.querySelector("img").src);
-  card.remove();
-}
-
-// Location, author and language usually stay the same from one report to the next.
-function startOver() {
-  [...list.children].forEach(removeCard);
-  fields.title.value = "";
-  fields.date.value = today();
-  clearStatus();
-  changed();
-  return save();
-}
-
-// ---- Photos ----
 
 // Shrinks a photo to a JPEG, which also applies the camera's rotation.
 async function toJpeg(file) {
@@ -111,8 +148,9 @@ async function toJpeg(file) {
 }
 
 async function importPhotos(files, use) {
+  const controls = [submit, $("picker"), $("camera")];
   let failed = 0;
-  submit.disabled = $("picker").disabled = true;
+  for (const el of controls) el.disabled = true;
   for (const [i, file] of files.entries()) {
     say("adding", i + 1, files.length);
     try {
@@ -123,42 +161,48 @@ async function importPhotos(files, use) {
       failed++;
     }
   }
-  submit.disabled = $("picker").disabled = false;
+  for (const el of controls) el.disabled = false;
   if (failed) sayError("badPhotos", failed);
   else clearStatus();
   return failed;
 }
 
-$("picker").addEventListener("change", async (event) => {
+async function addPhotos(event) {
   const files = [...event.target.files];
-  event.target.value = "";
+  event.target.value = ""; // so the same photo can be picked again
   const room = MAX_PHOTOS - list.children.length;
-  const failed = await importPhotos(files.slice(0, room), addCard);
-  if (!failed && files.length > room) {
-    sayError("tooMany", MAX_PHOTOS);
-  }
-});
+  let first;
+  const failed = await importPhotos(files.slice(0, room), (jpeg) => {
+    const card = addCard(jpeg);
+    first ??= card;
+  });
+  if (!failed && files.length > room) sayError("tooMany", MAX_PHOTOS);
+  first?.scrollIntoView({ block: "center" });
+}
+$("picker").addEventListener("change", addPhotos);
+$("camera").addEventListener("change", addPhotos);
+
+// ---- One photo, large ----
 
 function openSheet(card) {
   selected = card;
-  const index = [...list.children].indexOf(card);
-  setText($("sheet-title"), "photoNumber", index + 1);
+  setText($("sheet-title"), "photoNumber", [...list.children].indexOf(card) + 1);
   $("preview").src = card.querySelector("img").src;
-  $("earlier").disabled = index === 0;
-  $("later").disabled = index === list.children.length - 1;
-  if (!sheet.open) sheet.showModal();
+  $("sheet-caption").value = captionBox(card).value;
+  $("previous").disabled = !card.previousElementSibling;
+  $("next").disabled = !card.nextElementSibling;
+  if (!sheet.open) {
+    sheet.showModal();
+    tg.BackButton?.show();
+  }
 }
 
-$("earlier").addEventListener("click", () => {
-  selected.previousElementSibling.before(selected);
+$("sheet-caption").addEventListener("input", (event) => {
+  captionBox(selected).value = event.target.value;
   changed();
-  openSheet(selected);
 });
-$("later").addEventListener("click", () => {
-  selected.nextElementSibling.after(selected);
-  changed();
-  openSheet(selected);
-});
+$("previous").addEventListener("click", () => openSheet(selected.previousElementSibling));
+$("next").addEventListener("click", () => openSheet(selected.nextElementSibling));
 $("replace").addEventListener("change", async (event) => {
   const files = [...event.target.files];
   event.target.value = "";
@@ -167,13 +211,27 @@ $("replace").addEventListener("change", async (event) => {
   await importPhotos(files, (jpeg) => setPhoto(card, jpeg));
 });
 $("remove").addEventListener("click", () => {
-  removeCard(selected);
+  removed = { card: selected, index: [...list.children].indexOf(selected) };
+  selected.remove();
   sheet.close();
   changed();
+  say("removed");
+  $("undo").hidden = false;
+});
+$("undo").addEventListener("click", () => {
+  list.insertBefore(removed.card, list.children[removed.index] ?? null);
+  translate(removed.card); // the language may have changed since
+  changed();
+  removed.card.scrollIntoView({ block: "center" });
 });
 $("sheet-close").addEventListener("click", () => sheet.close());
 sheet.addEventListener("click", (event) => {
-  if (event.target === sheet) sheet.close(); // tapped outside the sheet
+  const box = sheet.getBoundingClientRect();
+  if (event.target === sheet && event.clientY < box.top) sheet.close(); // tapped outside
+});
+sheet.addEventListener("close", () => {
+  tg.BackButton?.hide();
+  selected.scrollIntoView({ block: "nearest" });
 });
 
 // ---- Report ----
@@ -195,63 +253,93 @@ const pdfLabels = {
   page: (i, n) => t("pageNumber", i, n).join(" / "),
 };
 
+// XMLHttpRequest, because fetch cannot report upload progress.
+function send(pdf, name, onProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/report");
+    xhr.setRequestHeader("content-type", "application/pdf");
+    xhr.setRequestHeader("x-init-data", tg.initData);
+    xhr.setRequestHeader("x-file-name", encodeURIComponent(name));
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(Math.floor((e.loaded / e.total) * 100));
+    xhr.onload = () =>
+      xhr.status === 200
+        ? resolve()
+        : reject(Object.assign(new Error(xhr.responseText), { key: `error${xhr.status}` }));
+    xhr.onerror = () => reject(new Error("network error"));
+    xhr.send(pdf);
+  });
+}
+
 form.addEventListener("input", changed);
+form.addEventListener("keydown", (event) => {
+  // The keyboard's Done key should close the keyboard, not send the report.
+  if (event.key === "Enter" && event.target.matches(".field input")) {
+    event.preventDefault();
+    event.target.blur();
+  }
+});
+
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
+  clearInvalid();
   const title = fields.title.value.trim();
   if (!title) {
-    sayError("needTitle");
-    fields.title.focus();
+    markInvalid(fields.title.parentElement, "needTitle");
+    fields.title.focus({ preventScroll: true });
     return;
   }
   if (!list.children.length) {
-    sayError("needPhoto");
+    markInvalid($("add"), "needPhoto");
     return;
   }
 
-  submit.disabled = true;
+  form.inert = true; // no edits while the report is on its way
+  form.classList.add("sending");
   setText(submit, "creating");
   clearStatus();
   try {
-    const photos = [...list.children].map((card) => ({ jpeg: card.jpeg, caption: captionOf(card) }));
+    const photos = [...list.children].map((card) => ({ jpeg: card.jpeg, caption: captionBox(card).value }));
     const pdf = await createPdf({ title, details: details(), photos, labels: pdfLabels }, rasterText);
     setText(submit, "sending");
-    const res = await fetch("/api/report", {
-      method: "POST",
-      headers: {
-        "content-type": "application/pdf",
-        "x-init-data": tg.initData,
-        "x-file-name": encodeURIComponent([title, fields.date.value].filter(Boolean).join(" ")),
-      },
-      body: pdf,
+    await send(pdf, [title, fields.date.value].filter(Boolean).join(" "), (percent) => {
+      if (percent < 100) setText(submit, "sendingPercent", percent);
+      else setText(submit, "sending");
     });
-    if (!res.ok) throw Object.assign(new Error(await res.text()), { key: `error${res.status}` });
     tg.HapticFeedback?.notificationOccurred("success");
-    await startOver();
-    form.hidden = true;
-    $("done").hidden = false;
-    scrollTo(0, 0);
+    sent = true;
+    await save(); // kept, so that a mistake can still be corrected
+    showSent(true);
   } catch (err) {
     console.error(err);
     tg.HapticFeedback?.notificationOccurred("error");
     if (hasText(err.key)) sayError(err.key);
     else sayError(navigator.onLine ? "failed" : "offline");
   }
-  submit.disabled = false;
+  form.inert = false;
+  form.classList.remove("sending");
   setText(submit, "create");
 });
 
-$("clear").addEventListener("click", () => {
+// Right after sending, the next step is the chat. When the app is opened again
+// later, it is usually a new report.
+function showSent(justNow) {
+  $("close").hidden = !justNow;
+  $("again").className = justNow ? "secondary" : "primary";
+  show($("done"));
+}
+
+$("restart").addEventListener("click", () => {
   tg.showConfirm(t("confirmClear").join("\n"), (ok) => ok && startOver());
 });
 $("languages").addEventListener("change", (event) => {
-  clearStatus();
   setLanguage(event.target.value); // the form's input event then saves it
 });
 $("close").addEventListener("click", () => tg.close());
-$("again").addEventListener("click", () => {
-  $("done").hidden = true;
-  form.hidden = false;
+$("edit-report").addEventListener("click", () => show(form));
+$("again").addEventListener("click", async () => {
+  await startOver();
+  show(form);
 });
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && !form.hidden) save();
@@ -259,21 +347,26 @@ document.addEventListener("visibilitychange", () => {
 
 // ---- Start ----
 
-// Matches the browser's own controls (date picker, scrollbars) to the Telegram theme.
+// Matches Telegram's frame and the browser's own controls to the user's theme.
 function applyTheme() {
   document.documentElement.style.colorScheme = tg.colorScheme ?? "light";
+  tg.setHeaderColor?.("secondary_bg_color");
+  tg.setBackgroundColor?.("secondary_bg_color");
 }
 
 async function start() {
   setLanguage("both");
   if (!tg?.initData) {
-    $("outside").hidden = false;
+    show($("outside"));
     return;
   }
   tg.ready();
   tg.expand();
+  tg.disableVerticalSwipes?.(); // scrolling and dragging must not close the app
+  tg.BackButton?.onClick(() => sheet.close());
   applyTheme();
   tg.onEvent("themeChanged", applyTheme);
+
   const draft = await loadDraft();
   setLanguage(draft?.language);
   $("languages").querySelector(`[value="${getLanguage()}"]`).checked = true;
@@ -284,7 +377,9 @@ async function start() {
   const inProgress = draft?.title || draft?.photos.length;
   fields.date.value = (inProgress && draft.date) || today();
   for (const { jpeg, caption } of draft?.photos ?? []) addCard(jpeg, caption);
-  form.hidden = false;
-  changed();
+  refresh();
+  sent = Boolean(draft?.sent);
+  if (sent) showSent(false);
+  else show(form);
 }
 start();

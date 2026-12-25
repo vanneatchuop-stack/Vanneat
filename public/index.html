@@ -9,26 +9,33 @@
 <script src="/app.js" defer></script>
 </head>
 <body>
+<svg hidden>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M4 18l5-5 3 3 4-5 5 6"/></symbol>
+  <symbol id="i-drag" viewBox="0 0 24 24"><path d="M5 9h14M5 15h14"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20l1-4L16.5 4.5l3 3L8 19z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+</svg>
+
 <form id="form" novalidate hidden>
-  <div id="languages" class="languages" role="radiogroup" data-label="language">
-    <label><input type="radio" name="language" value="both"><span>EN+KH</span></label>
-    <label><input type="radio" name="language" value="en"><span>EN</span></label>
-    <label><input type="radio" name="language" value="km"><span>KH</span></label>
-  </div>
   <header>
     <h1 data-t="heading"></h1>
-    <button id="clear" class="link" type="button" data-t="clear" hidden></button>
+    <div id="languages" class="languages" role="radiogroup" data-label="language">
+      <label><input type="radio" name="language" value="both"><span>EN+KH</span></label>
+      <label><input type="radio" name="language" value="en"><span>EN</span></label>
+      <label><input type="radio" name="language" value="km"><span>KH</span></label>
+    </div>
   </header>
 
   <div class="fields">
-    <label><span data-t="title"></span>
-      <input id="title" type="text" maxlength="200" autocomplete="off"></label>
-    <label><span data-t="location"></span>
-      <input id="location" type="text" maxlength="120" autocomplete="off" data-placeholder="optional"></label>
-    <label><span data-t="date"></span>
+    <label class="field wide"><span data-t="title"></span>
+      <input id="title" type="text" maxlength="200" autocomplete="off" enterkeyhint="done"></label>
+    <label class="field wide"><span data-t="location"></span>
+      <input id="location" type="text" maxlength="120" autocomplete="off" enterkeyhint="done" data-placeholder="optional"></label>
+    <label class="field"><span data-t="date"></span>
       <input id="date" type="date"></label>
-    <label><span data-t="author"></span>
-      <input id="author" type="text" maxlength="80" autocomplete="off" data-placeholder="optional"></label>
+    <label class="field"><span data-t="author"></span>
+      <input id="author" type="text" maxlength="80" autocomplete="off" enterkeyhint="done" data-placeholder="optional"></label>
   </div>
 
   <div class="heading">
@@ -36,38 +43,52 @@
     <span id="count"></span>
   </div>
   <ol id="photos"></ol>
-  <label id="add" class="add">
-    <input id="picker" type="file" accept="image/*" multiple>
-    <span data-t="add"></span>
-  </label>
+  <div id="add">
+    <p id="hint" data-t="hint"></p>
+    <div class="add">
+      <label class="camera"><input id="camera" type="file" accept="image/*" capture="environment">
+        <svg><use href="#i-camera"/></svg><span data-t="camera"></span></label>
+      <label><input id="picker" type="file" accept="image/*" multiple>
+        <svg><use href="#i-image"/></svg><span data-t="gallery"></span></label>
+    </div>
+  </div>
+
+  <footer>
+    <p id="saved" data-t="saved" hidden></p>
+    <button id="restart" class="link" type="button" data-t="startOver" hidden></button>
+  </footer>
 
   <div class="bar">
-    <p id="status" role="status"></p>
+    <div class="notice">
+      <p id="status" role="status"></p>
+      <button id="undo" class="link" type="button" data-t="undo" hidden></button>
+    </div>
     <button id="submit" class="primary" type="submit" data-t="create"></button>
   </div>
 </form>
 
 <dialog id="sheet" aria-labelledby="sheet-title">
-  <div class="sheet">
-    <header>
-      <h2 id="sheet-title"></h2>
-      <button id="sheet-close" class="link" type="button" data-t="done"></button>
-    </header>
-    <img id="preview" alt="">
-    <div class="actions">
-      <button id="earlier" type="button" data-t="moveUp"></button>
-      <button id="later" type="button" data-t="moveDown"></button>
-      <label><input id="replace" type="file" accept="image/*"><span data-t="replace"></span></label>
-      <button id="remove" class="danger" type="button" data-t="remove"></button>
-    </div>
+  <header>
+    <h2 id="sheet-title"></h2>
+    <button id="sheet-close" class="link" type="button" data-t="done"></button>
+  </header>
+  <img id="preview" alt="">
+  <textarea id="sheet-caption" rows="2" maxlength="500" data-placeholder="caption" data-label="caption"></textarea>
+  <div class="actions">
+    <button id="previous" type="button" data-t="previous"></button>
+    <button id="next" type="button" data-t="next"></button>
+    <label><input id="replace" type="file" accept="image/*"><span data-t="replace"></span></label>
+    <button id="remove" class="danger" type="button" data-t="remove"></button>
   </div>
 </dialog>
 
 <section id="done" class="message" hidden>
+  <svg class="tick"><use href="#i-check"/></svg>
   <h1 data-t="sent"></h1>
   <p data-t="sentNote"></p>
   <button id="close" class="primary" type="button" data-t="back"></button>
-  <button id="again" class="plain" type="button" data-t="another"></button>
+  <button id="again" class="secondary" type="button" data-t="another"></button>
+  <button id="edit-report" class="secondary" type="button" data-t="editReport"></button>
 </section>
 
 <section id="outside" class="message" hidden>
@@ -77,8 +98,9 @@
 
 <template id="card">
   <li>
-    <button type="button" data-label="editPhoto"><img alt=""></button>
+    <button class="thumb" type="button" data-label="editPhoto"><img alt=""><svg><use href="#i-edit"/></svg></button>
     <textarea rows="3" maxlength="500" data-placeholder="caption" data-label="caption"></textarea>
+    <button class="handle" type="button" data-label="movePhoto"><svg><use href="#i-drag"/></svg></button>
   </li>
 </template>
 </body>
