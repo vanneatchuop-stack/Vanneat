@@ -5,6 +5,7 @@ import { api, sendReport } from "./api.js";
 import { openDrawing } from "./draw.js";
 import { loadHistory, setUpHistory } from "./history.js";
 import { showMarks } from "./marks.js";
+import { loadMembers, setUpMembers } from "./members.js";
 import { currentPlace, formatPlace, formatTaken, readStamp, toJpeg, toLogo } from "./photo.js";
 import { makeSortable } from "./reorder.js";
 import { getLanguage, hasText, setLanguage, setText, t, translate } from "./i18n.js";
@@ -57,7 +58,7 @@ function markInvalid(el, key) {
 const clearInvalid = () => form.querySelectorAll(".invalid").forEach((el) => el.classList.remove("invalid"));
 
 function show(screen) {
-  for (const el of [form, $("done"), $("history"), $("outside"), $("private")]) el.hidden = el !== screen;
+  for (const el of [form, $("done"), $("history"), $("members"), $("outside"), $("private")]) el.hidden = el !== screen;
   scrollTo(0, 0);
   showBackButton();
 }
@@ -153,7 +154,8 @@ function showGroups() {
     ...groups.map((g) => new Option(g.title, g.id)),
   );
   $("group").value = group?.id ?? "";
-  $("add-group").hidden = !directory?.owner; // nobody else can connect a group
+  // Only the owner can connect a group or choose who may use the bot.
+  $("add-group").hidden = $("open-members").hidden = !directory?.owner;
 }
 
 // "BKK51-009" is followed by "BKK51-010".
@@ -377,7 +379,7 @@ $("draw").addEventListener("close", showBackButton);
 function topLayer() {
   if ($("draw").open) return () => $("draw").close();
   if (sheet.open) return () => sheet.close();
-  if (!$("history").hidden) return leaveHistory;
+  if (!$("history").hidden || !$("members").hidden) return leavePage;
   return null;
 }
 
@@ -393,9 +395,9 @@ function openHistory() {
   loadHistory();
 }
 
-const leaveHistory = () => (sent ? showSent(false) : show(form));
+const leavePage = () => (sent ? showSent(false) : show(form));
 
-const confirmed = (key) => new Promise((resolve) => tg.showConfirm(t(key).join("\n"), resolve));
+const confirmed = (key, ...args) => new Promise((resolve) => tg.showConfirm(t(key, ...args).join("\n"), resolve));
 
 // Fills the form from a sent report, either to correct it or as the start of a new one.
 async function openReport(report, asNew) {
@@ -421,10 +423,20 @@ async function openReport(report, asNew) {
   show(form);
 }
 
-setUpHistory({ open: openReport, refused: () => show($("private")) });
+const refused = () => show($("private"));
+setUpHistory({ open: openReport, refused });
 $("open-history").addEventListener("click", openHistory);
 $("done-history").addEventListener("click", openHistory);
-$("history-back").addEventListener("click", leaveHistory);
+$("history-back").addEventListener("click", leavePage);
+
+// ---- Members ----
+
+setUpMembers({ confirmed, refused, botName: () => directory.bot });
+$("open-members").addEventListener("click", () => {
+  show($("members"));
+  loadMembers();
+});
+$("members-back").addEventListener("click", leavePage);
 
 // ---- Report ----
 
@@ -573,6 +585,7 @@ async function start() {
   choose("languages", getLanguage());
   choose("paper", draft?.paper);
   const user = tg.initDataUnsafe?.user;
+  $("my-id").textContent = user ? `ID ${user.id}` : "";
   fields.title.value = draft?.title ?? "";
   fields.location.value = draft?.location ?? "";
   fields.author.value = draft?.author ?? [user?.first_name, user?.last_name].filter(Boolean).join(" ");

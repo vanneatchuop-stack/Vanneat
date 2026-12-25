@@ -1,34 +1,17 @@
 import { api } from "./api.js";
-import { setText, translate } from "./i18n.js";
+import { busyPage } from "./busy.js";
+import { translate } from "./i18n.js";
 import { readPhotos } from "./pdf.js";
 
 const $ = (id) => document.getElementById(id);
 const list = $("reports");
+let busy;
 let oldest; // when the last report in the list was sent
 let handlers; // { open(report, asNew), refused() }
 
 export function setUpHistory(callbacks) {
   handlers = callbacks;
-}
-
-function say(key, isError = false) {
-  if (key) setText($("history-status"), key);
-  else $("history-status").replaceChildren();
-  $("history-status").classList.toggle("error", isError);
-}
-
-// Runs one request at a time and explains a failure.
-async function busy(message, action) {
-  $("history").inert = true;
-  say(message);
-  try {
-    say(await action());
-  } catch (err) {
-    console.error(err);
-    if (err.status === 403) handlers.refused();
-    say("historyFailed", true);
-  }
-  $("history").inert = false;
+  busy = busyPage($("history"), $("history-status"), callbacks);
 }
 
 export function loadHistory() {

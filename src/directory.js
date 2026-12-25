@@ -1,7 +1,9 @@
 import { DurableObject } from "cloudflare:workers";
 
-// One shared object that remembers the bot's owner, the groups the owner connected
-// (their members are the team), which report numbers are taken and what was sent.
+const DAY = 24 * 60 * 60 * 1000;
+
+// One shared object that remembers the bot's owner, the people and groups the owner
+// added, which report numbers are taken and what was sent.
 // Numbers are counted per scope: a group, or one user's own chat.
 export class Directory extends DurableObject {
   constructor(ctx, env) {
@@ -17,6 +19,14 @@ export class Directory extends DurableObject {
     )`);
     this.sql.exec("CREATE INDEX IF NOT EXISTS reports_by_user ON reports (user_id, sent_at)");
     this.sql.exec("CREATE INDEX IF NOT EXISTS reports_by_group ON reports (group_id, sent_at)");
+    // Someone added by username has no user_id until they first open the bot.
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS members (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, username TEXT, name TEXT NOT NULL DEFAULT ''
+    )`);
+    // People who asked to use the bot and are waiting for the owner, or were refused.
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS requests (
+      user_id INTEGER PRIMARY KEY, username TEXT, name TEXT NOT NULL, asked_at INTEGER NOT NULL, refused INTEGER NOT NULL
+    )`);
   }
 
   async owner() {
@@ -30,6 +40,80 @@ export class Directory extends DurableObject {
     await this.store.put("owner", userId);
     return true;
   }
+
+  // ---- Members ----
+
+  async members() {
+    return this.sql.exec("SELECT id, user_id AS userId, username, name FROM members ORDER BY id DESC").toArray();
+  }
+
+  // Either userId or username is null. Returns false for someone who is already in the list.
+  async addMember(userId, username) {
+    if (this.sql.exec("SELECT id FROM members WHERE user_id = ? OR username = ?", userId, username).toArray().length) return false;
+    this.sql.exec("INSERT INTO members (user_id, username) VALUES (?, ?)", userId, username);
+    this.dropRequest(userId);
+    return true;
+  }
+
+  async removeMember(id) {
+    this.sql.exec("DELETE FROM members WHERE id = ?", id);
+  }
+
+  // Whether this Telegram user was added. A username can later pass to someone else, so
+  // it only counts until its first use. From then on the entry belongs to that user's id.
+  async admit(userId, username, name) {
+    username = username?.toLowerCase() ?? null;
+    const found = this.sql.exec(
+      "SELECT * FROM members WHERE user_id = ? OR (user_id IS NULL AND username = ?) ORDER BY user_id IS NULL", userId, username,
+    ).toArray();
+    if (!found.length) return false;
+    const [member, ...others] = found;
+    for (const { id } of others) await this.removeMember(id); // added twice, by id and by username
+    if (member.user_id !== userId || member.username !== username || member.name !== name) {
+      this.sql.exec("UPDATE members SET user_id = ?, username = ?, name = ? WHERE id = ?", userId, username, name, member.id);
+      this.dropRequest(userId);
+    }
+    return true;
+  }
+
+  // Returns "new" when the owner should be asked, else "waiting" or "refused". The owner
+  // is reminded of someone who asks again a day later, but never of someone they refused.
+  async askToJoin(userId, username, name) {
+    const [earlier] = this.sql.exec("SELECT asked_at, refused FROM requests WHERE user_id = ?", userId).toArray();
+    if (earlier?.refused) return "refused";
+    if (earlier && Date.now() - earlier.asked_at < DAY) return "waiting";
+    this.sql.exec(
+      "INSERT OR REPLACE INTO requests (user_id, username, name, asked_at, refused) VALUES (?, ?, ?, ?, 0)",
+      userId, username?.toLowerCase() ?? null, name, Date.now(),
+    );
+    return "new";
+  }
+
+  async dropRequest(userId) {
+    this.sql.exec("DELETE FROM requests WHERE user_id = ?", userId);
+  }
+
+  // The owner's answer. The latest one counts, and false means that it changes nothing.
+  async decide(userId, approved) {
+    const [request] = this.sql.exec("SELECT username, name, refused FROM requests WHERE user_id = ?", userId).toArray();
+    const isMember = this.sql.exec("SELECT id FROM members WHERE user_id = ?", userId).toArray().length > 0;
+    if (approved ? isMember : request?.refused) return false;
+    const username = request?.username ?? null;
+    const name = request?.name ?? "";
+    this.sql.exec("DELETE FROM members WHERE user_id = ? OR (user_id IS NULL AND username = ?)", userId, username);
+    if (approved) {
+      this.sql.exec("INSERT INTO members (user_id, username, name) VALUES (?, ?, ?)", userId, username, name);
+      this.dropRequest(userId);
+    } else {
+      this.sql.exec(
+        "INSERT OR REPLACE INTO requests (user_id, username, name, asked_at, refused) VALUES (?, ?, ?, ?, 1)",
+        userId, username, name, Date.now(),
+      );
+    }
+    return true;
+  }
+
+  // ---- Groups ----
 
   async hasGroup(id) {
     return (await this.store.get(`group:${id}`)) !== undefined;
@@ -61,6 +145,8 @@ export class Directory extends DurableObject {
     const found = await this.store.list({ prefix: "group:" });
     return [...found].map(([key, title]) => ({ id: key.slice("group:".length), title }));
   }
+
+  // ---- Report numbers ----
 
   async last(scope) {
     return (await this.store.get(`last:${scope}`)) ?? "";

@@ -4,8 +4,8 @@
 #   ./new-owner.sh <bot-username>
 #
 # Whoever opens the link first becomes the owner and replaces the previous one, so
-# send it to nobody else. Only the owner can connect groups, and everyone in a
-# connected group can make reports.
+# send it to nobody else. Only the owner can connect groups and choose who may use
+# the bot, under Members in the app.
 set -euo pipefail
 cd "$(dirname "$0")"
 BOT="${1:?Usage: ./new-owner.sh <bot-username>}"

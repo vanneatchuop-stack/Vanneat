@@ -17,9 +17,10 @@ export default {
       if (!user) {
         return new Response("Your session has expired. Close this and open it again from the chat.", { status: 401 });
       }
-      const access = await team(env, user);
-      if (!access.allowed) return new Response("This bot is for team members only.", { status: 403 });
+      if (!(await mayUse(env, user))) return new Response("This bot is for team members only.", { status: 403 });
+      const access = { owner: await isOwner(env, user), groups: await groupsOf(env, user) };
       if (pathname === "/api/setup") return setup(env, user, access);
+      if (pathname.startsWith("/api/members") && access.owner) return members(request, env, pathname);
       if (pathname === "/api/place") return placeName(request);
       if (pathname === "/api/report") return report(request, env, user, access);
       if (pathname === "/api/history") return history(request, env, user, access);
@@ -42,7 +43,8 @@ async function webhook(request, env, origin) {
   }
   const update = await request.json();
   try {
-    if (update.my_chat_member) await membershipChanged(env, update.my_chat_member);
+    if (update.callback_query) await ownerDecides(env, update.callback_query, origin);
+    else if (update.my_chat_member) await membershipChanged(env, update.my_chat_member);
     else if (update.message?.chat.type === "private") await greet(env, update.message, origin);
     else if (update.message) await groupMessage(env, update.message);
   } catch (err) {
@@ -69,23 +71,76 @@ async function greet(env, message, origin) {
   let reply = "Tap the button to create a site report.\nសូមចុចប៊ូតុងដើម្បីបង្កើតរបាយការណ៍ការដ្ឋាន។";
   if (code && env.OWNER_CODE && code === env.OWNER_CODE && (await directory(env).claimOwner(from.id, code))) {
     await dropOtherGroups(env, from.id);
-    reply = "You are now the owner of this bot. Add it to your project group, and everyone in that group can make reports.\n" +
-      "ឥឡូវនេះអ្នកជាម្ចាស់ bot នេះ។ សូមបន្ថែម bot ទៅក្រុមគម្រោង ដើម្បីឱ្យសមាជិកក្រុមអាចបង្កើតរបាយការណ៍បាន។";
-  } else if (!(await team(env, from)).allowed) {
-    await telegram(env, "sendMessage", {
-      chat_id: chat.id,
-      text: "This bot is for team members only. Ask your project team to add you to their Telegram group, then send /start again.\n" +
-        "bot នេះសម្រាប់តែក្រុមការងារប៉ុណ្ណោះ។ សូមស្នើឱ្យក្រុមការងារបន្ថែមអ្នកទៅក្នុងក្រុម Telegram រួចផ្ញើ /start ម្តងទៀត។",
-    });
+    reply = "You are now the owner of this bot. Open the app and tap Members to add the people who may use it.\n" +
+      "ឥឡូវនេះអ្នកជាម្ចាស់ bot នេះ។ សូមបើកកម្មវិធី រួចចុច សមាជិក ដើម្បីបន្ថែមអ្នកដែលអាចប្រើវាបាន។";
+  } else if (!(await mayUse(env, from))) {
+    await telegram(env, "sendMessage", { chat_id: chat.id, text: await askOwner(env, from) });
     return;
   }
-  await telegram(env, "sendMessage", {
-    chat_id: chat.id,
-    text: reply,
-    reply_markup: {
-      inline_keyboard: [[{ text: "Create report / បង្កើតរបាយការណ៍", web_app: { url: `${origin}/` } }]],
-    },
-  });
+  await telegram(env, "sendMessage", withAppButton(chat.id, reply, origin));
+}
+
+const withAppButton = (chat_id, text, origin) => ({
+  chat_id,
+  text,
+  reply_markup: {
+    inline_keyboard: [[{ text: "Create report / បង្កើតរបាយការណ៍", web_app: { url: `${origin}/` } }]],
+  },
+});
+
+const TEAM_ONLY = "This bot is for team members only.\nbot នេះសម្រាប់តែក្រុមការងារប៉ុណ្ណោះ។";
+
+// Someone new wants to use the bot: asks the owner, and returns what to tell the person.
+async function askOwner(env, user) {
+  const owner = await directory(env).owner();
+  if (!owner) {
+    return "This bot has no owner yet. The owner has to open their own link first.\n" +
+      "bot នេះមិនទាន់មានម្ចាស់ទេ។ ម្ចាស់ត្រូវបើកតំណរបស់ខ្លួនជាមុនសិន។";
+  }
+  const name = fullName(user);
+  const state = await directory(env).askToJoin(user.id, user.username, name);
+  if (state === "refused") return TEAM_ONLY;
+  if (state === "new") {
+    try {
+      await telegram(env, "sendMessage", {
+        chat_id: owner,
+        text: `${name} wants to use this bot.\n${name} ចង់ប្រើ bot នេះ។\n\n` +
+          [user.username && `@${user.username}`, `ID ${user.id}`].filter(Boolean).join("  |  "),
+        reply_markup: {
+          inline_keyboard: [[
+            { text: "Approve / អនុម័ត", callback_data: `approve:${user.id}` },
+            { text: "Reject / បដិសេធ", callback_data: `reject:${user.id}` },
+          ]],
+        },
+      });
+    } catch (err) {
+      await directory(env).dropRequest(user.id); // so that the next try asks again
+      throw err;
+    }
+  }
+  return "Your request was sent to the person who manages this bot. You will get a message here when they answer.\n" +
+    "សំណើរបស់អ្នកត្រូវបានផ្ញើទៅអ្នកគ្រប់គ្រង bot ហើយ។ អ្នកនឹងទទួលបានសារនៅទីនេះ ពេលគេឆ្លើយតប។";
+}
+
+// The owner tapped Approve or Reject.
+async function ownerDecides(env, { id, from, data, message }, origin) {
+  const [, answer, user] = /^(approve|reject):(\d+)$/.exec(data ?? "") ?? [];
+  if (answer && (await isOwner(env, from))) {
+    const userId = Number(user);
+    const approved = answer === "approve";
+    if (await directory(env).decide(userId, approved)) {
+      if (approved) await welcome(env, userId, origin);
+      else await telegram(env, "sendMessage", { chat_id: userId, text: TEAM_ONLY }).catch(() => {});
+    }
+    const result = approved
+      ? "✅ Approved / បានអនុម័ត"
+      : "❌ Rejected. To let them in later, add their ID under Members.\nបានបដិសេធ។ ដើម្បីអនុញ្ញាតពេលក្រោយ សូមបន្ថែម ID របស់គេនៅក្នុង សមាជិក។";
+    // Without reply_markup, the buttons go away.
+    await telegram(env, "editMessageText", {
+      chat_id: message.chat.id, message_id: message.message_id, text: `${message.text ?? `ID ${userId}`}\n\n${result}`,
+    }).catch((err) => console.error("alert not updated", err));
+  }
+  await telegram(env, "answerCallbackQuery", { callback_query_id: id });
 }
 
 // Groups connected before there was an owner only stay if the new owner is in them.
@@ -111,8 +166,8 @@ async function groupMessage(env, message) {
   await telegram(env, "sendMessage", connected
     ? {
         chat_id: chat.id,
-        text: "Everyone in this group can now make site reports. Choose this group under “Also send to group” to post them here.\n" +
-          "សមាជិកក្រុមនេះអាចបង្កើតរបាយការណ៍ការដ្ឋានបានហើយ។ សូមជ្រើសរើសក្រុមនេះនៅក្នុងកម្មវិធី ដើម្បីផ្ញើរបាយការណ៍មកទីនេះ។",
+        text: "Site reports can now be posted here. Choose this group under “Also send to group” in the app. The bot's owner decides who can make reports.\n" +
+          "ឥឡូវនេះអាចផ្ញើរបាយការណ៍ការដ្ឋានមកទីនេះបានហើយ។ សូមជ្រើសរើសក្រុមនេះនៅក្នុងកម្មវិធី។ ម្ចាស់ bot ជាអ្នកកំណត់ថានរណាអាចបង្កើតរបាយការណ៍។",
         reply_markup: {
           inline_keyboard: [[{ text: "Open the bot / បើក bot", url: `https://t.me/${await botName(env)}` }]],
         },
@@ -136,15 +191,27 @@ async function isMember(env, chatId, userId) {
   }
 }
 
-// The team is the owner and everyone in a connected group.
-async function team(env, user) {
+// The owner and the people the owner added.
+const mayUse = async (env, user) =>
+  (await isOwner(env, user)) ||
+  directory(env).admit(user.id, user.username, fullName(user));
+
+const fullName = (user) => [user.first_name, user.last_name].filter(Boolean).join(" ");
+
+// The connected groups that this user is in, which they can post reports to.
+async function groupsOf(env, user) {
   const connected = (await directory(env).groups()).slice(0, MAX_GROUP_CHECKS);
-  const [owner, ...inside] = await Promise.all([
-    isOwner(env, user),
-    ...connected.map((group) => isMember(env, group.id, user.id)),
-  ]);
-  const groups = connected.filter((_, i) => inside[i]);
-  return { owner, groups, allowed: owner || groups.length > 0 };
+  const inside = await Promise.all(connected.map((group) => isMember(env, group.id, user.id)));
+  return connected.filter((_, i) => inside[i]);
+}
+
+// "@dara_sok", "t.me/dara_sok" or "123456789"
+function readMember(text) {
+  const who = String(text ?? "").replace(/\s/g, "").replace(/^(https?:\/\/)?t(elegram)?\.me\/|^@/i, "").replace(/\/$/, "");
+  const isPhone = /^855\d{8,9}$/.test(who);
+  if (/^[1-9]\d{4,12}$/.test(who) && !isPhone) return { userId: Number(who), username: null };
+  if (/^[a-z]\w{3,31}$/i.test(who)) return { userId: null, username: who.toLowerCase() };
+  return null;
 }
 
 // ---- Requests from the mini app ----
@@ -161,6 +228,27 @@ async function setup(env, user, { owner, groups }) {
     last: await directory(env).last(`user:${user.id}`),
     groups: counted.sort((a, b) => a.title.localeCompare(b.title)),
   });
+}
+
+// The owner sees, adds and removes the people who may use the bot.
+async function members(request, env, pathname) {
+  const { who, id } = await request.json().catch(() => ({}));
+  if (pathname === "/api/members/add") {
+    const member = readMember(who);
+    if (!member) return new Response("That is not a username or ID.", { status: 400 });
+    if (!(await directory(env).addMember(member.userId, member.username))) {
+      return new Response("Already in the list.", { status: 409 });
+    }
+    if (member.userId) await welcome(env, member.userId, new URL(request.url).origin);
+  }
+  if (pathname === "/api/members/remove") await directory(env).removeMember(Number(id));
+  return Response.json({ members: await directory(env).members() });
+}
+
+// Telegram only allows this for someone who has already pressed Start.
+async function welcome(env, userId, origin) {
+  const text = "You can now make site reports. Tap the button to start.\nឥឡូវនេះអ្នកអាចបង្កើតរបាយការណ៍ការដ្ឋានបានហើយ។ សូមចុចប៊ូតុងដើម្បីចាប់ផ្តើម។";
+  await telegram(env, "sendMessage", withAppButton(userId, text, origin)).catch(() => {});
 }
 
 // Turns a position into the name of the place, using OpenStreetMap. It only gets the
