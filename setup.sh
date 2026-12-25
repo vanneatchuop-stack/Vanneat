@@ -16,4 +16,7 @@ printf %s "$TOKEN" | wr secret put TELEGRAM_BOT_TOKEN
 printf %s "$SECRET" | wr secret put WEBHOOK_SECRET
 telegram setWebhook --data-urlencode "url=${URL%/}/webhook" \
   --data-urlencode "secret_token=$SECRET" --data-urlencode 'allowed_updates=["message"]'
+echo
+telegram setChatMenuButton --data-urlencode \
+  "menu_button={\"type\":\"web_app\",\"text\":\"Report\",\"web_app\":{\"url\":\"${URL%/}/\"}}"
 echo; echo "Done. Send /start to your bot."

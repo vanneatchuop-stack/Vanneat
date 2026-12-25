@@ -1,0 +1,178 @@
+import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+
+const PAGE = [841.89, 595.28]; // A4 landscape
+const MARGIN = 30;
+const WIDTH = PAGE[0] - MARGIN * 2;
+const FOOTER = 16;
+const COLS = 3;
+const ROWS = 2;
+const GAP = 12;
+const PAD = 6;
+const COL_W = (WIDTH - GAP * (COLS - 1)) / COLS;
+const MAX_IMG_H = (COL_W * 3) / 4;
+const MIN_IMG_H = 110;
+
+const INK = rgb(0.1, 0.1, 0.1);
+const MUTED = rgb(0.38, 0.38, 0.38);
+const RULE = rgb(0.72, 0.72, 0.72);
+const BACKDROP = rgb(0.95, 0.95, 0.95);
+
+function wrap(font, text, size, width) {
+  const lines = [];
+  let line = "";
+  const fits = (s) => font.widthOfTextAtSize(s, size) <= width;
+  for (let word of text.split(" ")) {
+    if (line && fits(`${line} ${word}`)) {
+      line += ` ${word}`;
+      continue;
+    }
+    if (line) lines.push(line);
+    while (!fits(word)) {
+      let n = word.length - 1;
+      while (n > 1 && !fits(word.slice(0, n))) n--;
+      lines.push(word.slice(0, n));
+      word = word.slice(n);
+    }
+    line = word;
+  }
+  lines.push(line);
+  return lines;
+}
+
+// Returns { height, draw(page, x, top) } for one wrapped paragraph.
+// The built-in PDF fonts only cover Latin characters, so anything else (such
+// as Khmer) goes to rasterText, which returns { png, height } sized in points.
+async function paragraph(doc, font, text, opts, rasterText) {
+  const { size, width, color = INK, right } = opts;
+  const supported = new Set(font.getCharacterSet());
+  if ([...text].some((c) => !supported.has(c.codePointAt(0)))) {
+    const { png, height } = await rasterText(text, {
+      size, width, right, bold: opts.bold, muted: color === MUTED,
+    });
+    const image = await doc.embedPng(png);
+    return {
+      height,
+      draw: (page, x, top) => page.drawImage(image, { x, y: top - height, width, height }),
+    };
+  }
+  const leading = size * 1.25;
+  const lines = wrap(font, text, size, width);
+  return {
+    height: lines.length * leading,
+    draw: (page, x, top) =>
+      lines.forEach((line, n) =>
+        page.drawText(line, {
+          x: right ? x + width - font.widthOfTextAtSize(line, size) : x,
+          y: top - size - n * leading, size, font, color,
+        })),
+  };
+}
+
+// Line breaks are kept, so a caption can have English and Khmer on separate lines.
+async function textBlock(doc, font, text, opts, rasterText) {
+  const parts = await Promise.all(
+    text.split("\n").map((p) => p.replace(/\s+/g, " ").trim()).filter(Boolean)
+      .map((p) => paragraph(doc, font, p, opts, rasterText)));
+  return {
+    height: parts.reduce((sum, p) => sum + p.height, 0),
+    draw(page, x, top) {
+      for (const p of parts) {
+        p.draw(page, x, top);
+        top -= p.height;
+      }
+    },
+  };
+}
+
+const chunk = (items, size) =>
+  Array.from({ length: Math.ceil(items.length / size) }, (_, i) =>
+    items.slice(i * size, (i + 1) * size));
+
+// report: { title, details, photos: [{ jpeg, caption }], labels: { photo(n), page(i, n) } }
+export async function createPdf({ title, details, photos, labels }, rasterText) {
+  const doc = await PDFDocument.create();
+  doc.setTitle(title);
+  const body = await doc.embedFont(StandardFonts.Helvetica);
+  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const text = (font, value, opts) => textBlock(doc, font, value, opts, rasterText);
+
+  const heading = await text(bold, title, { size: 20, width: WIDTH, bold: true });
+  const meta = await text(body, details, { size: 10, width: WIDTH, color: MUTED });
+  const cells = await Promise.all(photos.map(async ({ jpeg, caption }, i) => {
+    const label = await text(bold, labels.photo(i + 1), {
+      size: 8, width: COL_W - PAD * 2, color: MUTED, bold: true,
+    });
+    const words = await text(body, caption, { size: 10, width: COL_W - PAD * 2 });
+    return {
+      image: await doc.embedJpg(jpeg),
+      textHeight: PAD * 2 + label.height + words.height,
+      drawText(page, x, top) {
+        label.draw(page, x + PAD, top - PAD);
+        words.draw(page, x + PAD, top - PAD - label.height);
+      },
+    };
+  }));
+
+  // Some previews show an unpainted page as black.
+  const newPage = () => {
+    const p = doc.addPage(PAGE);
+    p.drawRectangle({ x: 0, y: 0, width: PAGE[0], height: PAGE[1], color: rgb(1, 1, 1) });
+    return p;
+  };
+  let page = newPage();
+  let y = PAGE[1] - MARGIN;
+  heading.draw(page, MARGIN, y);
+  y -= heading.height + 2;
+  meta.draw(page, MARGIN, y);
+  y -= meta.height + 6;
+  page.drawLine({
+    start: { x: MARGIN, y }, end: { x: PAGE[0] - MARGIN, y }, thickness: 1, color: RULE,
+  });
+  y -= 10;
+
+  const rows = chunk(cells, COLS);
+  const textOf = (row) => Math.max(...row.map((c) => c.textHeight));
+  while (rows.length) {
+    // Shrink the photos a little when long captions would push a row off the page.
+    const space = y - MARGIN - FOOTER;
+    const photoHeight = (n) => {
+      const used = rows.slice(0, n).reduce((sum, row) => sum + textOf(row), 0);
+      return Math.min(MAX_IMG_H, (space - used - GAP * (n - 1)) / n);
+    };
+    let count = Math.min(ROWS, rows.length);
+    while (count > 1 && photoHeight(count) < MIN_IMG_H) count--;
+    const imgH = Math.max(MIN_IMG_H, photoHeight(count));
+
+    for (const row of rows.splice(0, count)) {
+      const height = imgH + textOf(row);
+      row.forEach((cell, col) => {
+        const x = MARGIN + col * (COL_W + GAP);
+        const size = cell.image.scaleToFit(COL_W, imgH);
+        page.drawRectangle({ x, y: y - imgH, width: COL_W, height: imgH, color: BACKDROP });
+        page.drawImage(cell.image, {
+          x: x + (COL_W - size.width) / 2,
+          y: y - (imgH + size.height) / 2,
+          ...size,
+        });
+        cell.drawText(page, x, y - imgH);
+        page.drawRectangle({
+          x, y: y - height, width: COL_W, height, borderColor: RULE, borderWidth: 0.75,
+        });
+      });
+      y -= height + GAP;
+    }
+    if (rows.length) {
+      page = newPage();
+      y = PAGE[1] - MARGIN;
+    }
+  }
+
+  const pages = doc.getPages();
+  for (const [i, p] of pages.entries()) {
+    const label = await text(body, labels.page(i + 1, pages.length), {
+      size: 8, width: WIDTH, color: MUTED, right: true,
+    });
+    label.draw(p, MARGIN, MARGIN + 4);
+  }
+  return doc.save();
+}

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Site Report</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<form id="form" novalidate hidden>
+  <div id="languages" class="languages" role="radiogroup" data-label="language">
+    <label><input type="radio" name="language" value="both"><span>EN+KH</span></label>
+    <label><input type="radio" name="language" value="en"><span>EN</span></label>
+    <label><input type="radio" name="language" value="km"><span>KH</span></label>
+  </div>
+  <header>
+    <h1 data-t="heading"></h1>
+    <button id="clear" class="link" type="button" data-t="clear" hidden></button>
+  </header>
+
+  <div class="fields">
+    <label><span data-t="title"></span>
+      <input id="title" type="text" maxlength="200" autocomplete="off"></label>
+    <label><span data-t="location"></span>
+      <input id="location" type="text" maxlength="120" autocomplete="off" data-placeholder="optional"></label>
+    <label><span data-t="date"></span>
+      <input id="date" type="date"></label>
+    <label><span data-t="author"></span>
+      <input id="author" type="text" maxlength="80" autocomplete="off" data-placeholder="optional"></label>
+  </div>
+
+  <div class="heading">
+    <h2 data-t="photos"></h2>
+    <span id="count"></span>
+  </div>
+  <ol id="photos"></ol>
+  <label id="add" class="add">
+    <input id="picker" type="file" accept="image/*" multiple>
+    <span data-t="add"></span>
+  </label>
+
+  <div class="bar">
+    <p id="status" role="status"></p>
+    <button id="submit" class="primary" type="submit" data-t="create"></button>
+  </div>
+</form>
+
+<dialog id="sheet" aria-labelledby="sheet-title">
+  <div class="sheet">
+    <header>
+      <h2 id="sheet-title"></h2>
+      <button id="sheet-close" class="link" type="button" data-t="done"></button>
+    </header>
+    <img id="preview" alt="">
+    <div class="actions">
+      <button id="earlier" type="button" data-t="moveUp"></button>
+      <button id="later" type="button" data-t="moveDown"></button>
+      <label><input id="replace" type="file" accept="image/*"><span data-t="replace"></span></label>
+      <button id="remove" class="danger" type="button" data-t="remove"></button>
+    </div>
+  </div>
+</dialog>
+
+<section id="done" class="message" hidden>
+  <h1 data-t="sent"></h1>
+  <p data-t="sentNote"></p>
+  <button id="close" class="primary" type="button" data-t="back"></button>
+  <button id="again" class="plain" type="button" data-t="another"></button>
+</section>
+
+<section id="outside" class="message" hidden>
+  <h1 data-t="outside"></h1>
+  <p data-t="outsideNote"></p>
+</section>
+
+<template id="card">
+  <li>
+    <button type="button" data-label="editPhoto"><img alt=""></button>
+    <textarea rows="3" maxlength="500" data-placeholder="caption" data-label="caption"></textarea>
+  </li>
+</template>
+</body>
+</html>
