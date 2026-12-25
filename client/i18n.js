@@ -7,7 +7,7 @@ const khmerDigits = (n) => String(n).replace(/\d/g, (d) => "០១២៣៤៥�
 // key: [English, Khmer]
 const STRINGS = {
   // App
-  heading: ["Site report", "របាយការណ៍ការដ្ឋាន"],
+  heading: ["Photo report", "របាយការណ៍រូបថត"],
   language: ["Language", "ភាសា"],
   startOver: ["Start over", "ចាប់ផ្តើមឡើងវិញ"],
   saved: ["Saved on this phone", "បានរក្សាទុកក្នុងទូរសព្ទនេះ"],
@@ -35,8 +35,10 @@ const STRINGS = {
   landscape: ["Landscape", "ផ្តេក"],
   settings: ["More options", "ជម្រើសផ្សេងទៀត"],
   suffix: ["File name ending", "ផ្នែកចុងនៃឈ្មោះឯកសារ"],
-  logo: ["Logo", "ឡូហ្គោ"],
-  chooseLogo: ["Choose", "ជ្រើសរើស"],
+  addLogo: ["Add a logo", "បន្ថែមឡូហ្គោ"],
+  removeLogo: ["Remove this logo", "លុបឡូហ្គោនេះ"],
+  confirmLogo: ["Remove this logo?", "លុបឡូហ្គោនេះមែនទេ?"],
+  tooManyLogos: [(max) => `There is room for ${max} logos.`, (max) => `អាចដាក់ឡូហ្គោបានច្រើនបំផុត ${max}។`],
   stamp: ["Print date and place under photos", "បង្ហាញកាលបរិច្ឆេទ និងទីតាំងក្រោមរូបថត"],
   noStamp: ["This photo has no date or place saved.", "រូបថតនេះមិនមានកាលបរិច្ឆេទ ឬទីតាំងទេ។"],
   caption: ["Caption", "ការពិពណ៌នា"],
@@ -82,6 +84,10 @@ const STRINGS = {
   goBack: ["Back", "ត្រឡប់"],
   loading: ["Loading…", "កំពុងផ្ទុក…"],
   noHistory: ["No reports yet. Reports you send will appear here.", "មិនទាន់មានរបាយការណ៍ទេ។ របាយការណ៍ដែលអ្នកផ្ញើនឹងបង្ហាញនៅទីនេះ។"],
+  search: ["Search", "ស្វែងរក"],
+  searchFor: ["Title, project, number or date", "ចំណងជើង គម្រោង លេខ កាលបរិច្ឆេទ"],
+  clearSearch: ["Clear search", "សម្អាតការស្វែងរក"],
+  noMatch: [(words) => `No report matches “${words}”.`, (words) => `រកមិនឃើញរបាយការណ៍សម្រាប់ “${words}” ទេ។`],
   older: ["Older reports", "របាយការណ៍មុនៗ"],
   sendToMe: ["Send to my chat", "ផ្ញើទៅការជជែករបស់ខ្ញុំ"],
   editSent: ["Edit", "កែ"],
@@ -186,7 +192,10 @@ export function setText(el, key, ...args) {
 export function translate(root) {
   for (const el of root.querySelectorAll("[data-t]")) setText(el, el.dataset.t);
   for (const el of root.querySelectorAll("[data-placeholder]")) el.placeholder = t(el.dataset.placeholder);
-  for (const el of root.querySelectorAll("[data-label]")) el.setAttribute("aria-label", t(el.dataset.label));
+  for (const el of root.querySelectorAll("[data-label]")) {
+    el.setAttribute("aria-label", t(el.dataset.label));
+    if (el.matches("button, input")) el.title = t(el.dataset.label); // a computer shows it under the mouse
+  }
 }
 
 export function setLanguage(value) {

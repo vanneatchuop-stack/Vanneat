@@ -14,22 +14,46 @@ export function setUpHistory(callbacks) {
   busy = busyPage($("history"), $("history-status"), callbacks);
 }
 
-export function loadHistory() {
+export async function loadHistory() {
+  clearTimeout(searchTimer);
   list.replaceChildren();
-  oldest = undefined;
   $("older").hidden = true;
-  return loadPage();
+  $("search").value = "";
+  $("search-clear").hidden = true;
+  await loadPage({ fresh: true });
+  $("search-box").hidden = !list.children.length;
 }
 
-function loadPage() {
-  return busy("loading", async () => {
-    const { reports, more } = await (await api("history", { before: oldest })).json();
+// Adds older reports to the list, or starts it again with the ones that match the search.
+function loadPage({ fresh = false, typing = false } = {}) {
+  const search = $("search").value.trim();
+  return busy(typing ? null : "loading", async (isLatest) => {
+    const { reports, more } = await (await api("history", { before: fresh ? undefined : oldest, search })).json();
+    if (!isLatest()) return null;
+    if (fresh) list.replaceChildren();
     list.append(...reports.map(row));
-    oldest = reports.at(-1)?.sentAt ?? oldest;
+    oldest = reports.at(-1)?.sentAt;
     $("older").hidden = !more;
-    return list.children.length ? null : "noHistory";
-  });
+    if (list.children.length) return null;
+    return search ? ["noMatch", search] : "noHistory";
+  }, { typing });
 }
+
+let searchTimer;
+function searchSoon(wait) {
+  $("search-clear").hidden = !$("search").value;
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => loadPage({ fresh: true, typing: true }), wait);
+}
+$("search").addEventListener("input", () => searchSoon(300));
+$("search").addEventListener("keydown", (event) => {
+  if (event.key === "Enter") event.target.blur(); // closes the keyboard
+});
+$("search-clear").addEventListener("click", () => {
+  $("search").value = "";
+  $("search").focus();
+  searchSoon(0);
+});
 
 function row(report) {
   const item = $("report-row").content.firstElementChild.cloneNode(true);
@@ -68,4 +92,4 @@ function reopen({ id }, asNew) {
   });
 }
 
-$("older").addEventListener("click", loadPage);
+$("older").addEventListener("click", () => loadPage());

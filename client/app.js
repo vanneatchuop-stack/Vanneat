@@ -14,6 +14,7 @@ import { countStatuses, nextStatus, showStatus, statusSummary } from "./status.j
 import { getLanguage, hasText, setLanguage, setText, t, translate } from "./i18n.js";
 
 const MAX_PHOTOS = 20;
+const MAX_LOGOS = 3;
 const tg = window.Telegram?.WebApp;
 const $ = (id) => document.getElementById(id);
 const form = $("form");
@@ -30,7 +31,7 @@ let removed = null; // { card, index } of the photo that Undo brings back
 let sent = false; // the report has not changed since it was last sent
 let reportId = crypto.randomUUID(); // lets a corrected report keep its number
 let numberFixed = false; // the number was typed in or used for sending, so do not suggest another
-let logo = null; // PNG
+let logos = []; // PNGs
 let phrases = []; // the user's own quick captions
 let group = null; // { id, title } of the group that also gets the report
 let directory = null; // { bot, owner, last, groups: [{ id, title, last }] }, once the server has answered
@@ -89,7 +90,7 @@ async function save() {
   clearTimeout(saveTimer);
   const saved = await saveDraft({
     language: getLanguage(),
-    sent, reportId, numberFixed, logo, group,
+    sent, reportId, numberFixed, logos, group,
     stamp: $("stamp").checked,
     paper: choice("paper"), suffix: $("suffix").value, phrases,
     ...Object.fromEntries(Object.entries(fields).map(([k, el]) => [k, el.value])),
@@ -122,7 +123,7 @@ function today() {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 }
 
-// Everything else, such as the project, location and logo, usually stays the same from one report to the next.
+// Everything else, such as the project, location and logos, usually stays the same from one report to the next.
 function startOver() {
   for (const img of list.querySelectorAll("img")) URL.revokeObjectURL(img.src);
   list.replaceChildren();
@@ -232,32 +233,45 @@ function showFileName() {
   $("file-name").textContent = `${[...name].slice(0, 80).join("")}${/^[-_.]/.test(suffix) || !suffix ? "" : " "}${suffix}.pdf`;
 }
 
-// ---- Logo ----
+// ---- Logos ----
 
-function showLogo() {
-  if ($("logo").src) URL.revokeObjectURL($("logo").src);
-  if (logo) $("logo").src = URL.createObjectURL(new Blob([logo], { type: "image/png" }));
-  else $("logo").removeAttribute("src");
-  $("logo").hidden = $("logo-remove").hidden = !logo;
+function showLogos() {
+  for (const img of $("logos").querySelectorAll("img")) URL.revokeObjectURL(img.src);
+  $("logos").replaceChildren(...logos.map((logo) => {
+    const button = $("logo").content.firstElementChild.cloneNode(true);
+    translate(button);
+    button.firstElementChild.src = URL.createObjectURL(new Blob([logo], { type: "image/png" }));
+    button.addEventListener("click", async () => {
+      if (await confirmed("confirmLogo")) setLogos(logos.filter((other) => other !== logo));
+    });
+    return button;
+  }));
+  $("add-logo").hidden = logos.length >= MAX_LOGOS;
+}
+
+function setLogos(list) {
+  logos = list;
+  showLogos();
+  changed();
 }
 
 $("logo-file").addEventListener("change", async (event) => {
-  const [file] = event.target.files;
+  const files = [...event.target.files];
   event.target.value = "";
-  if (!file) return;
-  try {
-    logo = await toLogo(file);
-    showLogo();
-    changed();
-  } catch (err) {
-    console.error(err);
-    sayError("badPhotos", 1);
+  const added = [];
+  let failed = 0;
+  for (const file of files.slice(0, MAX_LOGOS - logos.length)) {
+    try {
+      added.push(await toLogo(file));
+    } catch (err) {
+      console.error(err);
+      failed++;
+    }
   }
-});
-$("logo-remove").addEventListener("click", () => {
-  logo = null;
-  showLogo();
-  changed();
+  const tooMany = logos.length + files.length > MAX_LOGOS;
+  if (added.length) setLogos([...logos, ...added]);
+  if (failed) sayError("badPhotos", failed);
+  else if (tooMany) sayError("tooManyLogos", MAX_LOGOS);
 });
 
 // ---- Photos ----
@@ -512,13 +526,17 @@ $("members-back").addEventListener("click", leavePage);
 const statuses = () => countStatuses([...list.children].map(photoOf));
 
 // The line under the title.
-function details() {
+function reportDate() {
   const [y, m, d] = fields.date.value.split("-").map(Number);
+  return y ? t("longDate", y, m, d) : "";
+}
+
+function details() {
   const number = fields.number.value.trim();
   const author = fields.author.value.trim();
   return [
     fields.project.value.trim(), number && t("reportNumber", number), fields.location.value.trim(),
-    y && t("longDate", y, m, d), author && t("preparedBy", author), statusSummary(statuses()),
+    reportDate(), author && t("preparedBy", author), statusSummary(statuses()),
   ].filter(Boolean).join("  |  ");
 }
 
@@ -567,7 +585,7 @@ form.addEventListener("submit", async (event) => {
     const stamp = $("stamp").checked;
     const photos = [...list.children].map(photoOf).map(({ taken, place, ...photo }) =>
       stamp ? { ...photo, taken: formatTaken(taken), place: formatPlace(place) } : photo);
-    const pdf = await createPdf({ paper: choice("paper"), title, details: details(), logo, photos, labels: pdfLabels }, rasterText);
+    const pdf = await createPdf({ paper: choice("paper"), title, details: details(), date: reportDate(), logos, photos, labels: pdfLabels }, rasterText);
     setText(submit, "sending");
     const info = {
       id: reportId, number, title, date: fields.date.value, author: fields.author.value.trim(), group: group?.id,
@@ -681,10 +699,10 @@ async function start() {
   fields.number.value = draft?.number ?? "";
   reportId = draft?.reportId ?? reportId;
   numberFixed = draft?.numberFixed ?? false;
-  logo = draft?.logo ?? null;
+  logos = draft?.logos ?? [draft?.logo].filter(Boolean); // older drafts had one
   group = draft?.group ?? null;
   $("stamp").checked = draft?.stamp ?? true;
-  showLogo();
+  showLogos();
   showGroups();
   draft?.photos.forEach(addCard);
   refresh();

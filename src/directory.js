@@ -2,6 +2,14 @@ import { DurableObject } from "cloudflare:workers";
 
 const DAY = 24 * 60 * 60 * 1000;
 
+// What a search looks through. A date can be typed as 2026-01-05, 05/01/2026 or 5/1/2026.
+// (This is instr and not LIKE because Cloudflare allows LIKE only 50 bytes, or 16 Khmer letters.)
+const [YEAR, MONTH, DATE] = ["substr(date, 1, 4)", "substr(date, 6, 2)", "substr(date, 9, 2)"];
+const SEARCHED = `lower(replace(number || char(10) || title || char(10) || author || char(10) || date || char(10) ||
+  coalesce(details ->> 'project', '') || char(10) || coalesce(details ->> 'location', '') || char(10) ||
+  ${DATE} || '/' || ${MONTH} || '/' || ${YEAR} || char(10) ||
+  ltrim(${DATE}, '0') || '/' || ltrim(${MONTH}, '0') || '/' || ${YEAR}, char(8203), ''))`;
+
 // One shared object that remembers the bot's owner, the people and groups the owner
 // added, which report numbers are taken and what was sent.
 // Numbers are counted per scope: a group, or one user's own chat.
@@ -177,14 +185,16 @@ export class Directory extends DurableObject {
     return this.sql.exec("SELECT * FROM reports WHERE id = ?", id).toArray()[0] ?? null;
   }
 
-  // The user's own reports and those posted in their groups, newest first.
-  async reports(userId, groupIds, before, limit) {
+  // The user's own reports and those posted in their groups, newest first. With words,
+  // only the reports that have all of them.
+  async reports(userId, groupIds, before, limit, words = []) {
     const marks = groupIds.map(() => "?").join(", ");
     return this.sql.exec(
       `SELECT id, user_id, group_id, sent_at, number, title, date, author, details ->> 'project' AS project,
          details ->> 'open' AS open, details ->> 'fixed' AS fixed FROM reports
-       WHERE (user_id = ? OR group_id IN (${marks})) AND sent_at < ? ORDER BY sent_at DESC LIMIT ?`,
-      userId, ...groupIds, before, limit,
+       WHERE (user_id = ? OR group_id IN (${marks})) AND sent_at < ?
+       ${words.map(() => `AND instr(${SEARCHED}, lower(?)) > 0`).join(" ")} ORDER BY sent_at DESC LIMIT ?`,
+      userId, ...groupIds, before, ...words, limit,
     ).toArray();
   }
 }

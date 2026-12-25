@@ -68,7 +68,7 @@ async function membershipChanged(env, { chat, from, new_chat_member }) {
 async function greet(env, message, origin) {
   const { chat, from, text } = message;
   const code = /^\/start own-([\w-]+)$/.exec(text ?? "")?.[1];
-  let reply = "Tap the button to create a site report.\nសូមចុចប៊ូតុងដើម្បីបង្កើតរបាយការណ៍ការដ្ឋាន។";
+  let reply = "Tap the button to create a photo report.\nសូមចុចប៊ូតុងដើម្បីបង្កើតរបាយការណ៍រូបថត។";
   if (code && env.OWNER_CODE && code === env.OWNER_CODE && (await directory(env).claimOwner(from.id, code))) {
     await dropOtherGroups(env, from.id);
     reply = "You are now the owner of this bot. Open the app and tap Members to add the people who may use it.\n" +
@@ -166,8 +166,8 @@ async function groupMessage(env, message) {
   await telegram(env, "sendMessage", connected
     ? {
         chat_id: chat.id,
-        text: "Site reports can now be posted here. Choose this group under “Also send to group” in the app. The bot's owner decides who can make reports.\n" +
-          "ឥឡូវនេះអាចផ្ញើរបាយការណ៍ការដ្ឋានមកទីនេះបានហើយ។ សូមជ្រើសរើសក្រុមនេះនៅក្នុងកម្មវិធី។ ម្ចាស់ bot ជាអ្នកកំណត់ថានរណាអាចបង្កើតរបាយការណ៍។",
+        text: "Photo reports can now be posted here. Choose this group under “Also send to group” in the app. The bot's owner decides who can make reports.\n" +
+          "ឥឡូវនេះអាចផ្ញើរបាយការណ៍រូបថតមកទីនេះបានហើយ។ សូមជ្រើសរើសក្រុមនេះនៅក្នុងកម្មវិធី។ ម្ចាស់ bot ជាអ្នកកំណត់ថានរណាអាចបង្កើតរបាយការណ៍។",
         reply_markup: {
           inline_keyboard: [[{ text: "Open the bot / បើក bot", url: `https://t.me/${await botName(env)}` }]],
         },
@@ -247,7 +247,7 @@ async function members(request, env, pathname) {
 
 // Telegram only allows this for someone who has already pressed Start.
 async function welcome(env, userId, origin) {
-  const text = "You can now make site reports. Tap the button to start.\nឥឡូវនេះអ្នកអាចបង្កើតរបាយការណ៍ការដ្ឋានបានហើយ។ សូមចុចប៊ូតុងដើម្បីចាប់ផ្តើម។";
+  const text = "You can now make photo reports. Tap the button to start.\nឥឡូវនេះអ្នកអាចបង្កើតរបាយការណ៍រូបថតបានហើយ។ សូមចុចប៊ូតុងដើម្បីចាប់ផ្តើម។";
   await telegram(env, "sendMessage", withAppButton(userId, text, origin)).catch(() => {});
 }
 
@@ -365,9 +365,11 @@ function readInfo(bytes) {
 // ---- Sent reports ----
 
 async function history(request, env, user, { groups }) {
-  const { before } = await request.json().catch(() => ({}));
+  const { before, search } = await request.json().catch(() => ({}));
+  // Every word has to be somewhere in the report. Phones can put invisible spaces between Khmer words.
+  const words = String(search ?? "").slice(0, 80).replaceAll("\u200b", "").split(/\s+/).filter(Boolean).slice(0, 8);
   const found = await directory(env).reports(
-    user.id, groups.map((g) => g.id), Number(before) || Date.now() + 1, HISTORY_PAGE + 1,
+    user.id, groups.map((g) => g.id), Number(before) || Date.now() + 1, HISTORY_PAGE + 1, words,
   );
   const titles = new Map(groups.map((g) => [g.id, g.title]));
   return Response.json({
@@ -414,7 +416,7 @@ async function pastReport(request, env, user, { groups }, pathname) {
 // "001 Weekly progress 2026-12-25_CVN.pdf". The suffix is the user's own ending for every file.
 function fileName(parts, suffix) {
   const clean = (text) => text.replace(/[\\/:*?"<>|\x00-\x1f]+/g, " ").trim();
-  const name = [...clean(parts.filter(Boolean).join(" "))].slice(0, 80).join("") || "site_report";
+  const name = [...clean(parts.filter(Boolean).join(" "))].slice(0, 80).join("") || "photo_report";
   const ending = clean(suffix);
   return `${name}${!ending || /^[-_.]/.test(ending) ? "" : " "}${ending}.pdf`;
 }

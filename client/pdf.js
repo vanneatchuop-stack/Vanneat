@@ -13,6 +13,8 @@ const GAP = 12;
 const PAD = 6;
 const LOGO_W = 140;
 const LOGO_H = 44;
+const LOGO_GAP = 14;
+const LOGO_SHARE = 0.45; // of the page width, for all logos together
 const MIN_IMG_H = 110;
 
 const INK = rgb(0.1, 0.1, 0.1);
@@ -154,9 +156,9 @@ export async function readPhotos(pdf) {
     .map(([, obj]) => obj.contents.slice().buffer);
 }
 
-// report: { paper, title, details, logo, photos: [{ jpeg, caption, status, taken, place, marks }],
+// report: { paper, title, details, date, logos, photos: [{ jpeg, caption, status, taken, place, marks }],
 // labels: { photo(n), status(status), page(i, n) } }
-export async function createPdf({ paper, title, details, logo, photos, labels }, rasterText) {
+export async function createPdf({ paper, title, details, date, logos, photos, labels }, rasterText) {
   const { size: [pageWidth, pageHeight], cols, maxRows } = PAPERS[paper];
   const fullWidth = pageWidth - MARGIN * 2;
   const colWidth = (fullWidth - GAP * (cols - 1)) / cols;
@@ -168,9 +170,15 @@ export async function createPdf({ paper, title, details, logo, photos, labels },
   const bold = await embedLatin(doc, "bold");
   const text = (font, value, opts) => textBlock(doc, font, value, opts, rasterText);
 
-  const mark = logo && (await doc.embedPng(logo));
-  const markSize = mark ? mark.scaleToFit(LOGO_W, LOGO_H) : { width: 0, height: 0 };
-  const headWidth = fullWidth - (mark ? markSize.width + 20 : 0);
+  const logoWidth = Math.min(LOGO_W, (fullWidth * LOGO_SHARE - LOGO_GAP * (logos.length - 1)) / logos.length);
+  const header = []; // the logos, side by side at the right
+  for (const logo of logos) {
+    const image = await doc.embedPng(logo);
+    header.push({ image, ...image.scaleToFit(logoWidth, LOGO_H) });
+  }
+  const headerWidth = header.reduce((sum, { width }) => sum + width + LOGO_GAP, -LOGO_GAP);
+  const headerHeight = Math.max(0, ...header.map(({ height }) => height));
+  const headWidth = fullWidth - (header.length ? headerWidth + 20 : 0);
   const heading = await text(bold, title, { size: 20, width: headWidth, bold: true });
   const meta = await text(body, details, { size: 10, width: headWidth, color: MUTED });
   const images = [];
@@ -206,8 +214,12 @@ export async function createPdf({ paper, title, details, logo, photos, labels },
   let y = pageHeight - MARGIN;
   heading.draw(page, MARGIN, y);
   meta.draw(page, MARGIN, y - heading.height - 2);
-  if (mark) page.drawImage(mark, { x: pageWidth - MARGIN - markSize.width, y: y - markSize.height, ...markSize });
-  y -= Math.max(heading.height + 2 + meta.height, markSize.height) + 6;
+  let logoX = pageWidth - MARGIN - headerWidth;
+  for (const { image, width, height } of header) {
+    page.drawImage(image, { x: logoX, y: y - (headerHeight + height) / 2, width, height });
+    logoX += width + LOGO_GAP;
+  }
+  y -= Math.max(heading.height + 2 + meta.height, headerHeight) + 6;
   page.drawLine({
     start: { x: MARGIN, y }, end: { x: pageWidth - MARGIN, y }, thickness: 1, color: RULE,
   });
@@ -249,12 +261,14 @@ export async function createPdf({ paper, title, details, logo, photos, labels },
     }
   }
 
+  // At the bottom of every page: the date on the left, the page number on the right.
   const pages = doc.getPages();
+  const footer = { size: 8, width: fullWidth / 2, color: MUTED };
+  const dated = await text(body, date, footer);
   for (const [i, p] of pages.entries()) {
-    const label = await text(body, labels.page(i + 1, pages.length), {
-      size: 8, width: fullWidth, color: MUTED, right: true,
-    });
-    label.draw(p, MARGIN, MARGIN + 4);
+    const label = await text(body, labels.page(i + 1, pages.length), { ...footer, right: true });
+    dated.draw(p, MARGIN, MARGIN + 4);
+    label.draw(p, MARGIN + fullWidth / 2, MARGIN + 4);
   }
   return doc.save();
 }

@@ -4,22 +4,33 @@ import { setText } from "./i18n.js";
 // The action returns the text to show afterwards: null, a key, or [key, ...args].
 // errors gives the text for an HTTP status that has its own explanation.
 export function busyPage(page, status, { refused, errors = {} }) {
+  let latest = 0;
+
   function say(message, isError = false) {
     if (message) setText(status, ...[message].flat());
     else status.replaceChildren();
     status.classList.toggle("error", isError);
   }
 
-  return async function busy(message, action) {
-    page.inert = true;
+  // With typing, the page stays usable, so a newer request can start before this one
+  // has finished. The action can ask isLatest() whether its answer still counts.
+  return async function busy(message, action, { typing = false } = {}) {
+    const mine = ++latest;
+    const isLatest = () => mine === latest;
+    page.inert = !typing;
     say(message);
+    let result;
+    let failed = false;
     try {
-      say(await action());
+      result = await action(isLatest);
     } catch (err) {
       console.error(err);
       if (err.status === 403) refused();
-      say(errors[err.status] ?? "didNotWork", true);
+      result = errors[err.status] ?? "didNotWork";
+      failed = true;
     }
+    if (!isLatest()) return;
+    say(result, failed);
     page.inert = false;
   };
 }
