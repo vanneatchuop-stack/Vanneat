@@ -20,7 +20,7 @@ from reportlab.lib import colors
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.lib.pagesizes import landscape, A4
 
-TOKEN = "8910432583:AAGBNzGJSYPFAfIh9Tu6aKjwlyEV6vGqaag"
+TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
 
 TITLE, PHOTO, CAPTION = range(3)
 
