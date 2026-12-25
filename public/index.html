@@ -125,6 +125,7 @@
   <div class="preview">
     <img id="preview" alt="">
     <svg id="preview-marks" class="marks"></svg>
+    <button id="sheet-status" class="status" type="button"></button>
     <button id="draw-open" type="button"><svg><use href="#i-edit"/></svg><span data-t="draw"></span></button>
   </div>
   <p id="sheet-stamp"></p>
@@ -210,7 +211,10 @@
 <template id="card">
   <li>
     <button class="thumb" type="button" data-label="editPhoto"><img alt=""><svg class="marks"></svg><svg class="badge"><use href="#i-edit"/></svg></button>
-    <textarea rows="3" maxlength="500" data-placeholder="caption" data-label="caption"></textarea>
+    <div class="words">
+      <textarea rows="2" maxlength="500" data-placeholder="caption" data-label="caption"></textarea>
+      <button class="status" type="button"></button>
+    </div>
     <button class="handle" type="button" data-label="movePhoto"><svg><use href="#i-drag"/></svg></button>
   </li>
 </template>
@@ -225,7 +229,7 @@
 
 <template id="report-row">
   <li><details name="report">
-    <summary><span class="number"></span><span class="name"></span><span class="about"></span></summary>
+    <summary><span class="number"></span><span class="status"></span><span class="name"></span><span class="about"></span></summary>
     <div class="actions">
       <button class="send" type="button" data-t="sendToMe"></button>
       <button class="copy" type="button" data-t="copy"></button>

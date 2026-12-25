@@ -297,7 +297,7 @@ async function report(request, env, user, { groups }) {
   if (!info || new TextDecoder().decode(pdf.slice(0, 5)) !== "%PDF-") {
     return new Response("That is not a report.", { status: 400 });
   }
-  const { id, project, number, title, date, author, group, suffix, details } = info;
+  const { id, project, number, title, date, author, group, suffix, summary, details } = info;
   if (group && !groups.some((g) => g.id === group)) {
     return new Response("You are not in that group.", { status: 410 });
   }
@@ -324,7 +324,7 @@ async function report(request, env, user, { groups }) {
   let posted = false;
   if (group) {
     try {
-      await telegram(env, "sendDocument", { chat_id: group, document: fileId, caption: caption(title, project, number) });
+      await telegram(env, "sendDocument", { chat_id: group, document: fileId, caption: caption(title, project, number, summary) });
       posted = true;
     } catch (err) {
       console.error("group post failed", err);
@@ -342,8 +342,8 @@ async function report(request, env, user, { groups }) {
   return Response.json({ posted, last: await directory(env).last(scope) });
 }
 
-const caption = (title, project, number) =>
-  [title, [project, number].filter(Boolean).join("  |  ")].filter(Boolean).join("\n");
+const caption = (title, project, number, summary) =>
+  [title, [project, number].filter(Boolean).join("  |  "), summary].filter(Boolean).join("\n");
 
 function readInfo(bytes) {
   try {
@@ -351,10 +351,11 @@ function readInfo(bytes) {
     const text = (key, max) => String(info[key] ?? "").trim().slice(0, max);
     if (!text("id", 64)) return null;
     const project = text("project", 100);
+    const summary = text("summary", 80); // "2 open, 1 fixed", in the language of the report
     return {
-      id: text("id", 64), project, number: text("number", 40), title: text("title", 200), date: text("date", 10),
+      id: text("id", 64), project, summary, number: text("number", 40), title: text("title", 200), date: text("date", 10),
       author: text("author", 80), group: text("group", 32), suffix: text("suffix", 40),
-      details: JSON.stringify({ ...info.details, project }),
+      details: JSON.stringify({ ...info.details, project, summary }),
     };
   } catch {
     return null;
@@ -373,7 +374,7 @@ async function history(request, env, user, { groups }) {
     more: found.length > HISTORY_PAGE,
     reports: found.slice(0, HISTORY_PAGE).map((r) => ({
       id: r.id, project: r.project ?? "", number: r.number, title: r.title, date: r.date, author: r.author, sentAt: r.sent_at,
-      group: titles.get(r.group_id) ?? "", mine: r.user_id === user.id,
+      open: r.open ?? 0, fixed: r.fixed ?? 0, group: titles.get(r.group_id) ?? "", mine: r.user_id === user.id,
     })),
   });
 }
@@ -387,9 +388,9 @@ async function pastReport(request, env, user, { groups }, pathname) {
   }
   try {
     if (pathname === "/api/history/send") {
+      const { project, summary } = JSON.parse(found.details);
       await telegram(env, "sendDocument", {
-        chat_id: user.id, document: found.file_id,
-        caption: caption(found.title, JSON.parse(found.details).project, found.number),
+        chat_id: user.id, document: found.file_id, caption: caption(found.title, project, found.number, summary),
       });
       return new Response("ok");
     }

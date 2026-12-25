@@ -1,6 +1,6 @@
 import { api } from "./api.js";
 import { busyPage } from "./busy.js";
-import { translate } from "./i18n.js";
+import { t, translate } from "./i18n.js";
 import { readPhotos } from "./pdf.js";
 
 const $ = (id) => document.getElementById(id);
@@ -37,6 +37,11 @@ function row(report) {
   const part = (name) => item.querySelector(`.${name}`);
   part("number").textContent = report.number;
   part("number").hidden = !report.number;
+  // What still has to be fixed comes first.
+  const { open, fixed } = report;
+  part("status").hidden = !open && !fixed;
+  part("status").dataset.status = open ? "open" : "fixed";
+  part("status").textContent = open ? t("openCount", open) : t("fixedCount", fixed);
   part("name").textContent = report.title;
   part("about").textContent = [report.project, report.date.split("-").reverse().join("/"), report.author, report.group]
     .filter(Boolean).join("  |  ");

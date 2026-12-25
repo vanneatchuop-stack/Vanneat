@@ -4,7 +4,7 @@ function segments(text, granularity) {
 }
 
 // Draws text with the browser, which knows how to shape Khmer and other scripts.
-export async function rasterText(text, { size, width, bold, muted, right }) {
+export async function rasterText(text, { size, width, bold, right, color }) {
   const scale = 4;
   const leading = size * 1.6;
   const canvas = document.createElement("canvas");
@@ -37,9 +37,9 @@ export async function rasterText(text, { size, width, bold, muted, right }) {
   canvas.height = Math.ceil(height * scale);
   ctx.scale(scale, scale);
   ctx.font = font;
-  ctx.fillStyle = muted ? "#616161" : "#1a1a1a";
+  ctx.fillStyle = color;
   ctx.textAlign = right ? "right" : "left";
   lines.forEach((l, n) => ctx.fillText(l, right ? width : 0, baseline + n * leading));
   const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
-  return { png: await blob.arrayBuffer(), height };
+  return { png: await blob.arrayBuffer(), height, textWidth: Math.max(...lines.map((l) => ctx.measureText(l).width)) };
 }

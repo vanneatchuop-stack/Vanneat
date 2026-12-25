@@ -9,6 +9,7 @@ import { showMarks } from "./marks.js";
 import { loadMembers, setUpMembers } from "./members.js";
 import { currentPlace, formatPlace, formatTaken, readStamp, toJpeg, toLogo } from "./photo.js";
 import { makeSortable } from "./reorder.js";
+import { countStatuses, nextStatus, showStatus, statusSummary } from "./status.js";
 import { getLanguage, hasText, setLanguage, setText, t, translate } from "./i18n.js";
 
 const MAX_PHOTOS = 20;
@@ -80,7 +81,7 @@ function choose(id, value) {
 let saveTimer;
 const captionBox = (card) => card.querySelector("textarea");
 
-const photoOf = (card) => ({ ...card.photo, caption: captionBox(card).value });
+const photoOf = (card) => ({ ...card.photo, caption: captionBox(card).value, status: card.dataset.status });
 
 async function save() {
   clearTimeout(saveTimer);
@@ -275,11 +276,25 @@ function refreshMarks(card) {
   if (card === selected) showMarks($("preview-marks"), card.photo);
 }
 
-function addCard({ caption = "", ...photo }) {
+function setStatus(card, status) {
+  card.dataset.status = status;
+  showStatus(card.querySelector(".status"), status);
+  if (card === selected) showStatus($("sheet-status"), status);
+}
+
+function stepStatus(card) {
+  setStatus(card, nextStatus(card.dataset.status));
+  tg.HapticFeedback?.selectionChanged();
+  changed();
+}
+
+function addCard({ caption = "", status = "", ...photo }) {
   const card = $("card").content.firstElementChild.cloneNode(true);
   translate(card);
   setPhoto(card, photo);
   captionBox(card).value = caption;
+  setStatus(card, status);
+  card.querySelector(".status").addEventListener("click", () => stepStatus(card));
   card.querySelector("img").addEventListener("load", ({ target }) => {
     card.photo.width = target.naturalWidth;
     card.photo.height = target.naturalHeight;
@@ -344,6 +359,7 @@ function openSheet(card) {
   else setText($("sheet-stamp"), "noStamp");
   showMarks($("preview-marks"), card.photo);
   $("sheet-caption").value = captionBox(card).value;
+  showStatus($("sheet-status"), card.dataset.status);
   $("previous").disabled = !card.previousElementSibling;
   $("next").disabled = !card.nextElementSibling;
   if (!sheet.open) {
@@ -357,6 +373,7 @@ $("sheet-caption").addEventListener("input", (event) => {
   captionBox(selected).value = event.target.value;
   changed();
 });
+$("sheet-status").addEventListener("click", () => stepStatus(selected));
 $("previous").addEventListener("click", () => openSheet(selected.previousElementSibling));
 $("next").addEventListener("click", () => openSheet(selected.nextElementSibling));
 $("replace").addEventListener("change", async (event) => {
@@ -467,6 +484,8 @@ $("members-back").addEventListener("click", leavePage);
 
 // ---- Report ----
 
+const statuses = () => countStatuses([...list.children].map(photoOf));
+
 // The line under the title.
 function details() {
   const [y, m, d] = fields.date.value.split("-").map(Number);
@@ -474,12 +493,13 @@ function details() {
   const author = fields.author.value.trim();
   return [
     fields.project.value.trim(), number && t("reportNumber", number), fields.location.value.trim(),
-    y && t("longDate", y, m, d), author && t("preparedBy", author),
+    y && t("longDate", y, m, d), author && t("preparedBy", author), statusSummary(statuses()),
   ].filter(Boolean).join("  |  ");
 }
 
 const pdfLabels = {
   photo: (n) => t("photoNumber", n),
+  status: (status) => t(status),
   page: (i, n) => t("pageNumber", i, n),
 };
 
@@ -526,12 +546,12 @@ form.addEventListener("submit", async (event) => {
     setText(submit, "sending");
     const info = {
       id: reportId, number, title, date: fields.date.value, author: fields.author.value.trim(), group: group?.id,
-      project: fields.project.value.trim(), suffix: $("suffix").value.trim(),
+      project: fields.project.value.trim(), suffix: $("suffix").value.trim(), summary: statusSummary(statuses()),
       // What the history needs to open this report again; the photos are in the PDF.
       details: {
-        location: fields.location.value, stamp, paper: choice("paper"),
-        photos: [...list.children].map(photoOf).map(({ caption, taken, place, marks }) =>
-          (stamp ? { caption, marks, taken, place } : { caption, marks })),
+        location: fields.location.value, stamp, paper: choice("paper"), ...statuses(),
+        photos: [...list.children].map(photoOf).map(({ caption, status, taken, place, marks }) =>
+          (stamp ? { caption, status, marks, taken, place } : { caption, status, marks })),
       },
     };
     const result = await sendReport(info, pdf, (percent) => {

@@ -17,6 +17,8 @@
   --muted: #5b6055;
   --line: #d6d9d0;
   --danger: #c22a1c;
+  --open: #c22a1c;
+  --fixed: #146c43;
   --glass: rgb(255 255 255 / .86);
   --shadow: 0 1px 1px rgb(18 20 15 / .06), 0 12px 32px rgb(18 20 15 / .16);
   --vest: #c8f423;
@@ -199,7 +201,21 @@ summary::after {
   position: absolute; right: 6px; bottom: 6px; width: 30px; height: 30px; padding: 7px; border-radius: 50%; background: #12140f; color: #fff;
 }
 .thumb:focus-visible, .handle:focus-visible, #photos textarea:focus-visible { outline-offset: -3px; border-radius: 18px; }
-#photos textarea { width: 100%; min-height: 108px; padding: 10px 0 10px 14px; border: 0; background: none; }
+.words { display: flex; flex-direction: column; align-items: flex-start; min-height: 108px; }
+#photos textarea { flex: auto; width: 100%; min-height: 64px; padding: 8px 0 8px 14px; border: 0; background: none; }
+
+/* Whether the problem in a photo is open or fixed. */
+.status {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 4px 14px; border: 0; border-radius: 20px;
+  background: var(--soft); color: var(--muted); font-size: 14px; font-weight: 700; line-height: 1.2; text-align: left;
+}
+.status::before { content: ""; flex: none; width: 10px; height: 10px; border: 2px solid; border-radius: 50%; }
+.status[data-status="open"] { background: var(--open); color: #fff; }
+.status[data-status="fixed"] { background: var(--fixed); color: #fff; }
+.status[data-status="fixed"]::before { background: currentColor; }
+.words .status { margin: 0 0 2px 10px; }
+#sheet-status { position: absolute; left: 10px; bottom: 10px; min-height: 48px; border-radius: 24px; padding: 4px 16px; font-size: 15px; }
+#sheet-status[data-status=""] { background: var(--panel); color: var(--text); }
 .handle { display: grid; place-items: center; color: var(--muted); cursor: grab; touch-action: none; }
 .dragging .handle { color: var(--text); cursor: grabbing; }
 
@@ -317,6 +333,9 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
 #reports li, #member-list li { margin-bottom: 8px; border-radius: 24px; background: var(--panel); }
 #reports summary span { display: block; overflow-wrap: anywhere; }
 #reports summary .number { display: inline-block; margin-bottom: 6px; padding: 2px 10px; border-radius: 12px; background: var(--soft); font-size: 13px; font-weight: 700; }
+#reports summary .status { display: inline-flex; min-height: 0; margin: 0 0 6px 6px; padding: 2px 10px; font-size: 13px; }
+#reports summary .number, #reports summary .status { line-height: 20px; vertical-align: top; }
+#reports summary .number[hidden] + .status { margin-left: 0; }
 #reports summary .name { font-size: 17px; font-weight: 700; }
 .about { color: var(--muted); font-size: 14px; font-weight: 400; }
 #reports .actions { padding: 0 12px 12px; }

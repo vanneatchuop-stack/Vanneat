@@ -20,6 +20,8 @@ const MUTED = rgb(0.38, 0.38, 0.38);
 const LINK = rgb(0.04, 0.4, 0.72);
 const RULE = rgb(0.72, 0.72, 0.72);
 const BACKDROP = rgb(0.95, 0.95, 0.95);
+const WHITE = rgb(1, 1, 1);
+const STATUS_COLORS = { open: rgb(0.76, 0.16, 0.11), fixed: rgb(0.08, 0.42, 0.26) };
 
 function wrap(font, text, size, width) {
   const lines = [];
@@ -43,18 +45,21 @@ function wrap(font, text, size, width) {
   return lines;
 }
 
-// Returns { height, draw(page, x, top) } for one wrapped paragraph.
+const cssColor = ({ red, green, blue }) => `rgb(${[red, green, blue].map((c) => Math.round(c * 255))})`;
+
+// Returns { height, textWidth, draw(page, x, top) } for one wrapped paragraph.
 // The PDF's font only covers Latin characters, so anything else (such as Khmer)
-// goes to rasterText, which returns { png, height } sized in points.
+// goes to rasterText, which returns { png, height, textWidth } sized in points.
 async function paragraph(doc, font, text, opts, rasterText) {
   const { size, width, color = INK, right } = opts;
   if (!isLatin(font, text)) {
-    const { png, height } = await rasterText(text, {
-      size, width, right, bold: opts.bold, muted: color === MUTED,
+    const { png, height, textWidth } = await rasterText(text, {
+      size, width, right, bold: opts.bold, color: cssColor(color),
     });
     const image = await doc.embedPng(png);
     return {
       height,
+      textWidth,
       draw: (page, x, top) => page.drawImage(image, { x, y: top - height, width, height }),
     };
   }
@@ -62,6 +67,7 @@ async function paragraph(doc, font, text, opts, rasterText) {
   const lines = wrap(font, text, size, width);
   return {
     height: lines.length * leading,
+    textWidth: Math.max(...lines.map((line) => font.widthOfTextAtSize(line, size))),
     draw: (page, x, top) =>
       lines.forEach((line, n) =>
         page.drawText(line, {
@@ -78,6 +84,7 @@ async function textBlock(doc, font, text, opts, rasterText) {
       .map((p) => paragraph(doc, font, p, opts, rasterText)));
   return {
     height: parts.reduce((sum, p) => sum + p.height, 0),
+    textWidth: Math.max(0, ...parts.map((p) => p.textWidth)),
     draw(page, x, top) {
       for (const p of parts) {
         p.draw(page, x, top);
@@ -114,6 +121,17 @@ function stampLine(doc, font, taken, place) {
   };
 }
 
+// A photo's status: white words on a coloured pill, with its right end at x.
+function drawStatus(page, words, status, right, top) {
+  const height = words.height + 4;
+  const r = height / 2;
+  const width = words.textWidth + 14;
+  page.drawSvgPath(`M ${r} 0 H ${width - r} A ${r} ${r} 0 0 1 ${width - r} ${height} H ${r} A ${r} ${r} 0 0 1 ${r} 0 Z`, {
+    x: right - width, y: top, color: STATUS_COLORS[status],
+  });
+  words.draw(page, right - width + 7, top - 2);
+}
+
 const hexColor = (hex) => rgb(...hex.match(/\w\w/g).map((part) => parseInt(part, 16) / 255));
 
 // Draws the marks over a photo whose top left corner is at x, top.
@@ -136,7 +154,8 @@ export async function readPhotos(pdf) {
     .map(([, obj]) => obj.contents.slice().buffer);
 }
 
-// report: { paper, title, details, logo, photos: [{ jpeg, caption, taken, place, marks }], labels: { photo(n), page(i, n) } }
+// report: { paper, title, details, logo, photos: [{ jpeg, caption, status, taken, place, marks }],
+// labels: { photo(n), status(status), page(i, n) } }
 export async function createPdf({ paper, title, details, logo, photos, labels }, rasterText) {
   const { size: [pageWidth, pageHeight], cols, maxRows } = PAPERS[paper];
   const fullWidth = pageWidth - MARGIN * 2;
@@ -156,20 +175,23 @@ export async function createPdf({ paper, title, details, logo, photos, labels },
   const meta = await text(body, details, { size: 10, width: headWidth, color: MUTED });
   const images = [];
   for (const { jpeg } of photos) images.push(await doc.embedJpg(jpeg)); // in order, for readPhotos
-  const cells = await Promise.all(photos.map(async ({ caption, taken, place, marks }, i) => {
+  const cells = await Promise.all(photos.map(async ({ caption, status, taken, place, marks }, i) => {
     const label = await text(bold, labels.photo(i + 1), {
       size: 8, width: colWidth - PAD * 2, color: MUTED, bold: true,
     });
+    const state = status && (await text(bold, labels.status(status), { size: 8, width: colWidth / 2, color: WHITE, bold: true }));
+    const labelHeight = Math.max(label.height, state ? state.height + 4 : 0);
     const stamp = stampLine(doc, body, taken, place);
     const words = await text(body, caption, { size: 10, width: colWidth - PAD * 2 });
     return {
       image: images[i],
       marks,
-      textHeight: PAD * 2 + label.height + stamp.height + words.height,
+      textHeight: PAD * 2 + labelHeight + stamp.height + words.height,
       drawText(page, x, top) {
         label.draw(page, x + PAD, top - PAD);
-        stamp.draw(page, x + PAD, top - PAD - label.height);
-        words.draw(page, x + PAD, top - PAD - label.height - stamp.height);
+        if (state) drawStatus(page, state, status, x + colWidth - PAD, top - PAD + 2);
+        stamp.draw(page, x + PAD, top - PAD - labelHeight);
+        words.draw(page, x + PAD, top - PAD - labelHeight - stamp.height);
       },
     };
   }));
