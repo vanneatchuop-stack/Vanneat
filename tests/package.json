@@ -1,0 +1,8 @@
+{
+  "name": "photo-report-tests",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "playwright-core": "1.66.1"
+  }
+}

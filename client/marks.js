@@ -1,13 +1,27 @@
-// Drawings on a photo. A mark is { tool: "pen" | "arrow" | "circle", color, points: [x, y, x, y, ...] }.
+// What is drawn on a photo. A mark is one of
+//   { tool: "pen" | "arrow" | "circle", color, points: [x, y, x, y, ...] }
+//   { tool: "text", color, text, lines, points: [left, top, right, bottom] }
+//   { tool: "picture", jpeg, points: [left, top, right, bottom] }
 // Coordinates are measured so that the photo's longer side is 1000, which keeps a
 // drawing the same on the thumbnail, the large photo and the PDF.
 export const LINE_WIDTH = 9;
+export const FRAME_WIDTH = 6; // the white edge of a picture
 export const COLORS = { red: "#e5281e", yellow: "#ffd60a", blue: "#0a84ff" };
+export const lettersOn = (color) => (color === "yellow" ? "#12140f" : "#fff");
+
+// Texts and pictures can be moved and resized.
+export const isItem = ({ tool }) => tool === "text" || tool === "picture";
 
 export function markSpace({ width, height }) {
   const scale = 1000 / Math.max(width, height);
   return { width: width * scale, height: height * scale };
 }
+
+// A text stands on a coloured label. These are in letter heights, with room for the
+// vowels that Khmer has above and below the line.
+export const LABEL = { leading: 1.55, baseline: 1.13, side: 0.55, edge: 0.2, corner: 0.35 };
+export const labelHeight = (lines, size) => size * (lines.length * LABEL.leading + LABEL.edge * 2);
+export const letterSize = ({ lines, points: [, top, , bottom] }) => (bottom - top) / labelHeight(lines, 1);
 
 // The mark as an SVG path, which both the browser and the PDF can draw.
 export function markPath({ tool, points: p }) {
@@ -34,15 +48,52 @@ export function markPath({ tool, points: p }) {
   return `${path} L ${x2 + (p.length === 2 ? 0.1 : 0)} ${y2}`; // a single tap leaves a dot
 }
 
+export function svgElement(name, attributes = {}) {
+  const el = document.createElementNS("http://www.w3.org/2000/svg", name);
+  for (const [key, value] of Object.entries(attributes)) el.setAttribute(key, value);
+  return el;
+}
+
+const urls = new WeakMap(); // the address of each picture, for as long as the page is open
+function pictureUrl({ jpeg }) {
+  if (!urls.has(jpeg)) urls.set(jpeg, URL.createObjectURL(new Blob([jpeg], { type: "image/jpeg" })));
+  return urls.get(jpeg);
+}
+
+function labelElement(mark) {
+  const [x, y, right, bottom] = mark.points;
+  const size = letterSize(mark);
+  const text = svgElement("text", { "font-size": size, fill: lettersOn(mark.color) });
+  text.append(...mark.lines.map((line, i) => {
+    const span = svgElement("tspan", { x: x + size * LABEL.side, y: y + size * (LABEL.edge + LABEL.baseline + i * LABEL.leading) });
+    span.textContent = line;
+    return span;
+  }));
+  const group = svgElement("g", { class: "label" });
+  group.append(svgElement("rect", { x, y, width: right - x, height: bottom - y, rx: size * LABEL.corner, fill: COLORS[mark.color] }), text);
+  return group;
+}
+
+function pictureElement(mark, earlier) {
+  const [x, y, right, bottom] = mark.points;
+  const place = { x, y, width: right - x, height: bottom - y };
+  const href = pictureUrl(mark);
+  const image = earlier.get(href) ?? svgElement("image", { href, preserveAspectRatio: "none" });
+  for (const [key, value] of Object.entries(place)) image.setAttribute(key, value);
+  const group = svgElement("g", { class: "picture" });
+  group.append(image, svgElement("rect", { ...place, "stroke-width": FRAME_WIDTH }));
+  return group;
+}
+
 // Shows a photo's marks in an <svg> that lies exactly over it.
 export function showMarks(svg, photo) {
   const space = markSpace(photo);
   svg.setAttribute("viewBox", `0 0 ${space.width} ${space.height}`);
+  // The same <image> is used again, because a new one can flicker while it is moved.
+  const earlier = new Map([...svg.querySelectorAll("image")].map((image) => [image.getAttribute("href"), image]));
   svg.replaceChildren(...(photo.marks ?? []).map((mark) => {
-    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    path.setAttribute("d", markPath(mark));
-    path.setAttribute("stroke", COLORS[mark.color]);
-    path.setAttribute("stroke-width", LINE_WIDTH);
-    return path;
+    if (mark.tool === "text") return labelElement(mark);
+    if (mark.tool === "picture") return pictureElement(mark, earlier);
+    return svgElement("path", { d: markPath(mark), stroke: COLORS[mark.color], "stroke-width": LINE_WIDTH });
   }));
 }

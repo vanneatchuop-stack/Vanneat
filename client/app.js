@@ -1,16 +1,17 @@
+import { fileName } from "../shared/file-name.js";
 import { createPdf } from "./pdf.js";
-import { rasterText } from "./raster.js";
 import { loadDraft, saveDraft } from "./draft.js";
 import { api, sendReport } from "./api.js";
-import { openDrawing } from "./draw.js";
+import { addPicture, addText, openDrawing } from "./draw.js";
 import { growAll } from "./grow.js";
 import { loadHistory, setUpHistory } from "./history.js";
 import { showMarks } from "./marks.js";
 import { loadMembers, setUpMembers } from "./members.js";
 import { openPhrases } from "./phrases.js";
 import { currentPlace, formatPlace, formatTaken, readStamp, toJpeg, toLogo } from "./photo.js";
+import { clearPages, showPages } from "./preview.js";
+import { loadProjects, setUpProjects } from "./projects.js";
 import { makeSortable } from "./reorder.js";
-import { countStatuses, nextStatus, showStatus, statusSummary } from "./status.js";
 import { getLanguage, hasText, setLanguage, setText, t, translate } from "./i18n.js";
 
 const MAX_PHOTOS = 20;
@@ -20,6 +21,7 @@ const $ = (id) => document.getElementById(id);
 const form = $("form");
 const list = $("photos");
 const submit = $("submit");
+const check = $("check");
 const sheet = $("sheet");
 const bar = document.querySelector(".bar");
 const fields = {
@@ -28,6 +30,7 @@ const fields = {
 
 let selected = null; // the photo card open in the sheet
 let removed = null; // { card, index } of the photo that Undo brings back
+let made = null; // { info, pdf, scrolled } of the report on the check page, which can be sent
 let sent = false; // the report has not changed since it was last sent
 let reportId = crypto.randomUUID(); // lets a corrected report keep its number
 let numberFixed = false; // the number was typed in or used for sending, so do not suggest another
@@ -38,19 +41,22 @@ let directory = null; // { bot, owner, last, groups: [{ id, title, last }] }, on
 
 // ---- Messages ----
 
+// The line above the main button.
+const statusLine = () => (made ? $("check-status") : $("status"));
+
 function say(key, ...args) {
-  setText($("status"), key, ...args);
-  $("status").classList.remove("error");
+  setText(statusLine(), key, ...args);
+  statusLine().classList.remove("error");
   $("undo").hidden = true;
 }
 
 function sayError(key, ...args) {
   say(key, ...args);
-  $("status").classList.add("error");
+  statusLine().classList.add("error");
 }
 
 function clearStatus() {
-  $("status").replaceChildren();
+  statusLine().replaceChildren();
   $("undo").hidden = true;
 }
 
@@ -65,7 +71,7 @@ function markInvalid(el, key) {
 const clearInvalid = () => form.querySelectorAll(".invalid").forEach((el) => el.classList.remove("invalid"));
 
 function show(screen) {
-  for (const el of [form, $("done"), $("history"), $("members"), $("outside"), $("private")]) el.hidden = el !== screen;
+  for (const el of [form, check, $("done"), $("history"), $("projects"), $("members"), $("outside"), $("private")]) el.hidden = el !== screen;
   growAll();
   scrollTo(0, 0);
   showBackButton();
@@ -84,7 +90,7 @@ function choose(id, value) {
 let saveTimer;
 const captionBox = (card) => card.querySelector("textarea");
 
-const photoOf = (card) => ({ ...card.photo, caption: captionBox(card).value, status: card.dataset.status });
+const photoOf = (card) => ({ ...card.photo, caption: captionBox(card).value });
 
 async function save() {
   clearTimeout(saveTimer);
@@ -171,11 +177,13 @@ function showGroups() {
 
 // Easy to miss otherwise, because the group is remembered from the last report.
 function showDestination() {
-  $("goes-to").hidden = !group;
-  if (group) setText($("goes-to"), "goesTo", group.title);
+  for (const line of document.querySelectorAll(".goes-to")) {
+    line.hidden = !group;
+    if (group) setText(line, "goesTo", group.title);
+  }
 }
 
-// "BKK51-009" is followed by "BKK51-010".
+// "TOWER-009" is followed by "TOWER-010".
 const nextNumber = (last) =>
   last ? last.replace(/\d+(?=\D*$)/, (n) => String(Number(n) + 1).padStart(n.length, "0")) : "001";
 
@@ -183,7 +191,7 @@ const nextNumber = (last) =>
 const counter = () => (group ? directory?.groups.find((g) => g.id === group.id) : directory);
 
 function suggestNumber() {
-  if (!numberFixed && counter()) fields.number.value = nextNumber(counter().last);
+  if (!numberFixed && !made && counter()) fields.number.value = nextNumber(counter().last);
 }
 
 fields.number.addEventListener("input", () => { numberFixed = true; });
@@ -215,8 +223,8 @@ $("locate").addEventListener("click", async () => {
     }
   }
   $("locate").disabled = false;
-  // Leave the report alone if it was sent, or the location was typed, in the meantime.
-  if (form.inert || sent || fields.location.value !== before) return;
+  // Leave the report alone if its PDF was made, or the location was typed, in the meantime.
+  if (form.inert || made || sent || fields.location.value !== before) return;
   if (!place) return sayError("noLocation");
   fields.location.value = name || formatPlace(place);
   growAll();
@@ -226,11 +234,10 @@ $("locate").addEventListener("click", async () => {
 
 // ---- File name ----
 
-// Shows what the PDF will be called. The server puts the name together in the same way.
+// Shows what the PDF will be called.
 function showFileName() {
-  const suffix = $("suffix").value.trim();
-  const name = [fields.number.value, fields.title.value || t("title"), fields.date.value].map((part) => part.trim()).filter(Boolean).join(" ");
-  $("file-name").textContent = `${[...name].slice(0, 80).join("")}${/^[-_.]/.test(suffix) || !suffix ? "" : " "}${suffix}.pdf`;
+  const [date, project, title, number] = [fields.date, fields.project, fields.title, fields.number].map((el) => el.value.trim());
+  $("file-name").textContent = fileName({ date, project, title: title || t("title"), number }, $("suffix").value);
 }
 
 // ---- Logos ----
@@ -292,25 +299,11 @@ function refreshMarks(card) {
   if (card === selected) showMarks($("preview-marks"), card.photo);
 }
 
-function setStatus(card, status) {
-  card.dataset.status = status;
-  showStatus(card.querySelector(".status"), status);
-  if (card === selected) showStatus($("sheet-status"), status);
-}
-
-function stepStatus(card) {
-  setStatus(card, nextStatus(card.dataset.status));
-  tg.HapticFeedback?.selectionChanged();
-  changed();
-}
-
-function addCard({ caption = "", status = "", ...photo }) {
+function addCard({ caption = "", ...photo }) {
   const card = $("card").content.firstElementChild.cloneNode(true);
   translate(card);
   setPhoto(card, photo);
   captionBox(card).value = caption;
-  setStatus(card, status);
-  card.querySelector(".status").addEventListener("click", () => stepStatus(card));
   card.querySelector(".quick").addEventListener("click", () => pickPhrases(card));
   card.querySelector("img").addEventListener("load", ({ target }) => {
     card.photo.width = target.naturalWidth;
@@ -396,7 +389,6 @@ function openSheet(card) {
   else setText($("sheet-stamp"), "noStamp");
   showMarks($("preview-marks"), card.photo);
   $("sheet-caption").value = captionBox(card).value;
-  showStatus($("sheet-status"), card.dataset.status);
   $("previous").disabled = !card.previousElementSibling;
   $("next").disabled = !card.nextElementSibling;
   if (!sheet.open) {
@@ -411,7 +403,6 @@ $("sheet-caption").addEventListener("input", (event) => {
   changed();
 });
 $("sheet-quick").addEventListener("click", () => pickPhrases(selected));
-$("sheet-status").addEventListener("click", () => stepStatus(selected));
 $("previous").addEventListener("click", () => openSheet(selected.previousElementSibling));
 $("next").addEventListener("click", () => openSheet(selected.nextElementSibling));
 $("replace").addEventListener("change", async (event) => {
@@ -445,23 +436,38 @@ sheet.addEventListener("close", () => {
   selected.scrollIntoView({ block: "nearest" });
 });
 
-$("draw-open").addEventListener("click", () => {
+function startDrawing() {
   const card = selected;
   openDrawing(card.photo, $("preview").src, () => {
     refreshMarks(card);
     changed();
   });
   showBackButton();
+}
+$("draw-open").addEventListener("click", startDrawing);
+$("text-open").addEventListener("click", () => {
+  startDrawing();
+  addText();
+});
+$("picture-open").addEventListener("change", (event) => {
+  const [file] = event.target.files;
+  event.target.value = "";
+  if (!file) return;
+  startDrawing();
+  addPicture(file);
 });
 $("draw").addEventListener("close", showBackButton);
 
 // ---- Telegram's back button closes whatever is on top ----
 
 function topLayer() {
+  if ($("words").open) return () => $("words").close();
   if ($("draw").open) return () => $("draw").close();
   if ($("phrases").open) return () => $("phrases").close();
   if (sheet.open) return () => sheet.close();
   if (!$("history").hidden || !$("members").hidden) return leavePage;
+  if (!$("projects").hidden) return () => show(form);
+  if (!check.hidden && !check.inert) return leaveCheck;
   return null;
 }
 
@@ -512,6 +518,30 @@ $("open-history").addEventListener("click", openHistory);
 $("done-history").addEventListener("click", openHistory);
 $("history-back").addEventListener("click", leavePage);
 
+// ---- Saved projects ----
+
+setUpProjects({
+  confirmed, refused,
+  current: () => ({
+    name: fields.project.value.trim(), location: fields.location.value.trim(), group: group?.id ?? "", logos,
+  }),
+  use(project) {
+    fields.project.value = project.name;
+    fields.location.value = project.location;
+    group = directory?.groups.find((g) => g.id === project.group) ?? null;
+    showGroups();
+    suggestNumber();
+    setLogos(project.logos);
+    show(form);
+    say("projectUsed");
+  },
+});
+$("open-projects").addEventListener("click", () => {
+  show($("projects"));
+  loadProjects();
+});
+$("projects-back").addEventListener("click", () => show(form));
+
 // ---- Members ----
 
 setUpMembers({ confirmed, refused, botName: () => directory.bot });
@@ -523,26 +553,23 @@ $("members-back").addEventListener("click", leavePage);
 
 // ---- Report ----
 
-const statuses = () => countStatuses([...list.children].map(photoOf));
-
-// The line under the title.
 function reportDate() {
   const [y, m, d] = fields.date.value.split("-").map(Number);
   return y ? t("longDate", y, m, d) : "";
 }
 
+// The line under the title.
 function details() {
   const number = fields.number.value.trim();
   const author = fields.author.value.trim();
   return [
     fields.project.value.trim(), number && t("reportNumber", number), fields.location.value.trim(),
-    reportDate(), author && t("preparedBy", author), statusSummary(statuses()),
+    reportDate(), author && t("preparedBy", author),
   ].filter(Boolean).join("  |  ");
 }
 
 const pdfLabels = {
   photo: (n) => t("photoNumber", n),
-  status: (status) => t(status),
   page: (i, n) => t("pageNumber", i, n),
 };
 
@@ -575,54 +602,127 @@ form.addEventListener("submit", async (event) => {
     return;
   }
 
-  const number = fields.number.value.trim();
-  numberFixed = true; // the server may reserve it even if sending then fails
-  form.inert = true; // no edits while the report is on its way
+  form.inert = true; // no edits while the PDF is being made
   form.classList.add("sending");
   setText(submit, "creating");
   clearStatus();
   try {
-    const stamp = $("stamp").checked;
-    const photos = [...list.children].map(photoOf).map(({ taken, place, ...photo }) =>
-      stamp ? { ...photo, taken: formatTaken(taken), place: formatPlace(place) } : photo);
-    const pdf = await createPdf({ paper: choice("paper"), title, details: details(), date: reportDate(), logos, photos, labels: pdfLabels }, rasterText);
-    setText(submit, "sending");
-    const info = {
-      id: reportId, number, title, date: fields.date.value, author: fields.author.value.trim(), group: group?.id,
-      project: fields.project.value.trim(), suffix: $("suffix").value.trim(), summary: statusSummary(statuses()),
-      // What the history needs to open this report again; the photos are in the PDF.
-      details: {
-        location: fields.location.value, stamp, paper: choice("paper"), ...statuses(),
-        photos: [...list.children].map(photoOf).map(({ caption, status, taken, place, marks }) =>
-          (stamp ? { caption, status, marks, taken, place } : { caption, status, marks })),
-      },
-    };
-    const result = await sendReport(info, pdf, (percent) => {
-      if (percent < 100) setText(submit, "sendingPercent", percent);
-      else setText(submit, "sending");
-    });
-    tg.HapticFeedback?.notificationOccurred("success");
-    sent = true;
-    if (counter()) counter().last = result.last;
-    await save(); // kept, so that a mistake can still be corrected
-    showSent(true, result.posted);
+    openCheck(await makeReport(title));
   } catch (err) {
     console.error(err);
     tg.HapticFeedback?.notificationOccurred("error");
-    if (err.status === 409) {
-      const { last } = JSON.parse(err.message);
-      if (counter()) counter().last = last;
-      fields.number.value = nextNumber(last);
-      sayError("numberUsed", number, fields.number.value);
-      save();
-    } else if (err.status === 403) show($("private"));
-    else if (hasText(`error${err.status}`)) sayError(`error${err.status}`);
-    else sayError(navigator.onLine ? "failed" : "offline");
+    sayError(navigator.onLine ? "notMade" : "offline");
   }
   form.inert = false;
   form.classList.remove("sending");
   setText(submit, "create");
 });
+
+async function makeReport(title) {
+  const stamp = $("stamp").checked;
+  const paper = choice("paper");
+  const photos = [...list.children].map(photoOf);
+  const { pdf, pages } = await createPdf({
+    paper, title, details: details(), date: reportDate(), logos, labels: pdfLabels,
+    photos: photos.map(({ taken, place, ...photo }) =>
+      (stamp ? { ...photo, taken: formatTaken(taken), place: formatPlace(place) } : photo)),
+  });
+  const info = {
+    id: reportId, number: fields.number.value.trim(), title, date: fields.date.value, author: fields.author.value.trim(),
+    group: group?.id, project: fields.project.value.trim(), suffix: $("suffix").value.trim(),
+    // What the history needs to open this report again; the photos are in the PDF.
+    details: {
+      location: fields.location.value, stamp, paper,
+      photos: photos.map(({ caption, taken, place, marks = [] }) => {
+        const words = { caption, marks: marks.map(({ jpeg, ...mark }) => mark) };
+        return stamp ? { ...words, taken, place } : words;
+      }),
+    },
+  };
+  return { info, pdf, pages };
+}
+
+// ---- Checking the PDF before it is sent ----
+
+function openCheck({ info, pdf, pages }) {
+  made = { info, pdf, scrolled: scrollY };
+  clearStatus();
+  show(check);
+  showPages($("sheets"), pages, (i, n) => {
+    const button = $("sheet-page").content.firstElementChild.cloneNode(true);
+    button.setAttribute("aria-label", t("pageNumber", i, n));
+    return button;
+  }).catch((err) => {
+    console.error(err);
+    if (made?.pdf !== pdf) return;
+    clearPages($("sheets"));
+    say("noPreview");
+  });
+}
+
+function closeCheck() {
+  made = null;
+  clearPages($("sheets"));
+}
+
+// Back to the report, where it was left.
+function leaveCheck() {
+  const { scrolled } = made;
+  closeCheck();
+  suggestNumber(); // the numbers may have arrived meanwhile
+  show(form);
+  scrollTo(0, scrolled);
+}
+$("check-back").addEventListener("click", leaveCheck);
+
+$("send").addEventListener("click", async () => {
+  const { info, pdf } = made;
+  const button = $("send");
+  numberFixed = true; // the server may reserve it even if sending then fails
+  check.inert = true;
+  check.classList.add("sending");
+  showBackButton();
+  setText(button, "sending");
+  clearStatus();
+  try {
+    const result = await sendReport(info, pdf, (percent) => {
+      if (percent < 100) setText(button, "sendingPercent", percent);
+      else setText(button, "sending");
+    });
+    tg.HapticFeedback?.notificationOccurred("success");
+    sent = true;
+    if (counter()) counter().last = result.last;
+    await save(); // kept, so that a mistake can still be corrected
+    closeCheck();
+    showSent(true, result.posted);
+  } catch (err) {
+    console.error(err);
+    tg.HapticFeedback?.notificationOccurred("error");
+    explainNotSent(err, info.number);
+  }
+  check.inert = false;
+  check.classList.remove("sending");
+  setText(button, "send");
+  showBackButton();
+});
+
+function explainNotSent({ status, message }, number) {
+  if (status === 403) {
+    closeCheck();
+    show($("private"));
+    return;
+  }
+  // These need a change in the report. After anything else, sending can simply be tried again.
+  if ([409, 410, 413].includes(status)) leaveCheck();
+  if (status === 409) {
+    const { last } = JSON.parse(message);
+    if (counter()) counter().last = last;
+    fields.number.value = nextNumber(last);
+    sayError("numberUsed", number, fields.number.value);
+    save();
+  } else if (hasText(`error${status}`)) sayError(`error${status}`);
+  else sayError(navigator.onLine ? "failed" : "offline");
+}
 
 // Right after sending, the next step is the chat. When the app is opened again
 // later, it is usually a new report.

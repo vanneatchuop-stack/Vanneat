@@ -1,0 +1,44 @@
+#!/bin/bash
+# Checks the whole app: the server, the pages on a phone, and the finished PDF.
+#
+#   ./tests/all.sh            every check, about half a minute
+#   ./tests/all.sh devices    also opens every page on 17 kinds of screen
+#
+# Needs Node and Google Chrome. Everything runs on this computer with a made-up bot
+# token: nothing is sent to Telegram and the live bot is not touched. The work happens
+# in a temporary folder, so pictures and logs stay out of this one.
+set -uo pipefail
+TESTS="$(cd "$(dirname "$0")" && pwd)"
+PROJECT="$(dirname "$TESTS")"
+WORK="${WORK:-${TMPDIR:-/tmp}/photo-report-tests}"
+
+mkdir -p "$WORK" && cd "$WORK" || exit 1
+rm -f ./*.log
+cp "$TESTS"/*.mjs "$TESTS"/package.json "$TESTS"/samples/* . && ln -sfn "$PROJECT" project || exit 1
+[ -d "$PROJECT/node_modules/esbuild" ] || (cd "$PROJECT" && npm ci --silent) || exit 1
+[ -d node_modules/playwright-core ] || npm install --silent --no-audit --no-fund || exit 1
+(cd "$PROJECT" && npm run --silent build -- --log-level=error) || exit 1
+"$PROJECT/node_modules/.bin/esbuild" project/client/raster.js --bundle --global-name=R --format=iife --outfile=raster.js --allow-overwrite --log-level=error || exit 1
+
+run() { # run <name> <file> [options]
+  npx --yes -p node@22 node --no-warnings --import ./hook.mjs "${@:2}" >"$1.log" 2>&1 || echo "FAIL $1 stopped early" >>"$1.log"
+}
+names=(server clip drag)
+run server server.mjs & run clip clip.mjs & run drag drag.mjs 24 &
+for file in run-?.mjs; do names+=("${file%.mjs}"); run "${file%.mjs}" "$file" & done
+if [ "${1:-}" = devices ]; then
+  names+=(devices-1 devices-2)
+  run devices-1 devices.mjs fold,small,android,iphone,max,bigtext,sideSmall,side,desk shots &
+  run devices-2 devices.mjs deskwide,foldopen,ipad,ipadside,split,kmphone,dark,kmsmall shots &
+fi
+wait
+
+bad=0
+for name in "${names[@]}"; do
+  problems=$(grep -E 'FAIL|Timeout|^ERR|^[A-Za-z]*Error: ' "$name.log" | cut -c1-300)
+  echo "$name: $(grep -vE '^FAIL .* stopped early$' "$name.log" | tail -1 | cut -c1-200)"
+  [ -z "$problems" ] || { echo "$problems"; bad=1; }
+done
+echo "Pictures and logs: $WORK"
+[ $bad = 0 ] && echo "All checks passed" || echo "Something is wrong, see above"
+exit $bad

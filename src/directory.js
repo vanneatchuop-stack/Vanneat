@@ -35,6 +35,13 @@ export class Directory extends DurableObject {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS requests (
       user_id INTEGER PRIMARY KEY, username TEXT, name TEXT NOT NULL, asked_at INTEGER NOT NULL, refused INTEGER NOT NULL
     )`);
+    // Projects that everyone on the team can fill in a report with. user_id saved it first.
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS projects (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      location TEXT NOT NULL, group_id TEXT NOT NULL
+    )`);
+    // Each logo is a PNG in base64, in a row of its own because a row holds at most 2 MB.
+    this.sql.exec("CREATE TABLE IF NOT EXISTS project_logos (project_id INTEGER NOT NULL, png TEXT NOT NULL)");
   }
 
   async owner() {
@@ -146,12 +153,52 @@ export class Directory extends DurableObject {
         await this.store.delete(key);
       }
     }
-    this.sql.exec("UPDATE reports SET group_id = ? WHERE group_id = ?", String(to), String(from));
+    for (const table of ["reports", "projects"]) {
+      this.sql.exec(`UPDATE ${table} SET group_id = ? WHERE group_id = ?`, String(to), String(from));
+    }
   }
 
   async groups() {
     const found = await this.store.list({ prefix: "group:" });
     return [...found].map(([key, title]) => ({ id: key.slice("group:".length), title }));
+  }
+
+  // ---- Saved projects ----
+
+  async projects() {
+    return this.sql.exec("SELECT * FROM projects ORDER BY name COLLATE NOCASE").toArray();
+  }
+
+  async project(id) {
+    const [project] = this.sql.exec("SELECT * FROM projects WHERE id = ?", id).toArray();
+    if (!project) return null;
+    const logos = this.sql.exec("SELECT png FROM project_logos WHERE project_id = ? ORDER BY rowid", id).toArray();
+    return { ...project, logos: logos.map(({ png }) => png) };
+  }
+
+  // Saving a name that is already there changes that project. Only the person who saved it
+  // and the owner may do that or remove it; both return false for anyone else.
+  async saveProject(userId, isOwner, { name, location, group, logos }) {
+    const find = () => this.sql.exec("SELECT id, user_id FROM projects WHERE name = ?", name).toArray()[0];
+    const earlier = find();
+    if (earlier && earlier.user_id !== userId && !isOwner) return false;
+    if (earlier) {
+      this.sql.exec("UPDATE projects SET name = ?, location = ?, group_id = ? WHERE id = ?", name, location, group, earlier.id);
+      this.sql.exec("DELETE FROM project_logos WHERE project_id = ?", earlier.id);
+    } else {
+      this.sql.exec("INSERT INTO projects (user_id, name, location, group_id) VALUES (?, ?, ?, ?)", userId, name, location, group);
+    }
+    const { id } = find();
+    for (const png of logos) this.sql.exec("INSERT INTO project_logos (project_id, png) VALUES (?, ?)", id, png);
+    return true;
+  }
+
+  async removeProject(userId, isOwner, id) {
+    const [project] = this.sql.exec("SELECT user_id FROM projects WHERE id = ?", id).toArray();
+    if (project && project.user_id !== userId && !isOwner) return false;
+    this.sql.exec("DELETE FROM projects WHERE id = ?", id);
+    this.sql.exec("DELETE FROM project_logos WHERE project_id = ?", id);
+    return true;
   }
 
   // ---- Report numbers ----
@@ -190,8 +237,7 @@ export class Directory extends DurableObject {
   async reports(userId, groupIds, before, limit, words = []) {
     const marks = groupIds.map(() => "?").join(", ");
     return this.sql.exec(
-      `SELECT id, user_id, group_id, sent_at, number, title, date, author, details ->> 'project' AS project,
-         details ->> 'open' AS open, details ->> 'fixed' AS fixed FROM reports
+      `SELECT id, user_id, group_id, sent_at, number, title, date, author, details ->> 'project' AS project FROM reports
        WHERE (user_id = ? OR group_id IN (${marks})) AND sent_at < ?
        ${words.map(() => `AND instr(${SEARCHED}, lower(?)) > 0`).join(" ")} ORDER BY sent_at DESC LIMIT ?`,
       userId, ...groupIds, before, ...words, limit,

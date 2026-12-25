@@ -1,0 +1,65 @@
+import http from 'node:http';import {readFileSync,writeFileSync,existsSync} from 'node:fs';import {chromium} from 'playwright-core';
+import {pack,call,hook,login,sent,state,env,ok,summary} from './common.mjs';
+const P='./project',good=login(42),user=JSON.stringify({id:42,first_name:'Test',last_name:'User'});
+state.members={'-100':{42:'member'},'-200':{42:'member'}};
+await hook({message:{chat:{id:42,type:'private'},from:{id:42},text:'/start own-code1'}});
+for(const [id,title] of [[-100,'Site team'],[-200,'ក្រុមការងារ']])await hook({my_chat_member:{chat:{id,title,type:'supergroup'},from:{id:42},new_chat_member:{status:'member'}}});
+// Browser
+const types={html:'text/html',css:'text/css',js:'text/javascript',woff2:'font/woff2',ttf:'font/ttf'};
+const srv=http.createServer(async(q,r)=>{const p=q.url==='/'?'/index.html':q.url;
+ if(q.method==='GET'&&existsSync(P+'/public'+p)){r.setHeader('content-type',types[p.split('.').pop()]);return r.end(readFileSync(P+'/public'+p))}
+ const b=[];for await(const c of q)b.push(c);
+ const res=await call(q.url,q.headers,b.length?Buffer.concat(b):undefined);r.statusCode=res.status;r.end(Buffer.from(await res.arrayBuffer()))}).listen(0);
+const url=`http://localhost:${srv.address().port}/`;
+const b=await chromium.launch({channel:'chrome'});
+const ctx=await b.newContext({viewport:{width:390,height:844},deviceScaleFactor:2,hasTouch:true,isMobile:true});
+let init=good;const dark={'bg-color':'#17212b','secondary-bg-color':'#0e1621','section-bg-color':'#17212b','text-color':'#f5f5f5','subtitle-text-color':'#8a9aa9','link-color':'#6ab3f3','button-color':'#2f7fc1','button-text-color':'#ffffff','destructive-text-color':'#ec3942'};
+await ctx.route('https://telegram.org/**',r=>r.fulfill({contentType:'text/javascript',body:`window.Telegram={WebApp:{initData:${JSON.stringify(init)},initDataUnsafe:{user:${user}},colorScheme:sessionStorage.dark?'dark':'light',onEvent(){},disableVerticalSwipes(){},setHeaderColor(){},setBackgroundColor(){},BackButton:{onClick(f){window.back_=f},show(){window.backShown=1},hide(){window.backShown=0}},ready(){},expand(){},close(){window.closed_=1},showConfirm(m,f){f(true)},isVersionAtLeast(){return true},openTelegramLink(u){window.opened=u},LocationManager:{isInited:false,isLocationAvailable:true,init(f){this.isInited=true;setTimeout(f,10)},getLocation(f){window.asked=(window.asked||0)+1;setTimeout(()=>f(window.deny?null:{latitude:11.5621,longitude:104.916}),10)}}}}`}));
+const page=await ctx.newPage();page.setDefaultTimeout(8000);const errs=[];page.on('pageerror',e=>errs.push(e.message));
+await page.goto(url);await page.waitForSelector('#form:visible');
+const stamp=async i=>{await page.locator('.thumb').nth(i).click();const x=await page.textContent('#sheet-stamp');if(i===0){await page.waitForTimeout(300);await page.screenshot({path:'6-stamp.png'})}await page.click('#sheet-close');return x};
+await page.fill('#title','Earlier');await page.setInputFiles('#picker','wide.jpg');await page.waitForFunction(()=>document.querySelectorAll('#photos li').length===1&&!document.querySelector('#submit').disabled&&document.querySelector('#number').value);await page.click('#submit');await page.click('#send');await page.waitForSelector('#done:visible');await page.click('#again');await page.waitForSelector('#form:visible');
+// Drawing
+if(await page.isVisible('#done'))await page.click('#again');await page.waitForSelector('#form:visible');
+await page.evaluate(()=>{window.showConfirms=0});await page.click('#restart').catch(()=>{});await page.waitForFunction(()=>!document.querySelectorAll('#photos li').length);
+await page.fill('#title','Rebar at column C4');await page.fill('#location','Level 2');
+await page.setInputFiles('#picker',['dated.jpg','plain.jpg','west.jpg']);await page.waitForFunction(()=>document.querySelectorAll('#photos li').length===3&&!document.querySelector('#submit').disabled);
+await page.locator('#photos textarea').nth(0).fill('Rebar, 2 mm');
+const drag=async(...p)=>{const b=await page.locator('#draw-marks').boundingBox();const at=(x,y)=>[b.x+b.width*x,b.y+b.height*y];await page.mouse.move(...at(...p[0]));await page.mouse.down();for(let i=1;i<p.length;i++)await page.mouse.move(...at(...p[i]),{steps:6});await page.mouse.up()};
+const marks=async(sel='#draw-marks')=>page.locator(sel+' path').count();
+await page.locator('.thumb').nth(0).click();await page.click('#draw-open');await page.waitForSelector('#draw[open]');ok('nothing to undo yet',await page.isDisabled('#draw-undo'));
+await drag([.15,.35],[.5,.5]);ok('arrow',await marks()===1);
+await page.check('input[value=circle]');await page.check('input[value=yellow]');await drag([.45,.42],[.8,.6]);
+await page.check('input[value=pen]');await page.check('input[value=blue]');await drag([.1,.6],[.2,.55],[.3,.62],[.4,.56]);ok('three marks',await marks()===3);
+await page.check('input[value=arrow]');await drag([.5,.5],[.505,.5]);ok('a tap is no arrow',await marks()===3);
+await drag([.5,.5],[1.4,1.4]);{const inside=await page.evaluate(()=>{const s=document.querySelector('#draw-marks'),v=s.viewBox.baseVal;const n=s.lastChild.getAttribute('d').match(/L (\d+) (\d+)/);return +n[1]<=v.width&&+n[2]<=v.height});ok('stays on the photo',inside)}
+await page.click('#draw-undo');ok('undo mark',await marks()===3);await page.click('#draw-clear');ok('clear',await marks()===0);await page.click('#draw-undo');ok('undo clear',await marks()===3);
+await page.waitForTimeout(100);await page.screenshot({path:'8-draw.png'});
+await page.evaluate(()=>back_());ok('back closes drawing only',!(await page.evaluate(()=>document.querySelector('#draw').open))&&await page.evaluate(()=>document.querySelector('#sheet').open&&backShown===1));
+ok('shown on large photo and thumbnail',await marks('#preview-marks')===3&&await marks('#photos li:nth-child(1) .marks')===3&&await marks('#photos li:nth-child(2) .marks')===0);await page.waitForTimeout(250);await page.screenshot({path:'8-sheet.png'});
+await page.click('#next');await page.click('#draw-open');await page.check('input[value=pen]');await drag([.4,.4],[.4,.4]);ok('pen dot',await marks()===1);await page.click('#draw-done');await page.click('#sheet-close');
+await page.waitForTimeout(600);await page.reload();await page.waitForFunction(()=>document.querySelectorAll('#photos li:first-child .marks path').length===3);ok('drawing saved in draft',true);
+await page.evaluate(()=>scrollTo(0,300));await page.screenshot({path:'8-form.png'});
+await page.waitForFunction(()=>document.querySelector('#number').value);const num=await page.inputValue('#number');
+await page.click('#submit');await page.click('#send');await page.waitForSelector('#done:visible');writeFileSync('drawn.pdf',sent.filter(x=>x.buf).at(-1).buf);
+// History
+await page.click('#done-history');await page.waitForFunction(()=>document.querySelectorAll('#reports li').length>0);
+const top=page.locator('#reports li').nth(0);ok('newest first',(await top.locator('.name').textContent()).includes('Rebar at column C4'));
+await top.locator('summary').click();await page.screenshot({path:'9-history.png'});
+let k=sent.length;await top.locator('.send').click();await page.waitForFunction(()=>document.querySelector('#history-status').textContent.includes('Sent to your chat'));ok('send again',sent.length===k+1&&/^FILE/.test(sent.at(-1).document));
+await top.locator('.edit').click();await page.waitForSelector('#form:visible');await page.waitForFunction(()=>document.querySelectorAll('#photos li:first-child .marks path').length===3);
+ok('reopened as it was',(await page.inputValue('#title'))==='Rebar at column C4'&&(await page.inputValue('#number'))===num&&(await page.inputValue('#location'))==='Level 2'&&(await page.locator('#photos textarea').nth(0).inputValue())==='Rebar, 2 mm'&&await page.locator('#photos li').count()===3);
+ok('photo details come back',(await stamp(0))==='09/03/2025 07:05   11.55640, 104.92820'&&(await stamp(1)).includes('no date'));
+ok('photos in the same order',await page.evaluate(()=>[...document.querySelectorAll('.thumb img')].map(i=>i.naturalWidth>i.naturalHeight).join())==='true,'+(await page.evaluate(()=>{const i=document.querySelectorAll('.thumb img')[1];return i.naturalWidth>i.naturalHeight}))+',true');
+await page.locator('.thumb').nth(0).click();await page.click('#draw-open');await page.click('#draw-undo');ok('old drawing can still be undone',await marks()===2);await page.click('#draw-done');await page.click('#sheet-close');
+await page.fill('#title','Rebar, corrected');await page.click('#submit');await page.click('#send');await page.waitForSelector('#done:visible');ok('correction keeps the number',sent.filter(x=>x.name).at(-1).name.endsWith(' Rebar, corrected '+num+'.pdf'));
+await page.click('#done-history');await page.waitForFunction(()=>document.querySelectorAll('#reports li').length>0);ok('no duplicate in history',(await page.locator('#reports .name').allTextContents()).filter(x=>/Rebar/.test(x)).length===1);
+await page.locator('#reports li').nth(0).locator('summary').click();await page.locator('#reports li').nth(0).locator('.copy').click();await page.waitForSelector('#form:visible');
+ok('copy is a new report',(await page.inputValue('#title'))==='Rebar, corrected'&&(await page.inputValue('#number'))!==num&&(await page.inputValue('#date'))===new Date(Date.now()+7*36e5).toISOString().slice(0,10),await page.inputValue('#number'));
+await page.click('#open-history');await page.waitForFunction(()=>document.querySelectorAll('#reports li').length>0);await page.evaluate(()=>{Telegram.WebApp.showConfirm=(m,f)=>{window.asked2=m;f(false)}});
+await page.locator('#reports li').nth(1).locator('summary').click();await page.locator('#reports li').nth(1).locator('.copy').click();await page.waitForFunction(()=>window.asked2);await page.waitForTimeout(100);ok('asks before replacing work',(await page.evaluate(()=>asked2)).includes('Replace the report')&&await page.isVisible('#history'));
+await page.evaluate(()=>{Telegram.WebApp.showConfirm=(m,f)=>f(true);back_()});ok('back leaves history, work kept',await page.isVisible('#form')&&(await page.inputValue('#title'))==='Rebar, corrected');
+state.files={};await page.click('#open-history');await page.waitForFunction(()=>document.querySelectorAll('#reports li').length>0);await page.locator('#reports li').nth(0).locator('summary').click();await page.locator('#reports li').nth(0).locator('.copy').click();await page.waitForSelector('#history-status.error');ok('missing file is explained',(await page.textContent('#history-status')).includes('did not work')&&await page.isVisible('#history'));
+await page.click('#history-back');await page.click('#restart');await page.waitForFunction(()=>document.querySelectorAll('#photos li').length===0);await page.waitForTimeout(600);
+ok('no page errors',!errs.length,errs.join());
+await b.close();srv.close();summary();

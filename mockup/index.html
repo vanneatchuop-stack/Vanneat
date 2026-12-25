@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Photo Report live mock-up</title>
+<meta name="claude:search" content="Working mock-up of a phone app that turns photos into a PDF report. You fill in the report on a phone screen, with title, saved projects, report number, logos, photos, quick captions, and text, arrows and pictures on the photos. The finished PDF and the group chat message update beside it. Lime, black and concrete grey. Also: photo report app prototype, site progress report demo, photo report preview.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kantumruy+Pro:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#c8f423,#12140f);--ink:light-dark(#12140f,#f1f4ea);--dim:light-dark(#3a4710,#b4bba6);--case:light-dark(#12140f,#2b2f25);--on-case:#f1f4ea;--card:light-dark(#fff,#23261e);--soft:light-dark(#e9ebe5,#34382d);--mark:light-dark(#12140f,#c8f423);--on-mark:light-dark(#c8f423,#12140f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:68px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Kantumruy Pro",system-ui,sans-serif;overflow-x:clip}
+header,main{max-width:1240px;margin:0 auto;padding:0 16px}
+header{padding-block:28px 20px}
+h1{margin:0;font-size:clamp(30px,5vw,44px);line-height:1.05;font-weight:700;text-wrap:balance}
+header p{margin:10px 0 0;color:var(--dim);max-width:60ch}
+nav{display:none}
+main{display:grid;grid-template-columns:minmax(0,min(390px,46%)) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:start;padding-bottom:40px}
+.phone{padding:10px;border-radius:44px;background:var(--case);color:var(--on-case)}
+.phone div{display:grid;grid-template-columns:72px 1fr 72px;align-items:center;min-height:44px;text-align:center;font-weight:600}
+.phone button{min-height:44px;border:0;border-radius:22px;background:none;color:inherit;font:inherit;font-weight:400;cursor:pointer}
+.phone iframe{display:block;width:100%;height:clamp(560px,calc(100vh - 230px),800px);border:0;border-radius:34px;background:var(--soft)}
+section h2{margin:0 0 10px;font-size:20px;line-height:1.25;font-weight:700}
+section h2+p{margin:-6px 0 12px;color:var(--dim)}
+#pages{display:grid;gap:14px;min-height:200px}
+#pages canvas{display:block;width:100%;height:auto;border-radius:4px;background:#fff;box-shadow:0 18px 40px -18px rgb(0 0 0/.55)}
+#chat{margin-top:28px}
+.message{display:grid;grid-template-columns:52px 1fr;gap:4px 14px;max-width:480px;padding:14px;border-radius:22px 22px 22px 6px;background:var(--card)}
+.message svg{width:52px;height:52px;padding:14px;border-radius:50%;background:var(--mark);color:var(--on-mark);fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.message b{align-self:center;overflow-wrap:anywhere;line-height:1.35}
+.message p{grid-column:1/-1;margin:6px 0 0;white-space:pre-line;overflow-wrap:anywhere}
+.flash{animation:flash .9s}
+@keyframes flash{40%{transform:scale(1.03)}}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}.phone :focus-visible{outline-color:#c8f423}
+@media(max-width:680px){
+  main{grid-template-columns:minmax(0,1fr);gap:28px}
+  .phone{margin-inline:-8px}
+  .phone iframe{height:clamp(480px,calc(100svh - 170px),800px)}
+  nav{position:sticky;top:0;z-index:1;display:flex;gap:8px;padding:8px 16px;background:var(--bg)}
+  nav a{flex:1;display:grid;place-items:center;min-height:44px;border-radius:22px;background:var(--card);color:var(--ink);font-weight:600;text-decoration:none}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.flash{animation:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Photo Report live mock-up</h1>
+  <p>Type in the phone and the PDF changes with it. The people, projects and photos are samples, and nothing is sent.</p>
+</header>
+<nav><a href="#app">App</a><a href="#pdf">PDF</a><a href="#chat">Message</a></nav>
+<main>
+  <div class="phone" id="app">
+    <div><button id="back" type="button" hidden>Back</button><span style="grid-column:2">Photo Report</span></div>
+    <iframe id="frame" title="The Photo Report app"></iframe>
+  </div>
+  <div>
+    <section id="pdf">
+      <h2>The PDF</h2>
+      <div id="pages" role="img" aria-label="The report as it will be printed"></div>
+    </section>
+    <section id="chat">
+      <h2 id="where">The message</h2>
+      <div class="message" id="message">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h4"/></svg>
+        <b id="file"></b>
+        <p id="caption"></p>
+      </div>
+    </section>
+  </div>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
+<script>
+{
+  const $ = (id) => document.getElementById(id);
+  const root = document.documentElement;
+  const frame = $("frame");
+  const system = matchMedia("(prefers-color-scheme: dark)");
+  const theme = () => root.dataset.theme || (system.matches ? "dark" : "light");
+  const tell = (message) => frame.contentWindow.postMessage(message, "*");
+
+  // Draws every page of the PDF, and only then swaps it in, so that nothing flickers.
+  let run = 0;
+  async function draw(data) {
+    const mine = ++run;
+    const pdf = await pdfjsLib.getDocument({ data, isEvalSupported: false }).promise;
+    const pages = [];
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const page = await pdf.getPage(i);
+      const width = $("pages").clientWidth * Math.min(devicePixelRatio || 1, 2);
+      const viewport = page.getViewport({ scale: Math.max(width, 900) / page.getViewport({ scale: 1 }).width });
+      const canvas = document.createElement("canvas");
+      canvas.width = viewport.width; canvas.height = viewport.height;
+      await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
+      pages.push(canvas);
+    }
+    if (mine === run) $("pages").replaceChildren(...pages);
+    pdf.destroy();
+  }
+
+  addEventListener("message", ({ source, data }) => {
+    if (source !== frame.contentWindow) return;
+    if (data.kind === "back") $("back").hidden = !data.shown;
+    if (data.kind === "report") {
+      $("where").textContent = data.group ? `The message in ${data.group}` : "The message in your chat";
+      $("file").textContent = data.file;
+      $("caption").textContent = data.group ? [data.title, data.line].filter(Boolean).join("\n") : "";
+      draw(data.pdf).catch(console.error);
+    }
+    if (data.kind === "close") { // "Back to chat" shows the message that the report became
+      $("chat").scrollIntoView({ block: "center" });
+      $("message").classList.remove("flash");
+      requestAnimationFrame(() => $("message").classList.add("flash"));
+    }
+  });
+  $("back").addEventListener("click", () => tell({ kind: "back" }));
+
+  const follow = () => tell({ kind: "theme", theme: theme() });
+  const themeWatch = new MutationObserver(follow);
+  themeWatch.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+  system.addEventListener("change", follow);
+  frame.src = `phone.html#${theme()}`;
+}
+</script>
+</body>
+</html>

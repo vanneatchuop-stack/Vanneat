@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""Builds the live mock-up: the real app, with samples in place of Telegram and the bot's server.
+
+    python3 mockup/build.py <folder>                             the mock-up
+    python3 mockup/build.py <folder> poster/source/samples.js    the app with the poster's samples
+
+<folder> gets index.html (the page around the phone), phone.html (the app) and their files.
+Use a folder outside this project, for example in /tmp.
+"""
+import base64, os, re, shutil, subprocess, sys, tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PROJECT = os.path.dirname(HERE)
+if len(sys.argv) < 2:
+    sys.exit(__doc__)
+OUT = os.path.abspath(sys.argv[1])
+SAMPLES = os.path.abspath(sys.argv[2] if len(sys.argv) > 2 else f"{HERE}/samples.js")
+
+
+def read(path):
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
+def write(path, text):
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+def once(text, old, new):
+    if text.count(old) != 1:
+        sys.exit(f"The app has changed, so this script has to change too. Not found once: {old!r}")
+    return text.replace(old, new)
+
+
+os.makedirs(OUT, exist_ok=True)
+with tempfile.TemporaryDirectory() as work:
+    app = f"{work}/client"
+    shutil.copytree(f"{PROJECT}/client", app)
+    shutil.copytree(f"{PROJECT}/shared", f"{work}/shared")
+    shutil.copy(f"{HERE}/api.js", app)
+    write(f"{app}/samples.js", f'export * from "{SAMPLES}";\n')
+    write(f"{app}/draft.js", once(read(f"{app}/draft.js"), "export const loadDraft", "const savedDraft")
+          + 'import { keepsChanges, report } from "./samples.js";\n'
+          + "export const loadDraft = async () => (keepsChanges && (await savedDraft())) || report;\n")
+    write(f"{app}/app.js", once(read(f"{app}/app.js"), "function changed() {\n",
+                               'function changed() {\n  window.dispatchEvent(new Event("mock-change"));\n') + read(f"{HERE}/live.js"))
+    font = once(read(f"{app}/font.js"), """  const res = await fetch(`/fonts/${style}.ttf`);
+  if (!res.ok) throw new Error(`font not loaded: ${res.status}`);
+  const file = new Uint8Array(await res.arrayBuffer());
+""", "  const file = FILES[style];\n")
+    for name in ("regular", "bold"):
+        shutil.copy(f"{PROJECT}/public/fonts/{name}.ttf", app)
+    write(f"{app}/font.js", 'import regular from "./regular.ttf";\nimport bold from "./bold.ttf";\nconst FILES = { regular, bold };\n' + font)
+    subprocess.run([f"{PROJECT}/node_modules/.bin/esbuild", f"{app}/app.js", "--bundle", "--minify", "--target=es2020",
+                    "--loader:.jpg=binary", "--loader:.png=binary", "--loader:.ttf=binary", "--log-level=warning",
+                    f"--outfile={OUT}/app.js", "--allow-overwrite"],
+                   check=True, env={**os.environ, "NODE_PATH": f"{PROJECT}/node_modules"})
+
+
+def inline_font(match):
+    with open(f"{PROJECT}/public/fonts/{match[1]}.woff2", "rb") as f:
+        return f"url(data:font/woff2;base64,{base64.b64encode(f.read()).decode()})"
+
+
+write(f"{OUT}/style.css", re.sub(r"url\(/fonts/(\w+)\.woff2\)", inline_font, read(f"{PROJECT}/public/style.css")) + """
+/* Mock-up only: Telegram's question box. */
+.ask { max-width: 300px; margin: auto; padding: 20px; border: 0; border-radius: 22px; background: var(--panel); color: var(--text); }
+.ask::backdrop { background: rgb(0 0 0 / .5); }
+.ask p { margin: 0 0 16px; } .ask div { display: flex; justify-content: flex-end; gap: 8px; }
+.ask button { min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: var(--soft); color: inherit; font: inherit; font-weight: 600; }
+""")
+page = re.sub(r'<link rel="preload"[^>]*>\n', "", read(f"{PROJECT}/public/index.html"))
+for old, new in (
+    ('<script src="https://telegram.org/js/telegram-web-app.js"></script>', '<script src="telegram.js"></script>'),
+    ('href="/style.css"', 'href="style.css"'), ('src="/app.js"', 'src="app.js"'), (", viewport-fit=cover", ""),
+):
+    page = once(page, old, new)
+write(f"{OUT}/phone.html", page)
+for name in ("index.html", "telegram.js"):
+    shutil.copy(f"{HERE}/{name}", OUT)
+print({name: os.path.getsize(f"{OUT}/{name}") for name in sorted(os.listdir(OUT))})

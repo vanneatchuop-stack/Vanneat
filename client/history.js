@@ -1,6 +1,6 @@
 import { api } from "./api.js";
 import { busyPage } from "./busy.js";
-import { t, translate } from "./i18n.js";
+import { translate } from "./i18n.js";
 import { readPhotos } from "./pdf.js";
 
 const $ = (id) => document.getElementById(id);
@@ -61,11 +61,6 @@ function row(report) {
   const part = (name) => item.querySelector(`.${name}`);
   part("number").textContent = report.number;
   part("number").hidden = !report.number;
-  // What still has to be fixed comes first.
-  const { open, fixed } = report;
-  part("status").hidden = !open && !fixed;
-  part("status").dataset.status = open ? "open" : "fixed";
-  part("status").textContent = open ? t("openCount", open) : t("fixedCount", fixed);
   part("name").textContent = report.title;
   part("about").textContent = [report.project, report.date.split("-").reverse().join("/"), report.author, report.group]
     .filter(Boolean).join("  |  ");
@@ -79,16 +74,27 @@ function row(report) {
   return item;
 }
 
+// The PDF has first all photos and then the pictures on them.
+function withImages(photos, images) {
+  const pictures = images.slice(photos.length);
+  const whole = photos.map((photo, i) => ({
+    ...photo,
+    jpeg: images[i],
+    marks: photo.marks?.map((mark) => (mark.tool === "picture" ? { ...mark, jpeg: pictures.shift() } : mark)),
+  }));
+  const complete = whole.every(({ jpeg, marks }) => jpeg && (marks ?? []).every((mark) => mark.tool !== "picture" || mark.jpeg));
+  if (!complete || pictures.length) throw new Error("photos do not match the report");
+  return whole;
+}
+
 // The words come from the server, the photos from the PDF that Telegram keeps.
 function reopen({ id }, asNew) {
   return busy("loading", async () => {
-    const [details, jpegs] = await Promise.all([
+    const [details, images] = await Promise.all([
       api("history/details", { id }).then((res) => res.json()),
       api("history/pdf", { id }).then((res) => res.arrayBuffer()).then(readPhotos),
     ]);
-    if (jpegs.length !== details.photos.length) throw new Error("photos do not match the report");
-    const photos = details.photos.map((photo, i) => ({ ...photo, jpeg: jpegs[i] }));
-    await handlers.open({ ...details, photos }, asNew);
+    await handlers.open({ ...details, photos: withImages(details.photos, images) }, asNew);
   });
 }
 

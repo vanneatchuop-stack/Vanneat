@@ -1,0 +1,91 @@
+// Stands in for the bot's server. Everything stays in this page and starts from samples.
+import { createPdf } from "./pdf.js";
+import { formatPlace, formatTaken } from "./photo.js";
+import { t } from "./i18n.js";
+import * as samples from "./samples.js";
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const failure = (status, message) => Object.assign(new Error(message), { status });
+const { groups, reports, photos: samplePhotos } = samples;
+let own = "003";
+const member = (id, username, name, userId) => ({ id, username, name, userId });
+let members = [member(3, "dara_sample", "Dara Sample", 700000001), member(2, "sokha_sample", "", null), member(1, null, "សុខា", 700000003)];
+const taken = new Map(reports.map((r) => [`${r.group} ${r.number}`, r.id]));
+const title = (id) => groups.find((g) => g.id === id)?.title ?? "";
+const toBase64 = (bytes) => btoa(Array.from(new Uint8Array(bytes), (byte) => String.fromCharCode(byte)).join(""));
+
+let projects = samples.projects.map((p) => ({ ...p, logos: p.logos.map(toBase64) }));
+const projectList = () => ({
+  projects: [...projects].sort((a, b) => a.name.localeCompare(b.name))
+    .map(({ id, name, location, group }) => ({ id, name, location, group: title(group), mine: true })),
+});
+
+const answers = {
+  setup: () => ({ bot: "your_bot", owner: true, last: own, groups }),
+  place: () => ({ name: "Street 12, Phnom Penh" }),
+  members: () => ({ members }),
+  "members/add"({ who }) {
+    const text = String(who).trim().replace(/^@/, "");
+    if (!/^([a-z]\w{3,31}|[1-9]\d{4,12})$/i.test(text)) throw failure(400, "");
+    if (members.some((m) => m.username === text.toLowerCase() || String(m.userId) === text)) throw failure(409, "");
+    members = [member(Date.now(), /^\d/.test(text) ? null : text.toLowerCase(), "", /^\d/.test(text) ? Number(text) : null), ...members];
+    return { members };
+  },
+  "members/remove": ({ id }) => ({ members: (members = members.filter((m) => m.id !== id)) }),
+  projects: projectList,
+  "projects/open": ({ id }) => projects.find((p) => p.id === id),
+  "projects/save"(project) {
+    const earlier = projects.find((p) => p.name.toLowerCase() === project.name.toLowerCase());
+    projects = [...projects.filter((p) => p !== earlier), { ...project, id: earlier?.id ?? Date.now() }];
+    return projectList();
+  },
+  "projects/remove"({ id }) {
+    projects = projects.filter((p) => p.id !== id);
+    return projectList();
+  },
+  history: ({ search = "" }) => ({
+    more: false,
+    reports: reports.filter((r) => {
+      const text = [r.number, r.title, r.project, r.location, r.author, r.date, r.date.split("-").reverse().join("/")].join("\n").toLowerCase();
+      return search.toLowerCase().split(/\s+/).every((word) => text.includes(word));
+    }).sort((a, b) => b.sentAt - a.sentAt)
+      .map(({ id, number, project, title: name, date, author, group, mine, sentAt }) => ({ id, number, project, title: name, date, author, group: title(group), mine, sentAt })),
+  }),
+  "history/send": () => ({}),
+  "history/details"({ id }) {
+    const report = reports.find((r) => r.id === id);
+    if (report.pdf) return { ...report, pdf: undefined };
+    const words = ({ jpeg, marks, ...photo }) => ({ ...photo, marks: marks.map(({ jpeg: picture, ...mark }) => mark) });
+    return { stamp: true, paper: "landscape", ...report, photos: report.photos.map((i) => words(samplePhotos[i])) };
+  },
+  async "history/pdf"({ id }) {
+    const report = reports.find((r) => r.id === id);
+    if (report.pdf) return report.pdf;
+    const photos = report.photos.map((i) => samplePhotos[i]).map((p) => ({ ...p, taken: formatTaken(p.taken), place: formatPlace(p.place) }));
+    const labels = { photo: (n) => t("photoNumber", n), page: () => "" };
+    return (await createPdf({ paper: "landscape", title: report.title, details: "", date: "", logos: [], photos, labels })).pdf;
+  },
+};
+
+export async function api(path, body = {}) {
+  await wait(220);
+  const result = await answers[path](body);
+  return { json: async () => structuredClone(result), arrayBuffer: async () => new Uint8Array(result).slice().buffer };
+}
+
+export async function sendReport(info, pdf, onProgress) {
+  for (const p of [20, 55, 85, 100]) { onProgress(p); await wait(160); }
+  const group = groups.find((g) => g.id === info.group);
+  const last = () => (group ? group.last : own);
+  const key = `${info.group ?? ""} ${info.number}`;
+  if (info.number && (taken.get(key) ?? info.id) !== info.id) throw failure(409, JSON.stringify({ last: last() }));
+  if (info.number && !taken.has(key)) {
+    taken.set(key, info.id);
+    if (group) group.last = info.number; else own = info.number;
+  }
+  const old = reports.findIndex((r) => r.id === info.id);
+  if (old >= 0) reports.splice(old, 1);
+  const { details, ...rest } = info;
+  reports.push({ ...details, ...rest, group: info.group ?? "", mine: true, sentAt: Date.now(), pdf: pdf.slice() });
+  return { posted: Boolean(group), last: last() };
+}

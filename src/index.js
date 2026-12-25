@@ -1,9 +1,13 @@
+import { fileName } from "../shared/file-name.js";
+
 export { Directory } from "./directory.js";
 
 const MAX_PDF_BYTES = 20 * 1024 * 1024;
 const LOGIN_MAX_AGE = 24 * 60 * 60; // seconds
 const MAX_INFO_BYTES = 1024 * 1024;
 const HISTORY_PAGE = 30;
+const MAX_LOGOS = 3;
+const MAX_LOGO_TEXT = 1_950_000; // characters of base64; a row in the database holds 2 MB
 const MAX_GROUP_CHECKS = 40; // Cloudflare's free plan allows 50 outgoing calls per request
 
 // Everything in public/ (the mini app) is served before this code runs.
@@ -21,6 +25,7 @@ export default {
       const access = { owner: await isOwner(env, user), groups: await groupsOf(env, user) };
       if (pathname === "/api/setup") return setup(env, user, access);
       if (pathname.startsWith("/api/members") && access.owner) return members(request, env, pathname);
+      if (pathname.startsWith("/api/projects")) return projects(request, env, user, access, pathname);
       if (pathname === "/api/place") return placeName(request);
       if (pathname === "/api/report") return report(request, env, user, access);
       if (pathname === "/api/history") return history(request, env, user, access);
@@ -251,6 +256,40 @@ async function welcome(env, userId, origin) {
   await telegram(env, "sendMessage", withAppButton(userId, text, origin)).catch(() => {});
 }
 
+// The team's saved projects: lists them, returns one to fill in a report with, saves or removes one.
+// A project may be posted to a group that this user is not in. They are not told about that group.
+async function projects(request, env, user, { owner, groups }, pathname) {
+  const body = await request.json().catch(() => ({}));
+  const titles = new Map(groups.map((g) => [g.id, g.title]));
+  if (pathname === "/api/projects/open") {
+    const found = await directory(env).project(Number(body.id));
+    if (!found) return new Response("Project not found.", { status: 404 });
+    const { name, location, group_id: group, logos } = found;
+    return Response.json({ name, location, logos, group: titles.has(group) ? group : "" });
+  }
+  if (pathname === "/api/projects/save") {
+    const project = readProject(body);
+    if (!project) return new Response("That is not a project.", { status: 400 });
+    if (project.group && !titles.has(project.group)) return new Response("You are not in that group.", { status: 410 });
+    if (!(await directory(env).saveProject(user.id, owner, project))) return new Response("Saved by someone else.", { status: 409 });
+  }
+  if (pathname === "/api/projects/remove" && !(await directory(env).removeProject(user.id, owner, Number(body.id)))) {
+    return new Response("Saved by someone else.", { status: 409 });
+  }
+  return Response.json({
+    projects: (await directory(env).projects()).map((p) => ({
+      id: p.id, name: p.name, location: p.location, group: titles.get(p.group_id) ?? "", mine: owner || p.user_id === user.id,
+    })),
+  });
+}
+
+function readProject({ name, location, group, logos = [] }) {
+  const text = (value, max) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+  const isLogo = (png) => typeof png === "string" && png.length <= MAX_LOGO_TEXT && /^iVBORw0KGgo[A-Za-z0-9+/]+={0,2}$/.test(png);
+  if (!text(name, 100) || !Array.isArray(logos) || logos.length > MAX_LOGOS || !logos.every(isLogo)) return null;
+  return { name: text(name, 100), location: text(location, 200), group: text(group, 32), logos };
+}
+
 // Turns a position into the name of the place, using OpenStreetMap. It only gets the
 // position, rounded to about 10 metres, and never who is asking.
 const PLACE_PARTS = new Set([
@@ -297,7 +336,7 @@ async function report(request, env, user, { groups }) {
   if (!info || new TextDecoder().decode(pdf.slice(0, 5)) !== "%PDF-") {
     return new Response("That is not a report.", { status: 400 });
   }
-  const { id, project, number, title, date, author, group, suffix, summary, details } = info;
+  const { id, project, number, title, date, author, group, suffix, details } = info;
   if (group && !groups.some((g) => g.id === group)) {
     return new Response("You are not in that group.", { status: 410 });
   }
@@ -312,7 +351,7 @@ async function report(request, env, user, { groups }) {
 
   const form = new FormData();
   form.set("chat_id", String(user.id));
-  form.set("document", new Blob([pdf], { type: "application/pdf" }), fileName([number, title, date], suffix));
+  form.set("document", new Blob([pdf], { type: "application/pdf" }), fileName(info, suffix));
   let fileId;
   try {
     fileId = (await telegram(env, "sendDocument", form)).document.file_id;
@@ -324,7 +363,7 @@ async function report(request, env, user, { groups }) {
   let posted = false;
   if (group) {
     try {
-      await telegram(env, "sendDocument", { chat_id: group, document: fileId, caption: caption(title, project, number, summary) });
+      await telegram(env, "sendDocument", { chat_id: group, document: fileId, caption: caption(title, project, number) });
       posted = true;
     } catch (err) {
       console.error("group post failed", err);
@@ -342,8 +381,8 @@ async function report(request, env, user, { groups }) {
   return Response.json({ posted, last: await directory(env).last(scope) });
 }
 
-const caption = (title, project, number, summary) =>
-  [title, [project, number].filter(Boolean).join("  |  "), summary].filter(Boolean).join("\n");
+const caption = (title, project, number) =>
+  [title, [project, number].filter(Boolean).join("  |  ")].filter(Boolean).join("\n");
 
 function readInfo(bytes) {
   try {
@@ -351,11 +390,10 @@ function readInfo(bytes) {
     const text = (key, max) => String(info[key] ?? "").trim().slice(0, max);
     if (!text("id", 64)) return null;
     const project = text("project", 100);
-    const summary = text("summary", 80); // "2 open, 1 fixed", in the language of the report
     return {
-      id: text("id", 64), project, summary, number: text("number", 40), title: text("title", 200), date: text("date", 10),
+      id: text("id", 64), project, number: text("number", 40), title: text("title", 200), date: text("date", 10),
       author: text("author", 80), group: text("group", 32), suffix: text("suffix", 40),
-      details: JSON.stringify({ ...info.details, project, summary }),
+      details: JSON.stringify({ ...info.details, project }),
     };
   } catch {
     return null;
@@ -376,7 +414,7 @@ async function history(request, env, user, { groups }) {
     more: found.length > HISTORY_PAGE,
     reports: found.slice(0, HISTORY_PAGE).map((r) => ({
       id: r.id, project: r.project ?? "", number: r.number, title: r.title, date: r.date, author: r.author, sentAt: r.sent_at,
-      open: r.open ?? 0, fixed: r.fixed ?? 0, group: titles.get(r.group_id) ?? "", mine: r.user_id === user.id,
+      group: titles.get(r.group_id) ?? "", mine: r.user_id === user.id,
     })),
   });
 }
@@ -390,9 +428,9 @@ async function pastReport(request, env, user, { groups }, pathname) {
   }
   try {
     if (pathname === "/api/history/send") {
-      const { project, summary } = JSON.parse(found.details);
+      const { project } = JSON.parse(found.details);
       await telegram(env, "sendDocument", {
-        chat_id: user.id, document: found.file_id, caption: caption(found.title, project, found.number, summary),
+        chat_id: user.id, document: found.file_id, caption: caption(found.title, project, found.number),
       });
       return new Response("ok");
     }
@@ -411,14 +449,6 @@ async function pastReport(request, env, user, { groups }, pathname) {
     return new Response("Telegram could not provide the report.", { status: 502 });
   }
   return new Response("Not found", { status: 404 });
-}
-
-// "001 Weekly progress 2026-12-25_CVN.pdf". The suffix is the user's own ending for every file.
-function fileName(parts, suffix) {
-  const clean = (text) => text.replace(/[\\/:*?"<>|\x00-\x1f]+/g, " ").trim();
-  const name = [...clean(parts.filter(Boolean).join(" "))].slice(0, 80).join("") || "photo_report";
-  const ending = clean(suffix);
-  return `${name}${!ending || /^[-_.]/.test(ending) ? "" : " "}${ending}.pdf`;
 }
 
 // Checks Telegram's signature on the mini app's launch data.

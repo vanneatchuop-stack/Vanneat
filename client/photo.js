@@ -2,9 +2,11 @@ import exifr from "exifr/dist/lite.esm.mjs";
 
 const PHOTO_SIDE = 1280;
 const LOGO_SIDE = 600;
+const PICTURE_SIDE = 800;
 const MINUTE = 60 * 1000;
 
 // Redraws an image no larger than maxSide, which also applies the camera's rotation.
+// Returns { bytes, width, height }.
 async function redraw(file, maxSide, type, background) {
   const url = URL.createObjectURL(file);
   try {
@@ -22,14 +24,20 @@ async function redraw(file, maxSide, type, background) {
     }
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, type, 0.82));
-    return await blob.arrayBuffer();
+    return { bytes: await blob.arrayBuffer(), width: canvas.width, height: canvas.height };
   } finally {
     URL.revokeObjectURL(url);
   }
 }
 
-export const toJpeg = (file) => redraw(file, PHOTO_SIDE, "image/jpeg", "#fff");
-export const toLogo = (file) => redraw(file, LOGO_SIDE, "image/png");
+export const toJpeg = async (file) => (await redraw(file, PHOTO_SIDE, "image/jpeg", "#fff")).bytes;
+export const toLogo = async (file) => (await redraw(file, LOGO_SIDE, "image/png")).bytes;
+
+// A picture to put on a photo.
+export async function toPicture(file) {
+  const { bytes, width, height } = await redraw(file, PICTURE_SIDE, "image/jpeg", "#fff");
+  return { jpeg: bytes, width, height };
+}
 
 const pad = (n) => String(n).padStart(2, "0");
 const localTime = (d) =>

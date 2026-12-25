@@ -1,0 +1,34 @@
+import http from 'node:http';import {readFileSync,writeFileSync,existsSync} from 'node:fs';import {chromium} from 'playwright-core';
+import {pack,call,hook,login,sent,state,env,ok,summary} from './common.mjs';
+const P='./project',good=login(42),user=JSON.stringify({id:42,first_name:'Test',last_name:'User'});
+state.members={'-100':{42:'member'},'-200':{42:'member'}};
+await hook({message:{chat:{id:42,type:'private'},from:{id:42},text:'/start own-code1'}});
+for(const [id,title] of [[-100,'Site team'],[-200,'ក្រុមការងារ']])await hook({my_chat_member:{chat:{id,title,type:'supergroup'},from:{id:42},new_chat_member:{status:'member'}}});
+// Browser
+const types={html:'text/html',css:'text/css',js:'text/javascript',woff2:'font/woff2',ttf:'font/ttf'};
+const srv=http.createServer(async(q,r)=>{const p=q.url==='/'?'/index.html':q.url;
+ if(q.method==='GET'&&existsSync(P+'/public'+p)){r.setHeader('content-type',types[p.split('.').pop()]);return r.end(readFileSync(P+'/public'+p))}
+ const b=[];for await(const c of q)b.push(c);
+ const res=await call(q.url,q.headers,b.length?Buffer.concat(b):undefined);r.statusCode=res.status;r.end(Buffer.from(await res.arrayBuffer()))}).listen(0);
+const url=`http://localhost:${srv.address().port}/`;
+const b=await chromium.launch({channel:'chrome'});
+const ctx=await b.newContext({viewport:{width:390,height:844},deviceScaleFactor:2,hasTouch:true,isMobile:true});
+let init=good;const dark={'bg-color':'#17212b','secondary-bg-color':'#0e1621','section-bg-color':'#17212b','text-color':'#f5f5f5','subtitle-text-color':'#8a9aa9','link-color':'#6ab3f3','button-color':'#2f7fc1','button-text-color':'#ffffff','destructive-text-color':'#ec3942'};
+await ctx.route('https://telegram.org/**',r=>r.fulfill({contentType:'text/javascript',body:`window.Telegram={WebApp:{initData:${JSON.stringify(init)},initDataUnsafe:{user:${user}},colorScheme:sessionStorage.dark?'dark':'light',onEvent(){},disableVerticalSwipes(){},setHeaderColor(){},setBackgroundColor(){},BackButton:{onClick(f){window.back_=f},show(){window.backShown=1},hide(){window.backShown=0}},ready(){},expand(){},close(){window.closed_=1},showConfirm(m,f){f(true)},isVersionAtLeast(){return true},openTelegramLink(u){window.opened=u},LocationManager:{isInited:false,isLocationAvailable:true,init(f){this.isInited=true;setTimeout(f,10)},getLocation(f){window.asked=(window.asked||0)+1;setTimeout(()=>f(window.deny?null:{latitude:11.5621,longitude:104.916}),10)}}}}`}));
+const page=await ctx.newPage();page.setDefaultTimeout(8000);const errs=[];page.on('pageerror',e=>errs.push(e.message));
+await page.goto(url);await page.waitForSelector('#form:visible');
+const stamp=async i=>{await page.locator('.thumb').nth(i).click();const x=await page.textContent('#sheet-stamp');if(i===0){await page.waitForTimeout(300);await page.screenshot({path:'6-stamp.png'})}await page.click('#sheet-close');return x};
+const rows=()=>page.locator('#member-list li').count(),st=()=>page.textContent('#members-status'),calm=()=>page.waitForFunction(()=>!document.querySelector('#members').inert);
+await page.waitForSelector('#open-members:visible');await page.screenshot({path:'12-home.png'});await page.fill('#title','Half done');await page.click('#open-members');await calm();ok('empty list explained',await rows()===0&&(await st()).includes('No members yet'));
+ok('back button shown',await page.evaluate(()=>window.backShown)===1);
+await page.fill('#who','+855 12 345 678');await page.click('#add-member button');await calm();ok('phone number explained',await page.locator('#members-status.error').count()===1&&(await st()).includes('Phone numbers')&&(await page.inputValue('#who')).startsWith('+855'));await page.screenshot({path:'12-bad.png'});
+await page.fill('#who','@Dara_Sok');await page.press('#who','Enter');await calm();ok('added with the keyboard',await rows()===1&&(await st()).includes('@Test_bot')&&(await page.inputValue('#who'))==='');ok('waiting is shown',(await page.textContent('#member-list li')).includes('Has not opened'));
+await page.fill('#who','dara_sok');await page.click('#add-member button');await calm();ok('already there',(await st()).includes('already in the list')&&await rows()===1);
+await env.dir.admit(7000000002,'dara_sok','Dara Sok');await page.fill('#who','8123456789');await page.click('#add-member button');await calm();ok('second member, newest first',await rows()===2&&(await page.locator('#member-list .name').nth(0).textContent())==='ID 8123456789'&&(await page.locator('#member-list .about').nth(1).textContent()).includes('@dara_sok'));await page.screenshot({path:'12-members.png'});
+await page.evaluate(()=>{Telegram.WebApp.showConfirm=(m,f)=>{window.q=m;f(false)}});await page.locator('.remove').nth(1).click();await page.waitForTimeout(150);ok('asks first, no keeps',await rows()===2&&(await page.evaluate(()=>q)).startsWith('Remove Dara Sok?')&&(await page.evaluate(()=>q.length))<=256);
+await page.evaluate(()=>{Telegram.WebApp.showConfirm=(m,f)=>f(true)});await page.locator('.remove').nth(1).click();await calm();ok('removed',await rows()===1&&(await st()).includes('Dara Sok can no longer'));
+await page.route('**/api/members/add',r=>r.abort());await page.fill('#who','@offline_one');await page.click('#add-member button');await calm();ok('no internet is explained',await page.locator('#members-status.error').count()===1&&(await page.inputValue('#who'))==='@offline_one');
+await page.evaluate(()=>back_());ok('back keeps the report',await page.isVisible('#form')&&(await page.inputValue('#title'))==='Half done'&&await page.isHidden('#members'));
+await page.check('[value=km]');await page.setViewportSize({width:320,height:720});ok('home fits a small phone',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.check('[value=en]');ok('home fits in English',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.click('#open-members');await calm();ok('members fit a small phone',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:'12-small.png'});
+ok('no page errors',!errs.length,errs.join());
+await b.close();srv.close();summary();

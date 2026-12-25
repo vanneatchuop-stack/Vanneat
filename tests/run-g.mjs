@@ -1,0 +1,35 @@
+import http from 'node:http';import {readFileSync,writeFileSync,existsSync} from 'node:fs';import {chromium} from 'playwright-core';
+import {pack,call,hook,login,sent,state,env,ok,summary} from './common.mjs';
+const P='./project',good=login(42),user=JSON.stringify({id:42,first_name:'Test',last_name:'User'});
+state.members={'-100':{42:'member'},'-200':{42:'member'}};
+await hook({message:{chat:{id:42,type:'private'},from:{id:42},text:'/start own-code1'}});
+for(const [id,title] of [[-100,'Site team'],[-200,'ក្រុមការងារ']])await hook({my_chat_member:{chat:{id,title,type:'supergroup'},from:{id:42},new_chat_member:{status:'member'}}});
+// Browser
+const types={html:'text/html',css:'text/css',js:'text/javascript',woff2:'font/woff2',ttf:'font/ttf'};
+const srv=http.createServer(async(q,r)=>{const p=q.url==='/'?'/index.html':q.url;
+ if(q.method==='GET'&&existsSync(P+'/public'+p)){r.setHeader('content-type',types[p.split('.').pop()]);return r.end(readFileSync(P+'/public'+p))}
+ const b=[];for await(const c of q)b.push(c);
+ const res=await call(q.url,q.headers,b.length?Buffer.concat(b):undefined);r.statusCode=res.status;r.end(Buffer.from(await res.arrayBuffer()))}).listen(0);
+const url=`http://localhost:${srv.address().port}/`;
+const b=await chromium.launch({channel:'chrome'});
+const ctx=await b.newContext({viewport:{width:390,height:844},deviceScaleFactor:2,hasTouch:true,isMobile:true});
+let init=good;const dark={'bg-color':'#17212b','secondary-bg-color':'#0e1621','section-bg-color':'#17212b','text-color':'#f5f5f5','subtitle-text-color':'#8a9aa9','link-color':'#6ab3f3','button-color':'#2f7fc1','button-text-color':'#ffffff','destructive-text-color':'#ec3942'};
+await ctx.route('https://telegram.org/**',r=>r.fulfill({contentType:'text/javascript',body:`window.Telegram={WebApp:{initData:${JSON.stringify(init)},initDataUnsafe:{user:${user}},colorScheme:sessionStorage.dark?'dark':'light',onEvent(){},disableVerticalSwipes(){},setHeaderColor(){},setBackgroundColor(){},BackButton:{onClick(f){window.back_=f},show(){window.backShown=1},hide(){window.backShown=0}},ready(){},expand(){},close(){window.closed_=1},showConfirm(m,f){f(true)},isVersionAtLeast(){return true},openTelegramLink(u){window.opened=u},LocationManager:{isInited:false,isLocationAvailable:true,init(f){this.isInited=true;setTimeout(f,10)},getLocation(f){window.asked=(window.asked||0)+1;setTimeout(()=>f(window.deny?null:{latitude:11.5621,longitude:104.916}),10)}}}}`}));
+const page=await ctx.newPage();page.setDefaultTimeout(8000);const errs=[];page.on('pageerror',e=>errs.push(e.message));
+await page.goto(url);await page.waitForSelector('#form:visible');
+const stamp=async i=>{await page.locator('.thumb').nth(i).click();const x=await page.textContent('#sheet-stamp');if(i===0){await page.waitForTimeout(300);await page.screenshot({path:'6-stamp.png'})}await page.click('#sheet-close');return x};
+const last=()=>sent.filter(x=>x.buf).at(-1),fname=()=>page.textContent('#file-name');
+ok('Google font is used',await page.evaluate(async()=>{await document.fonts.ready;return getComputedStyle(document.body).fontFamily.startsWith('Kantumruy')&&[...document.fonts].some(f=>f.status==='loaded')}));
+ok('every text uses it',await page.evaluate(()=>[...document.querySelectorAll('body *')].every(e=>getComputedStyle(e).fontFamily.startsWith('Kantumruy'))));
+await page.click('details.panel summary');await page.fill('#title','Rebar at C4');await page.fill('#suffix','_CVN');ok('file name is shown',/^\d{4}-\d\d-\d\d Rebar at C4 00\d_CVN\.pdf$/.test(await fname()),await fname());await page.screenshot({path:'13-suffix.png'});
+await page.setInputFiles('#picker',['dated.jpg','tall.jpg']);await page.waitForFunction(()=>document.querySelectorAll('#photos li').length===2&&!document.querySelector('#submit').disabled);await page.locator('#photos textarea').nth(0).fill('Rebar, 2 mm – “check” it €5\nដែកគ្រោងនៅសសរ C4');await page.fill('#location','Šibenik Žižek');
+const shown=await fname();await page.click('#submit');await page.click('#send');await page.waitForSelector('#done:visible');ok('file is really called that',last().name===shown,last().name+' / '+shown);writeFileSync('font-en.pdf',last().buf);
+await page.click('#again');ok('ending is kept for the next report',(await page.inputValue('#suffix'))==='_CVN');
+await page.check('[value=km]');await page.fill('#title','ដែកគ្រោងនៅសសរ C4');await page.fill('#location','សង្កាត់ជ្រោយចង្វារទី ១');await page.setInputFiles('#picker',['dated.jpg']);await page.waitForFunction(()=>document.querySelectorAll('#photos li').length===1&&!document.querySelector('#submit').disabled);await page.fill('#suffix','កែ');await page.click('#submit');await page.click('#send');await page.waitForSelector('#done:visible');ok('khmer file name',/^\d{4}-\d\d-\d\d .*C4 00\d កែ\.pdf$/.test(last().name),last().name);writeFileSync('font-km.pdf',last().buf);
+const old=v=>page.evaluate(v=>new Promise(r=>{const q=indexedDB.open('site-report',1);q.onsuccess=()=>{const s=q.result.transaction('draft','readwrite').objectStore('draft'),g=s.get('current');g.onsuccess=()=>{s.put({...g.result,language:v},'current').onsuccess=()=>{q.result.close();r()}}}}),v);
+await old('both');await page.reload();await page.waitForSelector('#done:visible');await page.waitForTimeout(100);ok('people who had EN+KH get one language',await page.isChecked('[value=en]')&&(await page.textContent('#again')).trim().length>0&&!/[\u1780-\u17ff]/.test(await page.textContent('#again')));
+await page.addInitScript(()=>Object.defineProperty(window,'Telegram',{configurable:true,set(v){v.WebApp.initDataUnsafe.user.language_code='km';Object.defineProperty(window,'Telegram',{value:v,writable:true,configurable:true})}}));await old('both');await page.reload();await page.waitForSelector('#done:visible');ok('Khmer Telegram starts in Khmer',await page.evaluate(()=>document.documentElement.lang)==='km');
+ok('theme follows Telegram',await page.evaluate(()=>document.documentElement.dataset.theme)==='light');await page.evaluate(()=>sessionStorage.dark=1);await page.reload();await page.waitForSelector('#done:visible');ok('dark theme',await page.evaluate(()=>document.documentElement.dataset.theme)==='dark'&&(await page.evaluate(()=>getComputedStyle(document.body).backgroundColor))==='rgb(13, 15, 11)');await page.waitForTimeout(700);await page.screenshot({path:'13-done-dark.png'});
+await page.click('#edit-report');await page.waitForTimeout(500);await page.screenshot({path:'13-dark.png'});
+ok('no page errors',!errs.length,errs.join());
+await b.close();srv.close();summary();

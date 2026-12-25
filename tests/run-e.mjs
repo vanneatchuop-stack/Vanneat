@@ -1,0 +1,43 @@
+import http from 'node:http';import {readFileSync,writeFileSync,existsSync} from 'node:fs';import {chromium} from 'playwright-core';
+import {pack,call,hook,login,sent,state,env,ok,summary} from './common.mjs';
+const P='./project',good=login(42),user=JSON.stringify({id:42,first_name:'Test',last_name:'User'});
+state.members={'-100':{42:'member'},'-200':{42:'member'}};
+await hook({message:{chat:{id:42,type:'private'},from:{id:42},text:'/start own-code1'}});
+for(const [id,title] of [[-100,'Site team'],[-200,'ក្រុមការងារ']])await hook({my_chat_member:{chat:{id,title,type:'supergroup'},from:{id:42},new_chat_member:{status:'member'}}});
+// Browser
+const types={html:'text/html',css:'text/css',js:'text/javascript',woff2:'font/woff2',ttf:'font/ttf'};
+const srv=http.createServer(async(q,r)=>{const p=q.url==='/'?'/index.html':q.url;
+ if(q.method==='GET'&&existsSync(P+'/public'+p)){r.setHeader('content-type',types[p.split('.').pop()]);return r.end(readFileSync(P+'/public'+p))}
+ const b=[];for await(const c of q)b.push(c);
+ const res=await call(q.url,q.headers,b.length?Buffer.concat(b):undefined);r.statusCode=res.status;r.end(Buffer.from(await res.arrayBuffer()))}).listen(0);
+const url=`http://localhost:${srv.address().port}/`;
+const b=await chromium.launch({channel:'chrome'});
+const ctx=await b.newContext({viewport:{width:390,height:844},deviceScaleFactor:2,hasTouch:true,isMobile:true});
+let init=good;const dark={'bg-color':'#17212b','secondary-bg-color':'#0e1621','section-bg-color':'#17212b','text-color':'#f5f5f5','subtitle-text-color':'#8a9aa9','link-color':'#6ab3f3','button-color':'#2f7fc1','button-text-color':'#ffffff','destructive-text-color':'#ec3942'};
+await ctx.route('https://telegram.org/**',r=>r.fulfill({contentType:'text/javascript',body:`window.Telegram={WebApp:{initData:${JSON.stringify(init)},initDataUnsafe:{user:${user}},colorScheme:sessionStorage.dark?'dark':'light',onEvent(){},disableVerticalSwipes(){},setHeaderColor(){},setBackgroundColor(){},BackButton:{onClick(f){window.back_=f},show(){window.backShown=1},hide(){window.backShown=0}},ready(){},expand(){},close(){window.closed_=1},showConfirm(m,f){f(true)},isVersionAtLeast(){return true},openTelegramLink(u){window.opened=u},LocationManager:{isInited:false,isLocationAvailable:true,init(f){this.isInited=true;setTimeout(f,10)},getLocation(f){window.asked=(window.asked||0)+1;setTimeout(()=>f(window.deny?null:{latitude:11.5621,longitude:104.916}),10)}}}}`}));
+const page=await ctx.newPage();page.setDefaultTimeout(8000);const errs=[];page.on('pageerror',e=>errs.push(e.message));
+await page.goto(url);await page.waitForSelector('#form:visible');
+const stamp=async i=>{await page.locator('.thumb').nth(i).click();const x=await page.textContent('#sheet-stamp');if(i===0){await page.waitForTimeout(300);await page.screenshot({path:'6-stamp.png'})}await page.click('#sheet-close');return x};
+const {PDFDocument}=await import('./project/node_modules/pdf-lib/cjs/index.js').then(m=>m.default??m);
+const last=()=>sent.filter(x=>x.buf).at(-1).buf,pages=async()=>(await PDFDocument.load(last())).getPages().map(p=>`${Math.round(p.getWidth())}x${Math.round(p.getHeight())}`).join(),paper=()=>page.locator('#paper :checked').getAttribute('value');
+const add=async(f,n)=>{await page.setInputFiles('#picker',f);await page.waitForFunction(n=>document.querySelectorAll('#photos li').length===n&&!document.querySelector('#submit').disabled,n)};
+const send=async f=>{await page.click('#submit');await page.click('#send');await page.waitForSelector('#done:visible');if(f)writeFileSync(f,last())};
+ok('landscape at first',await paper()==='landscape');await page.fill('#title','Paper test');await page.fill('#location','Street 12, Sangkat Chraoy Chongvar Ti Muoy, Khan Chraoy Chongvar, Phnom Penh');await add(['wide.jpg','tall.jpg','wide.jpg','dated.jpg','tall.jpg','wide.jpg'],6);
+await send('paper-l.pdf');ok('landscape page',await pages()==='842x595',await pages());
+await page.click('#edit-report');await page.locator('#paper label').nth(0).click();ok('tap chooses portrait',await paper()==='portrait');
+await page.evaluate(()=>document.querySelector('#paper').scrollIntoView({block:'center'}));await page.screenshot({path:'11-paper.png'});
+await page.click('details summary');await page.setInputFiles('#logo-file','logo.png');await page.waitForSelector('#logos .logo');
+await page.locator('#photos textarea').nth(0).fill('Rebar at column C4\nដែកគ្រោងនៅសសរ C4');await page.locator('.thumb').nth(3).click();await page.click('#draw-open');{const b=await page.locator('#draw-marks').boundingBox();await page.check('input[value=circle]');await page.mouse.move(b.x+b.width*.5,b.y+b.height*.5);await page.mouse.down();await page.mouse.move(b.x+b.width*.9,b.y+b.height*.9,{steps:4});await page.mouse.up()}await page.click('#draw-done');await page.click('#sheet-close');
+await send('paper-p.pdf');ok('portrait page, six photos fit',await pages()==='595x842',await pages());
+await page.click('#edit-report');await add(['wide.jpg'],7);await send();ok('the seventh starts a new page',await pages()==='595x842,595x842',await pages());
+await page.reload();await page.waitForSelector('#done:visible');await page.click('#edit-report');ok('choice is remembered',await paper()==='portrait');
+for(let i=0;i<7;i++)await page.locator('#photos textarea').nth(i).fill((i%2?'ការត្រួតពិនិត្យគ្រឹះអគារនៅផ្នែកខាងជើង ':'word ').repeat(100).slice(0,500));await send('paper-long.pdf');console.log('long captions:',await pages());
+await page.click('#again');ok('kept for the next report',await paper()==='portrait');await page.locator('#paper label').nth(1).click();
+const open=async(sel)=>{await page.click('#open-history');await page.waitForFunction(()=>document.querySelectorAll('#reports li').length>0);await page.locator('#reports li').nth(0).locator('summary').click();await page.locator('#reports li').nth(0).locator(sel).click();await page.waitForSelector('#form:visible')};
+await open('.copy');ok('copy keeps the paper',await paper()==='portrait'&&await page.locator('#photos li').count()===7);
+{const id=(await env.dir.reports(42,[],Date.now()+9,1))[0].id,r=await env.dir.report(id),d=JSON.parse(r.details);delete d.paper;await env.dir.saveReport({id,userId:42,group:'',number:r.number,title:r.title,date:r.date,author:r.author,fileId:r.file_id,details:JSON.stringify(d)})}
+await page.click('#restart');await open('.copy');ok('older reports open as landscape',await paper()==='landscape');
+await page.check('[value=km]');ok('khmer label',await page.getAttribute('[value=portrait]','aria-label')==='បញ្ឈរ');await page.check('[value=en]');
+await page.setViewportSize({width:320,height:720});await page.evaluate(()=>document.querySelector('#paper').scrollIntoView({block:'center'}));ok('fits a small phone',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&[...document.querySelectorAll('#paper label')].every(l=>l.getBoundingClientRect().height>=44&&l.scrollWidth<=l.clientWidth)));await page.screenshot({path:'11-paper-small.png'});
+ok('no page errors',!errs.length,errs.join());
+await b.close();srv.close();summary();
