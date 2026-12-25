@@ -1,4 +1,4 @@
-import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import { PDFDocument, PDFString, StandardFonts, rgb } from "pdf-lib";
 
 const PAGE = [841.89, 595.28]; // A4 landscape
 const MARGIN = 30;
@@ -9,11 +9,14 @@ const ROWS = 2;
 const GAP = 12;
 const PAD = 6;
 const COL_W = (WIDTH - GAP * (COLS - 1)) / COLS;
+const LOGO_W = 140;
+const LOGO_H = 44;
 const MAX_IMG_H = (COL_W * 3) / 4;
 const MIN_IMG_H = 110;
 
 const INK = rgb(0.1, 0.1, 0.1);
 const MUTED = rgb(0.38, 0.38, 0.38);
+const LINK = rgb(0.04, 0.4, 0.72);
 const RULE = rgb(0.72, 0.72, 0.72);
 const BACKDROP = rgb(0.95, 0.95, 0.95);
 
@@ -88,27 +91,55 @@ const chunk = (items, size) =>
   Array.from({ length: Math.ceil(items.length / size) }, (_, i) =>
     items.slice(i * size, (i + 1) * size));
 
-// report: { title, details, photos: [{ jpeg, caption }], labels: { photo(n), page(i, n) } }
-export async function createPdf({ title, details, photos, labels }, rasterText) {
+// The small line with a photo's date and place. The place opens a map when tapped.
+function stampLine(doc, font, taken, place) {
+  const size = 8;
+  const height = taken || place ? size * 1.25 : 0;
+  return {
+    height,
+    draw(page, x, top) {
+      if (taken) {
+        page.drawText(taken, { x, y: top - size, size, font, color: MUTED });
+        x += font.widthOfTextAtSize(`${taken}   `, size);
+      }
+      if (place) {
+        page.drawText(place, { x, y: top - size, size, font, color: LINK });
+        const right = x + font.widthOfTextAtSize(place, size);
+        page.node.addAnnot(doc.context.register(doc.context.obj({
+          Type: "Annot", Subtype: "Link", Rect: [x, top - height, right, top], Border: [0, 0, 0],
+          A: { S: "URI", URI: PDFString.of(`https://maps.google.com/?q=${place.replace(" ", "")}`) },
+        })));
+      }
+    },
+  };
+}
+
+// report: { title, details, logo, photos: [{ jpeg, caption, taken, place }], labels: { photo(n), page(i, n) } }
+export async function createPdf({ title, details, logo, photos, labels }, rasterText) {
   const doc = await PDFDocument.create();
   doc.setTitle(title);
   const body = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
   const text = (font, value, opts) => textBlock(doc, font, value, opts, rasterText);
 
-  const heading = await text(bold, title, { size: 20, width: WIDTH, bold: true });
-  const meta = await text(body, details, { size: 10, width: WIDTH, color: MUTED });
-  const cells = await Promise.all(photos.map(async ({ jpeg, caption }, i) => {
+  const mark = logo && (await doc.embedPng(logo));
+  const markSize = mark ? mark.scaleToFit(LOGO_W, LOGO_H) : { width: 0, height: 0 };
+  const headWidth = WIDTH - (mark ? markSize.width + 20 : 0);
+  const heading = await text(bold, title, { size: 20, width: headWidth, bold: true });
+  const meta = await text(body, details, { size: 10, width: headWidth, color: MUTED });
+  const cells = await Promise.all(photos.map(async ({ jpeg, caption, taken, place }, i) => {
     const label = await text(bold, labels.photo(i + 1), {
       size: 8, width: COL_W - PAD * 2, color: MUTED, bold: true,
     });
+    const stamp = stampLine(doc, body, taken, place);
     const words = await text(body, caption, { size: 10, width: COL_W - PAD * 2 });
     return {
       image: await doc.embedJpg(jpeg),
-      textHeight: PAD * 2 + label.height + words.height,
+      textHeight: PAD * 2 + label.height + stamp.height + words.height,
       drawText(page, x, top) {
         label.draw(page, x + PAD, top - PAD);
-        words.draw(page, x + PAD, top - PAD - label.height);
+        stamp.draw(page, x + PAD, top - PAD - label.height);
+        words.draw(page, x + PAD, top - PAD - label.height - stamp.height);
       },
     };
   }));
@@ -122,9 +153,9 @@ export async function createPdf({ title, details, photos, labels }, rasterText) 
   let page = newPage();
   let y = PAGE[1] - MARGIN;
   heading.draw(page, MARGIN, y);
-  y -= heading.height + 2;
-  meta.draw(page, MARGIN, y);
-  y -= meta.height + 6;
+  meta.draw(page, MARGIN, y - heading.height - 2);
+  if (mark) page.drawImage(mark, { x: PAGE[0] - MARGIN - markSize.width, y: y - markSize.height, ...markSize });
+  y -= Math.max(heading.height + 2 + meta.height, markSize.height) + 6;
   page.drawLine({
     start: { x: MARGIN, y }, end: { x: PAGE[0] - MARGIN, y }, thickness: 1, color: RULE,
   });

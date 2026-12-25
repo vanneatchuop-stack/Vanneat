@@ -31,6 +31,6 @@ if [[ "$MODE" == "--take-over-messages" ]]; then
   SECRET=$(openssl rand -hex 32)
   printf %s "$SECRET" | secret WEBHOOK_SECRET
   telegram setWebhook --data-urlencode "url=$URL/webhook" \
-    --data-urlencode "secret_token=$SECRET" --data-urlencode 'allowed_updates=["message"]'
+    --data-urlencode "secret_token=$SECRET" --data-urlencode 'allowed_updates=["message","my_chat_member"]'
 fi
 echo "Done. Open the bot in Telegram and tap Report next to the message box."

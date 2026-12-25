@@ -12,6 +12,7 @@
     "build": "esbuild client/app.js --bundle --minify --target=es2020 --outfile=public/app.js"
   },
   "dependencies": {
+    "exifr": "^7.1.3",
     "pdf-lib": "^1.17.1"
   },
   "devDependencies": {

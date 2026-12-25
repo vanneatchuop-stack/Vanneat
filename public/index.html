@@ -30,11 +30,13 @@
   <div class="fields">
     <label class="field wide"><span data-t="title"></span>
       <input id="title" type="text" maxlength="200" autocomplete="off" enterkeyhint="done"></label>
-    <label class="field wide"><span data-t="location"></span>
-      <input id="location" type="text" maxlength="120" autocomplete="off" enterkeyhint="done" data-placeholder="optional"></label>
+    <label class="field"><span data-t="number"></span>
+      <input id="number" type="text" maxlength="40" autocomplete="off" enterkeyhint="done" data-placeholder="optional"></label>
     <label class="field"><span data-t="date"></span>
       <input id="date" type="date"></label>
-    <label class="field"><span data-t="author"></span>
+    <label class="field wide"><span data-t="location"></span>
+      <input id="location" type="text" maxlength="120" autocomplete="off" enterkeyhint="done" data-placeholder="optional"></label>
+    <label class="field wide"><span data-t="author"></span>
       <input id="author" type="text" maxlength="80" autocomplete="off" enterkeyhint="done" data-placeholder="optional"></label>
   </div>
 
@@ -52,6 +54,23 @@
         <svg><use href="#i-image"/></svg><span data-t="gallery"></span></label>
     </div>
   </div>
+
+  <div class="panel" id="send-to">
+    <label class="field"><span data-t="alsoSend"></span>
+      <select id="group"></select></label>
+    <button id="add-group" class="row link" type="button" data-t="addGroup" hidden></button>
+  </div>
+
+  <details class="panel">
+    <summary data-t="settings"></summary>
+    <div class="row">
+      <span data-t="logo"></span>
+      <img id="logo" alt="" hidden>
+      <button id="logo-remove" class="link danger" type="button" data-t="remove" hidden></button>
+      <label class="link pick"><input id="logo-file" type="file" accept="image/*"><span data-t="chooseLogo"></span></label>
+    </div>
+    <label class="row"><span data-t="stamp"></span><input id="stamp" type="checkbox" checked></label>
+  </details>
 
   <footer>
     <p id="saved" data-t="saved" hidden></p>
@@ -73,6 +92,7 @@
     <button id="sheet-close" class="link" type="button" data-t="done"></button>
   </header>
   <img id="preview" alt="">
+  <p id="sheet-stamp"></p>
   <textarea id="sheet-caption" rows="2" maxlength="500" data-placeholder="caption" data-label="caption"></textarea>
   <div class="actions">
     <button id="previous" type="button" data-t="previous"></button>
@@ -85,7 +105,7 @@
 <section id="done" class="message" hidden>
   <svg class="tick"><use href="#i-check"/></svg>
   <h1 data-t="sent"></h1>
-  <p data-t="sentNote"></p>
+  <p id="sent-note"></p>
   <button id="close" class="primary" type="button" data-t="back"></button>
   <button id="again" class="secondary" type="button" data-t="another"></button>
   <button id="edit-report" class="secondary" type="button" data-t="editReport"></button>

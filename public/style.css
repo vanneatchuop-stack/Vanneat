@@ -64,6 +64,30 @@ form > header { min-height: 56px; margin-bottom: 12px; }
 .field:focus-within { box-shadow: 0 0 0 2px var(--link); }
 .invalid, .field.invalid:focus-within { box-shadow: 0 0 0 2px var(--danger); }
 
+.field select {
+  width: 100%; height: 38px; margin: 0; padding: 0 24px 0 0; border: 0; outline: 0; color: inherit; font: inherit; font-size: 17px;
+  appearance: none; text-overflow: ellipsis; background: no-repeat right 2px center / 12px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(-45deg, transparent 50%, var(--muted) 50%);
+  background-size: 6px 6px; background-position: right 8px center, right 2px center;
+}
+.field option { background: var(--panel); color: var(--text); }
+
+.panel { margin-top: 16px; border-radius: 12px; background: var(--panel); }
+.panel + .panel { margin-top: 8px; }
+.row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 6px 12px; border-top: 1px solid var(--line); }
+.row > span:first-child { flex: 1; min-width: 0; }
+button.row { display: block; border-width: 1px 0 0; text-align: left; }
+summary { padding: 12px; cursor: pointer; font-weight: 600; }
+summary .line { display: inline-block; }
+summary .line + .line { margin-left: .4em; }
+summary:focus-visible { border-radius: 12px; }
+#logo { max-width: 96px; height: 36px; object-fit: contain; }
+.pick { position: relative; display: grid; place-items: center end; }
+.pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.pick:focus-within { outline: 2px solid var(--link); border-radius: 6px; }
+.link.danger { color: var(--danger); }
+#stamp { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--button); }
+
 .heading { display: flex; justify-content: space-between; align-items: baseline; margin: 24px 0 8px; }
 #count { color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
 
@@ -133,6 +157,7 @@ dialog {
 }
 dialog::backdrop { background: rgb(0 0 0 / .5); }
 #preview { display: block; width: 100%; height: 38vh; margin-top: 8px; object-fit: contain; border-radius: 12px; background: var(--page); }
+#sheet-stamp { margin-top: 8px; color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
 #sheet-caption { display: block; width: 100%; max-height: 30vh; field-sizing: content; min-height: 66px; margin: 12px 0; padding: 10px 12px; border: 0; border-radius: 12px; background: var(--page); }
 .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .actions button, .actions label {

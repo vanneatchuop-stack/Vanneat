@@ -5,8 +5,12 @@
   "observability": { "enabled": true },
   "build": { "command": "npm run build" },
   "assets": { "directory": "./public" },
+  "durable_objects": {
+    "bindings": [{ "name": "DIRECTORY", "class_name": "Directory" }]
+  },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["Conversation"] },
-    { "tag": "v2", "deleted_classes": ["Conversation"] }
+    { "tag": "v2", "deleted_classes": ["Conversation"] },
+    { "tag": "v3", "new_sqlite_classes": ["Directory"] }
   ]
 }

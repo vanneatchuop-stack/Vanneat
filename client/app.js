@@ -1,11 +1,11 @@
 import { createPdf } from "./pdf.js";
 import { rasterText } from "./raster.js";
 import { loadDraft, saveDraft } from "./draft.js";
+import { currentPlace, formatPlace, formatTaken, readStamp, toJpeg, toLogo } from "./photo.js";
 import { makeSortable } from "./reorder.js";
 import { getLanguage, hasText, setLanguage, setText, t, translate } from "./i18n.js";
 
 const MAX_PHOTOS = 20;
-const MAX_SIDE = 1280;
 const tg = window.Telegram?.WebApp;
 const $ = (id) => document.getElementById(id);
 const form = $("form");
@@ -13,11 +13,16 @@ const list = $("photos");
 const submit = $("submit");
 const sheet = $("sheet");
 const bar = document.querySelector(".bar");
-const fields = { title: $("title"), location: $("location"), date: $("date"), author: $("author") };
+const fields = { title: $("title"), number: $("number"), date: $("date"), location: $("location"), author: $("author") };
 
 let selected = null; // the photo card open in the sheet
 let removed = null; // { card, index } of the photo that Undo brings back
 let sent = false; // the report has not changed since it was last sent
+let reportId = crypto.randomUUID(); // lets a corrected report keep its number
+let numberFixed = false; // the number was typed in or used for sending, so do not suggest another
+let logo = null; // PNG
+let group = null; // { id, title } of the group that also gets the report
+let directory = null; // { bot, last, groups: [{ id, title, last }] }, once the server has answered
 
 // ---- Messages ----
 
@@ -57,13 +62,16 @@ function show(screen) {
 let saveTimer;
 const captionBox = (card) => card.querySelector("textarea");
 
+const photoOf = (card) => ({ ...card.photo, caption: captionBox(card).value });
+
 async function save() {
   clearTimeout(saveTimer);
   const saved = await saveDraft({
     language: getLanguage(),
-    sent,
+    sent, reportId, numberFixed, logo, group,
+    stamp: $("stamp").checked,
     ...Object.fromEntries(Object.entries(fields).map(([k, el]) => [k, el.value])),
-    photos: [...list.children].map((card) => ({ jpeg: card.jpeg, caption: captionBox(card).value })),
+    photos: [...list.children].map(photoOf),
   });
   $("saved").hidden = !saved || $("restart").hidden;
 }
@@ -91,29 +99,113 @@ function today() {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 }
 
-// Location, author and language usually stay the same from one report to the next.
+// Location, author, logo, group and language usually stay the same from one report to the next.
 function startOver() {
   for (const img of list.querySelectorAll("img")) URL.revokeObjectURL(img.src);
   list.replaceChildren();
   fields.title.value = "";
   fields.date.value = today();
+  reportId = crypto.randomUUID();
+  numberFixed = false;
+  suggestNumber();
   changed();
   return save();
 }
 
-// ---- Photos ----
+// ---- Groups and report numbers ----
 
-function setPhoto(card, jpeg) {
-  const img = card.querySelector("img");
-  if (img.src) URL.revokeObjectURL(img.src);
-  img.src = URL.createObjectURL(new Blob([jpeg], { type: "image/jpeg" }));
-  card.jpeg = jpeg;
+async function loadDirectory() {
+  try {
+    const res = await fetch("/api/setup", { method: "POST", headers: { "x-init-data": tg.initData } });
+    if (!res.ok) throw new Error(await res.text());
+    directory = await res.json();
+  } catch (err) {
+    console.warn("groups not loaded", err); // the app still works without them
+    return;
+  }
+  if (group && !directory.groups.some((g) => g.id === group.id)) {
+    const { title } = group;
+    group = null;
+    sayError("groupGone", title);
+    save();
+  }
+  showGroups();
+  suggestNumber();
 }
 
-function addCard(jpeg, caption = "") {
+function showGroups() {
+  const groups = directory?.groups ?? (group ? [group] : []);
+  $("group").replaceChildren(
+    new Option(t("onlyMe").join(" / "), ""),
+    ...groups.map((g) => new Option(g.title, g.id)),
+  );
+  $("group").value = group?.id ?? "";
+  $("add-group").hidden = !directory;
+}
+
+// "BKK51-009" is followed by "BKK51-010".
+const nextNumber = (last) =>
+  last ? last.replace(/\d+(?=\D*$)/, (n) => String(Number(n) + 1).padStart(n.length, "0")) : "001";
+
+// Numbers run on per group, or per person for reports that go to nobody else.
+const counter = () => (group ? directory?.groups.find((g) => g.id === group.id) : directory);
+
+function suggestNumber() {
+  if (!numberFixed && counter()) fields.number.value = nextNumber(counter().last);
+}
+
+fields.number.addEventListener("input", () => { numberFixed = true; });
+$("group").addEventListener("change", (event) => {
+  group = directory?.groups.find((g) => g.id === event.target.value) ?? null;
+  suggestNumber();
+  changed();
+});
+$("add-group").addEventListener("click", () => {
+  tg.openTelegramLink(`https://t.me/${directory.bot}?startgroup=true`);
+});
+
+// ---- Logo ----
+
+function showLogo() {
+  if ($("logo").src) URL.revokeObjectURL($("logo").src);
+  if (logo) $("logo").src = URL.createObjectURL(new Blob([logo], { type: "image/png" }));
+  else $("logo").removeAttribute("src");
+  $("logo").hidden = $("logo-remove").hidden = !logo;
+}
+
+$("logo-file").addEventListener("change", async (event) => {
+  const [file] = event.target.files;
+  event.target.value = "";
+  if (!file) return;
+  try {
+    logo = await toLogo(file);
+    showLogo();
+    changed();
+  } catch (err) {
+    console.error(err);
+    sayError("badPhotos", 1);
+  }
+});
+$("logo-remove").addEventListener("click", () => {
+  logo = null;
+  showLogo();
+  changed();
+});
+
+// ---- Photos ----
+
+// photo: { jpeg, taken, place }
+function setPhoto(card, photo) {
+  const img = card.querySelector("img");
+  if (img.src) URL.revokeObjectURL(img.src);
+  img.src = URL.createObjectURL(new Blob([photo.jpeg], { type: "image/jpeg" }));
+  card.photo = photo;
+}
+
+function addCard({ caption = "", ...photo }) {
   const card = $("card").content.firstElementChild.cloneNode(true);
   translate(card);
-  setPhoto(card, jpeg);
+  setPhoto(card, photo);
   captionBox(card).value = caption;
   card.querySelector(".thumb").addEventListener("click", () => openSheet(card));
   makeSortable(card, card.querySelector(".handle"), {
@@ -125,36 +217,16 @@ function addCard(jpeg, caption = "") {
   return card;
 }
 
-// Shrinks a photo to a JPEG, which also applies the camera's rotation.
-async function toJpeg(file) {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = new Image();
-    img.src = url;
-    await img.decode();
-    const scale = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(img.naturalWidth * scale);
-    canvas.height = Math.round(img.naturalHeight * scale);
-    const ctx = canvas.getContext("2d");
-    ctx.fillStyle = "#fff";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.82));
-    return await blob.arrayBuffer();
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
-
-async function importPhotos(files, use) {
+async function importPhotos(files, fromCamera, use) {
   const controls = [submit, $("picker"), $("camera")];
   let failed = 0;
   for (const el of controls) el.disabled = true;
   for (const [i, file] of files.entries()) {
     say("adding", i + 1, files.length);
     try {
-      use(await toJpeg(file));
+      const jpeg = await toJpeg(file);
+      const locate = () => ($("stamp").checked ? currentPlace(tg) : null);
+      use({ jpeg, ...(await readStamp(file, { fromCamera, locate })) });
       changed();
     } catch (err) {
       console.error(err);
@@ -172,8 +244,8 @@ async function addPhotos(event) {
   event.target.value = ""; // so the same photo can be picked again
   const room = MAX_PHOTOS - list.children.length;
   let first;
-  const failed = await importPhotos(files.slice(0, room), (jpeg) => {
-    const card = addCard(jpeg);
+  const failed = await importPhotos(files.slice(0, room), event.target.id === "camera", (photo) => {
+    const card = addCard(photo);
     first ??= card;
   });
   if (!failed && files.length > room) sayError("tooMany", MAX_PHOTOS);
@@ -188,6 +260,9 @@ function openSheet(card) {
   selected = card;
   setText($("sheet-title"), "photoNumber", [...list.children].indexOf(card) + 1);
   $("preview").src = card.querySelector("img").src;
+  const { taken, place } = card.photo;
+  if (taken || place) $("sheet-stamp").textContent = [formatTaken(taken), formatPlace(place)].filter(Boolean).join("   ");
+  else setText($("sheet-stamp"), "noStamp");
   $("sheet-caption").value = captionBox(card).value;
   $("previous").disabled = !card.previousElementSibling;
   $("next").disabled = !card.nextElementSibling;
@@ -208,7 +283,7 @@ $("replace").addEventListener("change", async (event) => {
   event.target.value = "";
   const card = selected;
   sheet.close();
-  await importPhotos(files, (jpeg) => setPhoto(card, jpeg));
+  await importPhotos(files, false, (photo) => setPhoto(card, photo));
 });
 $("remove").addEventListener("click", () => {
   removed = { card: selected, index: [...list.children].indexOf(selected) };
@@ -243,8 +318,10 @@ function details() {
   const dates = y ? t("longDate", y, m, d) : [];
   const author = fields.author.value.trim();
   const authors = author ? t("preparedBy", author) : [];
+  const number = fields.number.value.trim();
+  const numbers = number ? t("reportNumber", number) : [];
   return t("heading").map((_, i) =>
-    [i === 0 && fields.location.value.trim(), dates[i], authors[i]].filter(Boolean).join("  |  "),
+    [numbers[i], i === 0 && fields.location.value.trim(), dates[i], authors[i]].filter(Boolean).join("  |  "),
   ).join("\n");
 }
 
@@ -254,18 +331,18 @@ const pdfLabels = {
 };
 
 // XMLHttpRequest, because fetch cannot report upload progress.
-function send(pdf, name, onProgress) {
+function send(pdf, info, onProgress) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", "/api/report");
     xhr.setRequestHeader("content-type", "application/pdf");
     xhr.setRequestHeader("x-init-data", tg.initData);
-    xhr.setRequestHeader("x-file-name", encodeURIComponent(name));
+    xhr.setRequestHeader("x-report", encodeURIComponent(JSON.stringify(info)));
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(Math.floor((e.loaded / e.total) * 100));
     xhr.onload = () =>
       xhr.status === 200
-        ? resolve()
-        : reject(Object.assign(new Error(xhr.responseText), { key: `error${xhr.status}` }));
+        ? resolve(JSON.parse(xhr.responseText))
+        : reject(Object.assign(new Error(xhr.responseText), { status: xhr.status }));
     xhr.onerror = () => reject(new Error("network error"));
     xhr.send(pdf);
   });
@@ -294,26 +371,37 @@ form.addEventListener("submit", async (event) => {
     return;
   }
 
+  const number = fields.number.value.trim();
+  numberFixed = true; // the server may reserve it even if sending then fails
   form.inert = true; // no edits while the report is on its way
   form.classList.add("sending");
   setText(submit, "creating");
   clearStatus();
   try {
-    const photos = [...list.children].map((card) => ({ jpeg: card.jpeg, caption: captionBox(card).value }));
-    const pdf = await createPdf({ title, details: details(), photos, labels: pdfLabels }, rasterText);
+    const photos = [...list.children].map(photoOf).map(({ taken, place, ...photo }) =>
+      $("stamp").checked ? { ...photo, taken: formatTaken(taken), place: formatPlace(place) } : photo);
+    const pdf = await createPdf({ title, details: details(), logo, photos, labels: pdfLabels }, rasterText);
     setText(submit, "sending");
-    await send(pdf, [title, fields.date.value].filter(Boolean).join(" "), (percent) => {
+    const info = { id: reportId, number, title, date: fields.date.value, group: group?.id };
+    const result = await send(pdf, info, (percent) => {
       if (percent < 100) setText(submit, "sendingPercent", percent);
       else setText(submit, "sending");
     });
     tg.HapticFeedback?.notificationOccurred("success");
     sent = true;
+    if (counter()) counter().last = result.last;
     await save(); // kept, so that a mistake can still be corrected
-    showSent(true);
+    showSent(true, result.posted);
   } catch (err) {
     console.error(err);
     tg.HapticFeedback?.notificationOccurred("error");
-    if (hasText(err.key)) sayError(err.key);
+    if (err.status === 409) {
+      const { last } = JSON.parse(err.message);
+      if (counter()) counter().last = last;
+      fields.number.value = nextNumber(last);
+      sayError("numberUsed", number, fields.number.value);
+      save();
+    } else if (hasText(`error${err.status}`)) sayError(`error${err.status}`);
     else sayError(navigator.onLine ? "failed" : "offline");
   }
   form.inert = false;
@@ -323,7 +411,9 @@ form.addEventListener("submit", async (event) => {
 
 // Right after sending, the next step is the chat. When the app is opened again
 // later, it is usually a new report.
-function showSent(justNow) {
+function showSent(justNow, posted) {
+  if (justNow && group) setText($("sent-note"), posted ? "sentGroup" : "groupFailed", group.title);
+  else setText($("sent-note"), "sentNote");
   $("close").hidden = !justNow;
   $("again").className = justNow ? "secondary" : "primary";
   show($("done"));
@@ -334,6 +424,7 @@ $("restart").addEventListener("click", () => {
 });
 $("languages").addEventListener("change", (event) => {
   setLanguage(event.target.value); // the form's input event then saves it
+  showGroups();
 });
 $("close").addEventListener("click", () => tg.close());
 $("edit-report").addEventListener("click", () => show(form));
@@ -343,6 +434,7 @@ $("again").addEventListener("click", async () => {
 });
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && !form.hidden) save();
+  else if (!document.hidden && directory) loadDirectory(); // the bot may have joined a group meanwhile
 });
 
 // ---- Start ----
@@ -376,10 +468,19 @@ async function start() {
   fields.author.value = draft?.author ?? [user?.first_name, user?.last_name].filter(Boolean).join(" ");
   const inProgress = draft?.title || draft?.photos.length;
   fields.date.value = (inProgress && draft.date) || today();
-  for (const { jpeg, caption } of draft?.photos ?? []) addCard(jpeg, caption);
+  fields.number.value = draft?.number ?? "";
+  reportId = draft?.reportId ?? reportId;
+  numberFixed = draft?.numberFixed ?? false;
+  logo = draft?.logo ?? null;
+  group = draft?.group ?? null;
+  $("stamp").checked = draft?.stamp ?? true;
+  showLogo();
+  showGroups();
+  draft?.photos.forEach(addCard);
   refresh();
   sent = Boolean(draft?.sent);
   if (sent) showSent(false);
   else show(form);
+  loadDirectory();
 }
 start();
