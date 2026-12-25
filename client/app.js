@@ -22,7 +22,7 @@ let reportId = crypto.randomUUID(); // lets a corrected report keep its number
 let numberFixed = false; // the number was typed in or used for sending, so do not suggest another
 let logo = null; // PNG
 let group = null; // { id, title } of the group that also gets the report
-let directory = null; // { bot, last, groups: [{ id, title, last }] }, once the server has answered
+let directory = null; // { bot, owner, last, groups: [{ id, title, last }] }, once the server has answered
 
 // ---- Messages ----
 
@@ -53,7 +53,7 @@ function markInvalid(el, key) {
 const clearInvalid = () => form.querySelectorAll(".invalid").forEach((el) => el.classList.remove("invalid"));
 
 function show(screen) {
-  for (const el of [form, $("done"), $("outside")]) el.hidden = el !== screen;
+  for (const el of [form, $("done"), $("outside"), $("private")]) el.hidden = el !== screen;
   scrollTo(0, 0);
 }
 
@@ -117,6 +117,10 @@ function startOver() {
 async function loadDirectory() {
   try {
     const res = await fetch("/api/setup", { method: "POST", headers: { "x-init-data": tg.initData } });
+    if (res.status === 403) {
+      show($("private"));
+      return;
+    }
     if (!res.ok) throw new Error(await res.text());
     directory = await res.json();
   } catch (err) {
@@ -140,7 +144,7 @@ function showGroups() {
     ...groups.map((g) => new Option(g.title, g.id)),
   );
   $("group").value = group?.id ?? "";
-  $("add-group").hidden = !directory;
+  $("add-group").hidden = !directory?.owner; // nobody else can connect a group
 }
 
 // "BKK51-009" is followed by "BKK51-010".
@@ -401,7 +405,8 @@ form.addEventListener("submit", async (event) => {
       fields.number.value = nextNumber(last);
       sayError("numberUsed", number, fields.number.value);
       save();
-    } else if (hasText(`error${err.status}`)) sayError(`error${err.status}`);
+    } else if (err.status === 403) show($("private"));
+    else if (hasText(`error${err.status}`)) sayError(`error${err.status}`);
     else sayError(navigator.onLine ? "failed" : "offline");
   }
   form.inert = false;

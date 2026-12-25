@@ -55,6 +55,8 @@ const STRINGS = {
   editReport: ["Edit this report", "កែរបាយការណ៍នេះ"],
   outside: ["Open this in Telegram", "សូមបើកក្នុង Telegram"],
   outsideNote: ["In the chat with the bot, tap Report next to the message box.", "ក្នុងការជជែកជាមួយ bot សូមចុច Report នៅជិតប្រអប់សារ។"],
+  privateTitle: ["For team members only", "សម្រាប់តែក្រុមការងារ"],
+  privateNote: ["Ask your project team to add you to their Telegram group, then open this again.", "សូមស្នើឱ្យក្រុមការងារបន្ថែមអ្នកទៅក្នុងក្រុម Telegram រួចបើកម្តងទៀត។"],
   confirmClear: ["Clear the title and all photos?", "សម្អាតចំណងជើង និងរូបថតទាំងអស់មែនទេ?"],
   adding: [(i, n) => `Adding photo ${i} of ${n}…`, (i, n) => `កំពុងបន្ថែមរូបថត ${i}/${n}…`],
   // Problems
@@ -71,7 +73,7 @@ const STRINGS = {
   offline: ["No connection. Check your internet and try again.", "គ្មានអ៊ីនធឺណិត។ សូមពិនិត្យ រួចព្យាយាមម្តងទៀត។"],
   failed: ["The report could not be sent. Try again.", "មិនអាចផ្ញើរបាយការណ៍បានទេ។ សូមព្យាយាមម្តងទៀត។"],
   error401: ["Your session has expired. Close this and open it again from the chat.", "វគ្គបានផុតកំណត់។ សូមបិទ រួចបើកម្តងទៀតពីការជជែក។"],
-  error403: ["You are not in that group any more. Choose another one.", "អ្នកមិននៅក្នុងក្រុមនោះទៀតទេ។ សូមជ្រើសរើសក្រុមផ្សេង។"],
+  error410: ["You are not in that group any more. Choose another one.", "អ្នកមិននៅក្នុងក្រុមនោះទៀតទេ។ សូមជ្រើសរើសក្រុមផ្សេង។"],
   numberUsed: [
     (old, next) => `Report no. ${old} is already used, so it is now ${next}. Tap Create PDF again.`,
     (old, next) => `លេខ ${old} ត្រូវបានប្រើរួចហើយ ដូច្នេះប្តូរទៅ ${next}។ សូមចុច បង្កើត PDF ម្តងទៀត។`,

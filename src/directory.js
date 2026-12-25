@@ -1,9 +1,25 @@
 import { DurableObject } from "cloudflare:workers";
 
-// One shared object that remembers which groups the bot is in and which report
-// numbers are taken. Numbers are counted per scope: a group, or one user's own chat.
+// One shared object that remembers the bot's owner, the groups the owner connected
+// (their members are the team) and which report numbers are taken. Numbers are counted per scope: a group, or one user's own chat.
 export class Directory extends DurableObject {
   store = this.ctx.storage;
+
+  async owner() {
+    return this.store.get("owner");
+  }
+
+  // Each code works once. A new code lets someone else take over as owner.
+  async claimOwner(userId, code) {
+    if ((await this.store.get("ownerCode")) === code) return false;
+    await this.store.put("ownerCode", code);
+    await this.store.put("owner", userId);
+    return true;
+  }
+
+  async hasGroup(id) {
+    return (await this.store.get(`group:${id}`)) !== undefined;
+  }
 
   async setGroup(id, title) {
     if ((await this.store.get(`group:${id}`)) !== title) await this.store.put(`group:${id}`, title);

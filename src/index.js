@@ -15,8 +15,10 @@ export default {
       if (!user) {
         return new Response("Your session has expired. Close this and open it again from the chat.", { status: 401 });
       }
-      if (pathname === "/api/setup") return setup(env, user);
-      if (pathname === "/api/report") return report(request, env, user);
+      const access = await team(env, user);
+      if (!access.allowed) return new Response("This bot is for team members only.", { status: 403 });
+      if (pathname === "/api/setup") return setup(env, user, access);
+      if (pathname === "/api/report") return report(request, env, user, access);
     }
     return new Response("Not found", { status: 404 });
   },
@@ -49,70 +51,115 @@ const isPresent = (member) =>
   ["creator", "administrator", "member"].includes(member.status) ||
   (member.status === "restricted" && member.is_member);
 
-// The bot was added to a group or removed from one.
-async function membershipChanged(env, { chat, new_chat_member }) {
+// The bot was added to a group or removed from one. Only the owner can connect a group.
+async function membershipChanged(env, { chat, from, new_chat_member }) {
   if (!isGroup(chat)) return;
-  if (isPresent(new_chat_member)) await directory(env).setGroup(chat.id, chat.title);
-  else await directory(env).removeGroup(chat.id);
+  if (!isPresent(new_chat_member)) await directory(env).removeGroup(chat.id);
+  else if (await isOwner(env, from)) await directory(env).setGroup(chat.id, chat.title);
 }
 
 async function greet(env, message, origin) {
+  const { chat, from, text } = message;
+  const code = /^\/start own-([\w-]+)$/.exec(text ?? "")?.[1];
+  let reply = "Tap the button to create a site report.\nសូមចុចប៊ូតុងដើម្បីបង្កើតរបាយការណ៍ការដ្ឋាន។";
+  if (code && env.OWNER_CODE && code === env.OWNER_CODE && (await directory(env).claimOwner(from.id, code))) {
+    await dropOtherGroups(env, from.id);
+    reply = "You are now the owner of this bot. Add it to your project group, and everyone in that group can make reports.\n" +
+      "ឥឡូវនេះអ្នកជាម្ចាស់ bot នេះ។ សូមបន្ថែម bot ទៅក្រុមគម្រោង ដើម្បីឱ្យសមាជិកក្រុមអាចបង្កើតរបាយការណ៍បាន។";
+  } else if (!(await team(env, from)).allowed) {
+    await telegram(env, "sendMessage", {
+      chat_id: chat.id,
+      text: "This bot is for team members only. Ask your project team to add you to their Telegram group, then send /start again.\n" +
+        "bot នេះសម្រាប់តែក្រុមការងារប៉ុណ្ណោះ។ សូមស្នើឱ្យក្រុមការងារបន្ថែមអ្នកទៅក្នុងក្រុម Telegram រួចផ្ញើ /start ម្តងទៀត។",
+    });
+    return;
+  }
   await telegram(env, "sendMessage", {
-    chat_id: message.chat.id,
-    text: "Tap the button to create a site report.\nសូមចុចប៊ូតុងដើម្បីបង្កើតរបាយការណ៍ការដ្ឋាន។",
+    chat_id: chat.id,
+    text: reply,
     reply_markup: {
       inline_keyboard: [[{ text: "Create report / បង្កើតរបាយការណ៍", web_app: { url: `${origin}/` } }]],
     },
   });
 }
 
+// Groups connected before there was an owner only stay if the new owner is in them.
+async function dropOtherGroups(env, ownerId) {
+  for (const { id } of await directory(env).groups()) {
+    if (!(await isMember(env, id, ownerId))) await directory(env).removeGroup(id);
+  }
+}
+
 async function groupMessage(env, message) {
-  const { chat } = message;
+  const { chat, from, text } = message;
   if (!isGroup(chat)) return;
-  if (message.migrate_to_chat_id) {
+  const starting = text?.startsWith("/start");
+  let connected = await directory(env).hasGroup(chat.id);
+  if (connected && message.migrate_to_chat_id) {
     await directory(env).moveGroup(chat.id, message.migrate_to_chat_id, chat.title);
     return;
   }
-  await directory(env).setGroup(chat.id, chat.title); // also picks up a new title
-  if (message.text?.startsWith("/start")) {
-    await telegram(env, "sendMessage", {
-      chat_id: chat.id,
-      text: "This group can now receive site reports. Choose it under “Also send to group” in the app.\n" +
-        "ក្រុមនេះអាចទទួលរបាយការណ៍ការដ្ឋានបានហើយ។ សូមជ្រើសរើសក្រុមនេះនៅក្នុងកម្មវិធី។",
-      reply_markup: {
-        inline_keyboard: [[{ text: "Open the bot / បើក bot", url: `https://t.me/${await botName(env)}` }]],
-      },
-    });
-  }
+  if (!connected && starting) connected = await isOwner(env, from);
+  if (connected) await directory(env).setGroup(chat.id, chat.title); // also picks up a new title
+  if (!starting) return;
+
+  await telegram(env, "sendMessage", connected
+    ? {
+        chat_id: chat.id,
+        text: "Everyone in this group can now make site reports. Choose this group under “Also send to group” to post them here.\n" +
+          "សមាជិកក្រុមនេះអាចបង្កើតរបាយការណ៍ការដ្ឋានបានហើយ។ សូមជ្រើសរើសក្រុមនេះនៅក្នុងកម្មវិធី ដើម្បីផ្ញើរបាយការណ៍មកទីនេះ។",
+        reply_markup: {
+          inline_keyboard: [[{ text: "Open the bot / បើក bot", url: `https://t.me/${await botName(env)}` }]],
+        },
+      }
+    : {
+        chat_id: chat.id,
+        text: "Only the bot's owner can connect this group, by sending /start here.\n" +
+          "មានតែម្ចាស់ bot ទេដែលអាចភ្ជាប់ក្រុមនេះបាន ដោយផ្ញើ /start នៅទីនេះ។",
+      });
 }
 
-// ---- Requests from the mini app ----
+// ---- Who may use the bot ----
 
-// What the app needs when it opens: the user's groups and the last report numbers.
-async function setup(env, user) {
-  const known = (await directory(env).groups()).slice(0, MAX_GROUP_CHECKS);
-  const allowed = await Promise.all(known.map((group) => isMember(env, group.id, user.id)));
-  const groups = await Promise.all(known.filter((_, i) => allowed[i]).map(async (group) => ({
-    ...group,
-    last: await directory(env).last(`group:${group.id}`),
-  })));
-  return Response.json({
-    bot: await botName(env),
-    last: await directory(env).last(`user:${user.id}`),
-    groups: groups.sort((a, b) => a.title.localeCompare(b.title)),
-  });
-}
+const isOwner = async (env, user) => user !== undefined && user.id === (await directory(env).owner());
 
 async function isMember(env, chatId, userId) {
   try {
     return isPresent(await telegram(env, "getChatMember", { chat_id: chatId, user_id: userId }));
   } catch {
-    return false; // Telegram would not say, so do not show the group
+    return false; // Telegram would not say, so do not let them in
   }
 }
 
+// The team is the owner and everyone in a connected group.
+async function team(env, user) {
+  const connected = (await directory(env).groups()).slice(0, MAX_GROUP_CHECKS);
+  const [owner, ...inside] = await Promise.all([
+    isOwner(env, user),
+    ...connected.map((group) => isMember(env, group.id, user.id)),
+  ]);
+  const groups = connected.filter((_, i) => inside[i]);
+  return { owner, groups, allowed: owner || groups.length > 0 };
+}
+
+// ---- Requests from the mini app ----
+
+// What the app needs when it opens: the user's groups and the last report numbers.
+async function setup(env, user, { owner, groups }) {
+  const counted = await Promise.all(groups.map(async (group) => ({
+    ...group,
+    last: await directory(env).last(`group:${group.id}`),
+  })));
+  return Response.json({
+    bot: await botName(env),
+    owner,
+    last: await directory(env).last(`user:${user.id}`),
+    groups: counted.sort((a, b) => a.title.localeCompare(b.title)),
+  });
+}
+
 // Receives the finished PDF, sends it to the user's own chat and then to their group.
-async function report(request, env, user) {
+async function report(request, env, user, { groups }) {
   if (Number(request.headers.get("content-length")) > MAX_PDF_BYTES) return tooLarge();
   const pdf = await request.arrayBuffer();
   if (pdf.byteLength > MAX_PDF_BYTES) return tooLarge();
@@ -121,8 +168,8 @@ async function report(request, env, user) {
     return new Response("That is not a report.", { status: 400 });
   }
   const { id, number, title, date, group } = info;
-  if (group && !(await isMember(env, group, user.id))) {
-    return new Response("You are not in that group.", { status: 403 });
+  if (group && !groups.some((g) => g.id === group)) {
+    return new Response("You are not in that group.", { status: 410 });
   }
   const scope = group ? `group:${group}` : `user:${user.id}`;
   if (number && !(await directory(env).claim(scope, number, id))) {
