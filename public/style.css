@@ -213,7 +213,10 @@ summary::after {
 .status[data-status="open"] { background: var(--open); color: #fff; }
 .status[data-status="fixed"] { background: var(--fixed); color: #fff; }
 .status[data-status="fixed"]::before { background: currentColor; }
-.words .status { margin: 0 0 2px 10px; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 2px 10px; }
+/* Opens the list of common captions. */
+.quick { display: grid; place-items: center; flex: none; width: 44px; height: 40px; padding: 0; border: 0; border-radius: 20px; background: var(--soft); }
+.quick svg { width: 20px; height: 20px; }
 #sheet-status { position: absolute; left: 10px; bottom: 10px; min-height: 48px; border-radius: 24px; padding: 4px 16px; font-size: 15px; }
 #sheet-status[data-status=""] { background: var(--panel); color: var(--text); }
 .handle { display: grid; place-items: center; color: var(--muted); cursor: grab; touch-action: none; }
@@ -223,10 +226,10 @@ summary::after {
 #hint { padding: 0 4px 14px; color: var(--muted); font-size: 15px; }
 .add { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
 .add label {
-  position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 14px;
-  min-height: 116px; padding: 14px 16px; border-radius: 28px; background: var(--panel); font-size: 17px; font-weight: 700; line-height: 1.2;
+  position: relative; display: flex; align-items: center; justify-content: center; gap: 10px;
+  min-height: 56px; padding: 6px 14px; border-radius: 28px; background: var(--panel); font-size: 15px; font-weight: 700; line-height: 1.2;
 }
-.add svg { width: 30px; height: 30px; }
+.add svg { flex: none; width: 24px; height: 24px; }
 .add .camera, .add label:only-child { background: var(--vest); color: var(--on-vest); }
 .add input, .actions input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .add label:focus-within, .actions label:focus-within { outline: 3px solid var(--text); outline-offset: 2px; }
@@ -288,7 +291,9 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
   border: 0; border-radius: 24px; background: var(--vest); color: var(--on-vest); font-weight: 700; line-height: 1.15; text-align: left;
 }
 #sheet-stamp { padding: 8px 4px 0; color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
-#sheet-caption { display: block; width: 100%; max-height: 30vh; min-height: 70px; margin: 10px 0; padding: 12px 16px; border: 0; border-radius: 22px; background: var(--panel); }
+.caption { position: relative; display: flex; min-height: 70px; margin: 10px 0; }
+#sheet-quick { position: absolute; right: 10px; bottom: 11px; width: 48px; height: 48px; border-radius: 50%; }
+#sheet-caption { display: block; width: 100%; max-height: 30vh; padding: 12px 66px 12px 16px; border: 0; border-radius: 22px; background: var(--panel); }
 .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .actions button, .actions label {
   position: relative; display: grid; place-items: center; min-height: 52px; padding: 6px 10px;
@@ -341,9 +346,9 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
 #reports .actions { padding: 0 12px 12px; }
 #reports .actions button { background: var(--soft); }
 #reports .actions .send { grid-column: 1 / -1; background: var(--vest); color: var(--on-vest); }
-#add-member { display: flex; gap: 8px; }
-#add-member .field { flex: 1; }
-#add-member .primary { width: auto; min-width: 88px; border-radius: 22px; }
+.add-row { display: flex; gap: 8px; }
+.add-row .field { flex: 1; }
+.add-row .primary { width: auto; min-width: 88px; border-radius: 22px; }
 #member-list li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; }
 #member-list .avatar { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--vest); color: var(--on-vest); font-size: 18px; font-weight: 700; }
 #member-list .waiting .avatar { background: var(--soft); color: var(--muted); }
@@ -351,6 +356,23 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
 #member-list div span { display: block; overflow-wrap: anywhere; line-height: 1.35; }
 #member-list .name { font-weight: 700; }
 #member-list .remove { flex: none; background: var(--soft); }
+
+/* ---- Quick captions ---- */
+
+#phrases[open] { display: flex; flex-direction: column; }
+#phrases > * { flex: none; }
+#phrases header { padding-left: 4px; }
+#phrases > .field { margin: 10px 0 0; padding-bottom: 12px; }
+#phrases-text { max-height: 72px; overflow: auto; overflow-wrap: anywhere; font-weight: 600; }
+#phrases-text.empty { color: var(--muted); font-weight: 400; }
+#phrases .choices { flex: 0 1 auto; min-height: 0; margin: 0 -14px; padding: 0 14px; overflow: auto; }
+#phrase-groups h3 { margin: 16px 4px 8px; font-size: 14px; font-weight: 600; color: var(--muted); }
+#phrase-groups section div { display: flex; flex-wrap: wrap; gap: 8px; }
+.phrase { display: flex; max-width: 100%; border-radius: 22px; background: var(--panel); }
+.phrase button { min-width: 44px; min-height: 44px; padding: 8px 16px; border: 0; border-radius: 22px; background: none; font-weight: 600; line-height: 1.25; text-align: left; overflow-wrap: anywhere; }
+.phrase [aria-pressed="true"] { background: var(--chosen); color: var(--on-chosen); }
+.phrase .drop { flex: none; padding: 0; color: var(--muted); font-size: 22px; font-weight: 400; text-align: center; }
+#phrases .add-row { margin-top: 18px; }
 
 /* ---- One message on the whole screen ---- */
 
@@ -370,7 +392,6 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
   .segments label > span { min-width: 40px; padding: 0 7px; }
   .pages svg { display: none; }
   .pages button { padding-left: 16px; }
-  .add label { padding: 12px; font-size: 16px; }
   #photos li { grid-template-columns: 92px minmax(0, 1fr) 44px; }
   .link { padding: 4px 12px; }
   #submit { padding-left: 16px; }
@@ -426,7 +447,10 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
   #sheet .actions { gap: 6px; }
   #sheet .actions button, #sheet .actions label { min-height: 44px; padding: 2px 6px; }
   #sheet-stamp { padding-top: 2px; }
-  #sheet-caption { min-height: 0; max-height: none; margin: 6px 0; padding: 8px 14px; overflow: auto; }
+  .caption { min-height: 0; margin: 6px 0; }
+  #sheet-caption { max-height: none; padding: 8px 60px 8px 14px; overflow: auto; }
+  #phrases-text { max-height: 24px; }
+  #sheet-quick { right: 6px; bottom: 6px; width: 44px; height: 44px; }
   /* The drawing gets the full height, with the buttons at its sides. */
   #draw[open] { flex-direction: row; padding-top: calc(8px + var(--top)); padding-bottom: calc(8px + var(--bottom)); }
   #draw header { flex-direction: column; align-items: stretch; justify-content: flex-start; }

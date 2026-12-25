@@ -7,6 +7,7 @@ import { growAll } from "./grow.js";
 import { loadHistory, setUpHistory } from "./history.js";
 import { showMarks } from "./marks.js";
 import { loadMembers, setUpMembers } from "./members.js";
+import { openPhrases } from "./phrases.js";
 import { currentPlace, formatPlace, formatTaken, readStamp, toJpeg, toLogo } from "./photo.js";
 import { makeSortable } from "./reorder.js";
 import { countStatuses, nextStatus, showStatus, statusSummary } from "./status.js";
@@ -30,6 +31,7 @@ let sent = false; // the report has not changed since it was last sent
 let reportId = crypto.randomUUID(); // lets a corrected report keep its number
 let numberFixed = false; // the number was typed in or used for sending, so do not suggest another
 let logo = null; // PNG
+let phrases = []; // the user's own quick captions
 let group = null; // { id, title } of the group that also gets the report
 let directory = null; // { bot, owner, last, groups: [{ id, title, last }] }, once the server has answered
 
@@ -89,7 +91,7 @@ async function save() {
     language: getLanguage(),
     sent, reportId, numberFixed, logo, group,
     stamp: $("stamp").checked,
-    paper: choice("paper"), suffix: $("suffix").value,
+    paper: choice("paper"), suffix: $("suffix").value, phrases,
     ...Object.fromEntries(Object.entries(fields).map(([k, el]) => [k, el.value])),
     photos: [...list.children].map(photoOf),
   });
@@ -295,6 +297,7 @@ function addCard({ caption = "", status = "", ...photo }) {
   captionBox(card).value = caption;
   setStatus(card, status);
   card.querySelector(".status").addEventListener("click", () => stepStatus(card));
+  card.querySelector(".quick").addEventListener("click", () => pickPhrases(card));
   card.querySelector("img").addEventListener("load", ({ target }) => {
     card.photo.width = target.naturalWidth;
     card.photo.height = target.naturalHeight;
@@ -310,6 +313,26 @@ function addCard({ caption = "", status = "", ...photo }) {
   growAll();
   return card;
 }
+
+function pickPhrases(card) {
+  openPhrases({
+    number: [...list.children].indexOf(card) + 1,
+    text: captionBox(card).value,
+    own: phrases,
+    onText(text) {
+      captionBox(card).value = text;
+      if (card === selected) $("sheet-caption").value = text;
+      growAll();
+      changed();
+    },
+    onOwn(own) {
+      phrases = own;
+      save();
+    },
+  });
+  showBackButton();
+}
+$("phrases").addEventListener("close", showBackButton);
 
 async function importPhotos(files, fromCamera, use) {
   const controls = [submit, $("picker"), $("camera")];
@@ -373,6 +396,7 @@ $("sheet-caption").addEventListener("input", (event) => {
   captionBox(selected).value = event.target.value;
   changed();
 });
+$("sheet-quick").addEventListener("click", () => pickPhrases(selected));
 $("sheet-status").addEventListener("click", () => stepStatus(selected));
 $("previous").addEventListener("click", () => openSheet(selected.previousElementSibling));
 $("next").addEventListener("click", () => openSheet(selected.nextElementSibling));
@@ -421,6 +445,7 @@ $("draw").addEventListener("close", showBackButton);
 
 function topLayer() {
   if ($("draw").open) return () => $("draw").close();
+  if ($("phrases").open) return () => $("phrases").close();
   if (sheet.open) return () => sheet.close();
   if (!$("history").hidden || !$("members").hidden) return leavePage;
   return null;
@@ -644,6 +669,7 @@ async function start() {
   choose("languages", getLanguage());
   choose("paper", draft?.paper);
   $("suffix").value = draft?.suffix ?? "";
+  phrases = draft?.phrases ?? [];
   showFileName();
   $("my-id").textContent = user ? `ID ${user.id}` : "";
   fields.title.value = draft?.title ?? "";

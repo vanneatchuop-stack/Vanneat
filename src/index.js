@@ -411,7 +411,7 @@ async function pastReport(request, env, user, { groups }, pathname) {
   return new Response("Not found", { status: 404 });
 }
 
-// "001 Crack at column C4 2026-12-25_CVN.pdf". The suffix is the user's own ending for every file.
+// "001 Weekly progress 2026-12-25_CVN.pdf". The suffix is the user's own ending for every file.
 function fileName(parts, suffix) {
   const clean = (text) => text.replace(/[\\/:*?"<>|\x00-\x1f]+/g, " ").trim();
   const name = [...clean(parts.filter(Boolean).join(" "))].slice(0, 80).join("") || "site_report";

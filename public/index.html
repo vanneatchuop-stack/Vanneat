@@ -15,6 +15,7 @@
   <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></symbol>
   <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M4 18l5-5 3 3 4-5 5 6"/></symbol>
   <symbol id="i-drag" viewBox="0 0 24 24"><path d="M5 9h14M5 15h14"/></symbol>
+  <symbol id="i-quick" viewBox="0 0 24 24"><path d="M13 3L5 13.5h6L10 21l9-11h-6z"/></symbol>
   <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20l1-4L16.5 4.5l3 3L8 19z"/></symbol>
   <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
   <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21c-4-4.5-6.5-7.6-6.5-11a6.5 6.5 0 0 1 13 0c0 3.4-2.5 6.5-6.5 11z"/><circle cx="12" cy="10" r="2.5"/></symbol>
@@ -129,12 +130,31 @@
     <button id="draw-open" type="button"><svg><use href="#i-edit"/></svg><span data-t="draw"></span></button>
   </div>
   <p id="sheet-stamp"></p>
-  <textarea id="sheet-caption" rows="2" maxlength="500" data-placeholder="caption" data-label="caption"></textarea>
+  <div class="caption">
+    <textarea id="sheet-caption" rows="2" maxlength="500" data-placeholder="caption" data-label="caption"></textarea>
+    <button id="sheet-quick" class="quick" type="button" data-label="phrases"><svg><use href="#i-quick"/></svg></button>
+  </div>
   <div class="actions">
     <button id="previous" type="button" data-t="previous"></button>
     <button id="next" type="button" data-t="next"></button>
     <label><input id="replace" type="file" accept="image/*"><span data-t="replace"></span></label>
     <button id="remove" class="danger" type="button" data-t="remove"></button>
+  </div>
+</dialog>
+
+<dialog id="phrases" aria-labelledby="phrases-title">
+  <header>
+    <h2 id="phrases-title" data-t="phrases"></h2>
+    <button id="phrases-close" class="link" type="button" data-t="done"></button>
+  </header>
+  <div class="field"><span id="phrases-photo"></span><p id="phrases-text" aria-live="polite"></p></div>
+  <div class="choices">
+    <div id="phrase-groups"></div>
+    <form id="add-phrase" class="add-row" novalidate>
+      <label class="field"><span data-t="newPhrase"></span>
+        <input id="own-phrase" type="text" maxlength="60" autocomplete="off" enterkeyhint="done"></label>
+      <button class="primary" data-t="addMember"></button>
+    </form>
   </div>
 </dialog>
 
@@ -178,7 +198,7 @@
     <button id="members-back" class="link" type="button" data-t="goBack"></button>
   </header>
   <p class="page-note" data-t="membersNote"></p>
-  <form id="add-member" novalidate>
+  <form id="add-member" class="add-row" novalidate>
     <label class="field"><span data-t="who"></span>
       <input id="who" type="text" maxlength="80" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="@dara_sok"></label>
     <button class="primary" type="submit" data-t="addMember"></button>
@@ -213,10 +233,21 @@
     <button class="thumb" type="button" data-label="editPhoto"><img alt=""><svg class="marks"></svg><svg class="badge"><use href="#i-edit"/></svg></button>
     <div class="words">
       <textarea rows="2" maxlength="500" data-placeholder="caption" data-label="caption"></textarea>
-      <button class="status" type="button"></button>
+      <div class="tags">
+        <button class="status" type="button"></button>
+        <button class="quick" type="button" data-label="phrases"><svg><use href="#i-quick"/></svg></button>
+      </div>
     </div>
     <button class="handle" type="button" data-label="movePhoto"><svg><use href="#i-drag"/></svg></button>
   </li>
+</template>
+
+<template id="phrase-group">
+  <section><h3></h3><div></div></section>
+</template>
+
+<template id="phrase">
+  <span class="phrase"><button type="button"></button><button class="drop" type="button" data-label="removePhrase">×</button></span>
 </template>
 
 <template id="member-row">
