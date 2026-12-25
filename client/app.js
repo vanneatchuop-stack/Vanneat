@@ -62,6 +62,14 @@ function show(screen) {
   showBackButton();
 }
 
+// ---- Choices with a button for each value ----
+
+const choice = (id) => $(id).querySelector(":checked").value;
+
+function choose(id, value) {
+  for (const input of $(id).querySelectorAll("input")) if (input.value === value) input.checked = true;
+}
+
 // ---- Draft ----
 
 let saveTimer;
@@ -75,6 +83,7 @@ async function save() {
     language: getLanguage(),
     sent, reportId, numberFixed, logo, group,
     stamp: $("stamp").checked,
+    paper: choice("paper"),
     ...Object.fromEntries(Object.entries(fields).map(([k, el]) => [k, el.value])),
     photos: [...list.children].map(photoOf),
   });
@@ -104,7 +113,7 @@ function today() {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 }
 
-// Location, author, logo, group and language usually stay the same from one report to the next.
+// Location, author, paper, logo, group and language usually stay the same from one report to the next.
 function startOver() {
   for (const img of list.querySelectorAll("img")) URL.revokeObjectURL(img.src);
   list.replaceChildren();
@@ -166,6 +175,32 @@ $("group").addEventListener("change", (event) => {
 });
 $("add-group").addEventListener("click", () => {
   tg.openTelegramLink(`https://t.me/${directory.bot}?startgroup=true`);
+});
+
+// ---- Location ----
+
+// Fills in the name of the place where the phone is now, or its position if the place has no name.
+$("locate").addEventListener("click", async () => {
+  const before = fields.location.value;
+  $("locate").disabled = true;
+  say("locating");
+  const place = await currentPlace(tg, 30000);
+  let name = "";
+  if (place) {
+    try {
+      const language = getLanguage() === "km" ? "km" : "en";
+      ({ name } = await (await api("place", { ...place, language })).json());
+    } catch (err) {
+      console.warn("place name not found", err);
+    }
+  }
+  $("locate").disabled = false;
+  // Leave the report alone if it was sent, or the location was typed, in the meantime.
+  if (form.inert || sent || fields.location.value !== before) return;
+  if (!place) return sayError("noLocation");
+  fields.location.value = name || formatPlace(place);
+  changed();
+  say(name ? "located" : "locatedPoint", name);
 });
 
 // ---- Logo ----
@@ -370,6 +405,7 @@ async function openReport(report, asNew) {
   fields.title.value = report.title;
   fields.location.value = report.location ?? "";
   $("stamp").checked = report.stamp ?? true;
+  choose("paper", report.paper ?? "landscape");
   report.photos.forEach(addCard);
   if (!asNew) {
     reportId = report.id;
@@ -444,13 +480,13 @@ form.addEventListener("submit", async (event) => {
     const stamp = $("stamp").checked;
     const photos = [...list.children].map(photoOf).map(({ taken, place, ...photo }) =>
       stamp ? { ...photo, taken: formatTaken(taken), place: formatPlace(place) } : photo);
-    const pdf = await createPdf({ title, details: details(), logo, photos, labels: pdfLabels }, rasterText);
+    const pdf = await createPdf({ paper: choice("paper"), title, details: details(), logo, photos, labels: pdfLabels }, rasterText);
     setText(submit, "sending");
     const info = {
       id: reportId, number, title, date: fields.date.value, author: fields.author.value.trim(), group: group?.id,
       // What the history needs to open this report again; the photos are in the PDF.
       details: {
-        location: fields.location.value, stamp,
+        location: fields.location.value, stamp, paper: choice("paper"),
         photos: [...list.children].map(photoOf).map(({ caption, taken, place, marks }) =>
           (stamp ? { caption, marks, taken, place } : { caption, marks })),
       },
@@ -534,7 +570,8 @@ async function start() {
 
   const draft = await loadDraft();
   setLanguage(draft?.language);
-  $("languages").querySelector(`[value="${getLanguage()}"]`).checked = true;
+  choose("languages", getLanguage());
+  choose("paper", draft?.paper);
   const user = tg.initDataUnsafe?.user;
   fields.title.value = draft?.title ?? "";
   fields.location.value = draft?.location ?? "";

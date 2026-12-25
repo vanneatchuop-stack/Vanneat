@@ -20,6 +20,7 @@ export default {
       const access = await team(env, user);
       if (!access.allowed) return new Response("This bot is for team members only.", { status: 403 });
       if (pathname === "/api/setup") return setup(env, user, access);
+      if (pathname === "/api/place") return placeName(request);
       if (pathname === "/api/report") return report(request, env, user, access);
       if (pathname === "/api/history") return history(request, env, user, access);
       if (pathname.startsWith("/api/history/")) return pastReport(request, env, user, access, pathname);
@@ -160,6 +161,37 @@ async function setup(env, user, { owner, groups }) {
     last: await directory(env).last(`user:${user.id}`),
     groups: counted.sort((a, b) => a.title.localeCompare(b.title)),
   });
+}
+
+// Turns a position into the name of the place, using OpenStreetMap. It only gets the
+// position, rounded to about 10 metres, and never who is asking.
+const PLACE_PARTS = new Set([
+  "road", "hamlet", "neighbourhood", "quarter", "village", "suburb", "city_district", "district",
+  "town", "municipality", "city", "county", "state", "province",
+]);
+
+async function placeName(request) {
+  const { lat, lon, language } = await request.json().catch(() => ({}));
+  if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) return new Response("That is not a position.", { status: 400 });
+  const query = new URLSearchParams({
+    format: "jsonv2", zoom: "17", lat: Number(lat).toFixed(4), lon: Number(lon).toFixed(4),
+    "accept-language": language === "km" ? "km,en" : "en",
+  });
+  try {
+    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?${query}`, {
+      headers: { "user-agent": "telegram-mini-app/1.0" },
+      signal: AbortSignal.timeout(8000),
+      cf: { cacheEverything: true, cacheTtlByStatus: { "200-299": 86400 } },
+    });
+    if (!res.ok) throw new Error(`status ${res.status}`);
+    const { address = {} } = await res.json();
+    // The parts come in order, from the street up to the province.
+    const parts = Object.entries(address).filter(([kind]) => PLACE_PARTS.has(kind)).map(([, name]) => name);
+    return Response.json({ name: [...new Set(parts)].join(", ") });
+  } catch (err) {
+    console.error("place name not found", err);
+    return new Response("The place name could not be found.", { status: 502 });
+  }
 }
 
 // Receives the finished PDF, sends it to the user's own chat and then to their group.

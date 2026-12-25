@@ -1,18 +1,17 @@
 import { LineCapStyle, PDFDocument, PDFName, PDFRawStream, PDFString, StandardFonts, rgb } from "pdf-lib";
 import { COLORS, LINE_WIDTH, markPath, markSpace } from "./marks.js";
 
-const PAGE = [841.89, 595.28]; // A4 landscape
+// A4, with six photos on a page either way.
+const PAPERS = {
+  landscape: { size: [841.89, 595.28], cols: 3, maxRows: 2 },
+  portrait: { size: [595.28, 841.89], cols: 2, maxRows: 3 },
+};
 const MARGIN = 30;
-const WIDTH = PAGE[0] - MARGIN * 2;
 const FOOTER = 16;
-const COLS = 3;
-const ROWS = 2;
 const GAP = 12;
 const PAD = 6;
-const COL_W = (WIDTH - GAP * (COLS - 1)) / COLS;
 const LOGO_W = 140;
 const LOGO_H = 44;
-const MAX_IMG_H = (COL_W * 3) / 4;
 const MIN_IMG_H = 110;
 
 const INK = rgb(0.1, 0.1, 0.1);
@@ -137,8 +136,13 @@ export async function readPhotos(pdf) {
     .map(([, obj]) => obj.contents.slice().buffer);
 }
 
-// report: { title, details, logo, photos: [{ jpeg, caption, taken, place, marks }], labels: { photo(n), page(i, n) } }
-export async function createPdf({ title, details, logo, photos, labels }, rasterText) {
+// report: { paper, title, details, logo, photos: [{ jpeg, caption, taken, place, marks }], labels: { photo(n), page(i, n) } }
+export async function createPdf({ paper, title, details, logo, photos, labels }, rasterText) {
+  const { size: [pageWidth, pageHeight], cols, maxRows } = PAPERS[paper];
+  const fullWidth = pageWidth - MARGIN * 2;
+  const colWidth = (fullWidth - GAP * (cols - 1)) / cols;
+  const maxPhotoHeight = (colWidth * 3) / 4;
+
   const doc = await PDFDocument.create();
   doc.setTitle(title);
   const body = await doc.embedFont(StandardFonts.Helvetica);
@@ -147,17 +151,17 @@ export async function createPdf({ title, details, logo, photos, labels }, raster
 
   const mark = logo && (await doc.embedPng(logo));
   const markSize = mark ? mark.scaleToFit(LOGO_W, LOGO_H) : { width: 0, height: 0 };
-  const headWidth = WIDTH - (mark ? markSize.width + 20 : 0);
+  const headWidth = fullWidth - (mark ? markSize.width + 20 : 0);
   const heading = await text(bold, title, { size: 20, width: headWidth, bold: true });
   const meta = await text(body, details, { size: 10, width: headWidth, color: MUTED });
   const images = [];
   for (const { jpeg } of photos) images.push(await doc.embedJpg(jpeg)); // in order, for readPhotos
   const cells = await Promise.all(photos.map(async ({ caption, taken, place, marks }, i) => {
     const label = await text(bold, labels.photo(i + 1), {
-      size: 8, width: COL_W - PAD * 2, color: MUTED, bold: true,
+      size: 8, width: colWidth - PAD * 2, color: MUTED, bold: true,
     });
     const stamp = stampLine(doc, body, taken, place);
-    const words = await text(body, caption, { size: 10, width: COL_W - PAD * 2 });
+    const words = await text(body, caption, { size: 10, width: colWidth - PAD * 2 });
     return {
       image: images[i],
       marks,
@@ -172,61 +176,61 @@ export async function createPdf({ title, details, logo, photos, labels }, raster
 
   // Some previews show an unpainted page as black.
   const newPage = () => {
-    const p = doc.addPage(PAGE);
-    p.drawRectangle({ x: 0, y: 0, width: PAGE[0], height: PAGE[1], color: rgb(1, 1, 1) });
+    const p = doc.addPage([pageWidth, pageHeight]);
+    p.drawRectangle({ x: 0, y: 0, width: pageWidth, height: pageHeight, color: rgb(1, 1, 1) });
     return p;
   };
   let page = newPage();
-  let y = PAGE[1] - MARGIN;
+  let y = pageHeight - MARGIN;
   heading.draw(page, MARGIN, y);
   meta.draw(page, MARGIN, y - heading.height - 2);
-  if (mark) page.drawImage(mark, { x: PAGE[0] - MARGIN - markSize.width, y: y - markSize.height, ...markSize });
+  if (mark) page.drawImage(mark, { x: pageWidth - MARGIN - markSize.width, y: y - markSize.height, ...markSize });
   y -= Math.max(heading.height + 2 + meta.height, markSize.height) + 6;
   page.drawLine({
-    start: { x: MARGIN, y }, end: { x: PAGE[0] - MARGIN, y }, thickness: 1, color: RULE,
+    start: { x: MARGIN, y }, end: { x: pageWidth - MARGIN, y }, thickness: 1, color: RULE,
   });
   y -= 10;
 
-  const rows = chunk(cells, COLS);
+  const rows = chunk(cells, cols);
   const textOf = (row) => Math.max(...row.map((c) => c.textHeight));
   while (rows.length) {
     // Shrink the photos a little when long captions would push a row off the page.
     const space = y - MARGIN - FOOTER;
     const photoHeight = (n) => {
       const used = rows.slice(0, n).reduce((sum, row) => sum + textOf(row), 0);
-      return Math.min(MAX_IMG_H, (space - used - GAP * (n - 1)) / n);
+      return Math.min(maxPhotoHeight, (space - used - GAP * (n - 1)) / n);
     };
-    let count = Math.min(ROWS, rows.length);
+    let count = Math.min(maxRows, rows.length);
     while (count > 1 && photoHeight(count) < MIN_IMG_H) count--;
     const imgH = Math.max(MIN_IMG_H, photoHeight(count));
 
     for (const row of rows.splice(0, count)) {
       const height = imgH + textOf(row);
       row.forEach((cell, col) => {
-        const x = MARGIN + col * (COL_W + GAP);
-        const size = cell.image.scaleToFit(COL_W, imgH);
-        page.drawRectangle({ x, y: y - imgH, width: COL_W, height: imgH, color: BACKDROP });
-        const left = x + (COL_W - size.width) / 2;
+        const x = MARGIN + col * (colWidth + GAP);
+        const size = cell.image.scaleToFit(colWidth, imgH);
+        page.drawRectangle({ x, y: y - imgH, width: colWidth, height: imgH, color: BACKDROP });
+        const left = x + (colWidth - size.width) / 2;
         const bottom = y - (imgH + size.height) / 2;
         page.drawImage(cell.image, { x: left, y: bottom, ...size });
         drawMarks(page, cell.marks, cell.image, left, bottom + size.height, size.width);
         cell.drawText(page, x, y - imgH);
         page.drawRectangle({
-          x, y: y - height, width: COL_W, height, borderColor: RULE, borderWidth: 0.75,
+          x, y: y - height, width: colWidth, height, borderColor: RULE, borderWidth: 0.75,
         });
       });
       y -= height + GAP;
     }
     if (rows.length) {
       page = newPage();
-      y = PAGE[1] - MARGIN;
+      y = pageHeight - MARGIN;
     }
   }
 
   const pages = doc.getPages();
   for (const [i, p] of pages.entries()) {
     const label = await text(body, labels.page(i + 1, pages.length), {
-      size: 8, width: WIDTH, color: MUTED, right: true,
+      size: 8, width: fullWidth, color: MUTED, right: true,
     });
     label.draw(p, MARGIN, MARGIN + 4);
   }

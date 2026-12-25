@@ -62,11 +62,11 @@ export async function readStamp(file, { fromCamera, locate }) {
 
 // Asks Telegram for the phone's location. Resolves to null when it is refused,
 // switched off, slow, or not supported by this version of Telegram.
-export function currentPlace(tg) {
+export function currentPlace(tg, wait = 15000) {
   const manager = tg.LocationManager;
   if (!manager || !tg.isVersionAtLeast?.("8.0")) return Promise.resolve(null);
   return new Promise((resolve) => {
-    setTimeout(resolve, 15000, null);
+    setTimeout(resolve, wait, null);
     const ask = () => {
       if (!manager.isLocationAvailable) resolve(null);
       else manager.getLocation((p) => resolve(p ? { lat: p.latitude, lon: p.longitude } : null));

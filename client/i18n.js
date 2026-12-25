@@ -13,6 +13,14 @@ const STRINGS = {
   saved: ["Saved on this phone", "បានរក្សាទុកក្នុងទូរសព្ទនេះ"],
   title: ["Report title", "ចំណងជើង"],
   location: ["Location", "ទីតាំង"],
+  useLocation: ["Use my location", "ប្រើទីតាំងរបស់ខ្ញុំ"],
+  locating: ["Finding where you are…", "កំពុងស្វែងរកទីតាំងរបស់អ្នក…"],
+  // The place is only named once when both languages are shown.
+  located: [
+    (name) => `${name}. Check that this is right. Map data © OpenStreetMap`,
+    (name) => `${language === "km" ? `${name}។ ` : ""}សូមពិនិត្យថាទីតាំងត្រឹមត្រូវ។ ទិន្នន័យផែនទី © OpenStreetMap`,
+  ],
+  locatedPoint: ["No place name was found, so your exact position was filled in.", "រកមិនឃើញឈ្មោះទីកន្លែងទេ ដូច្នេះបានបំពេញជាលេខទីតាំង។"],
   number: ["Report no.", "លេខ"],
   date: ["Date", "កាលបរិច្ឆេទ"],
   author: ["Prepared by", "រៀបចំដោយ"],
@@ -24,6 +32,9 @@ const STRINGS = {
   alsoSend: ["Also send to group", "ផ្ញើទៅក្រុមផងដែរ"],
   onlyMe: ["Only my chat", "តែការជជែករបស់ខ្ញុំ"],
   addGroup: ["Add the bot to a group", "បន្ថែម bot ទៅក្រុម"],
+  paper: ["Paper", "ក្រដាស"],
+  portrait: ["Portrait", "បញ្ឈរ"],
+  landscape: ["Landscape", "ផ្តេក"],
   settings: ["Logo and photo details", "ឡូហ្គោ និងព័ត៌មានរូបថត"],
   logo: ["Logo", "ឡូហ្គោ"],
   chooseLogo: ["Choose", "ជ្រើសរើស"],
@@ -91,6 +102,10 @@ const STRINGS = {
   tooMany: [
     (max) => `A report holds up to ${max} photos, so the rest were left out.`,
     (max) => `របាយការណ៍មួយអាចមានរូបថតច្រើនបំផុត ${max}។ រូបថតដែលលើសមិនត្រូវបានបន្ថែមទេ។`,
+  ],
+  noLocation: [
+    "Your location is not available. Turn on location on your phone, allow it for this bot in Telegram, then try again.",
+    "មិនអាចរកទីតាំងរបស់អ្នកបានទេ។ សូមបើកទីតាំងក្នុងទូរសព្ទ អនុញ្ញាតឱ្យ bot នេះប្រើក្នុង Telegram រួចព្យាយាមម្តងទៀត។",
   ],
   offline: ["No connection. Check your internet and try again.", "គ្មានអ៊ីនធឺណិត។ សូមពិនិត្យ រួចព្យាយាមម្តងទៀត។"],
   failed: ["The report could not be sent. Try again.", "មិនអាចផ្ញើរបាយការណ៍បានទេ។ សូមព្យាយាមម្តងទៀត។"],
