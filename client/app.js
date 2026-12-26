@@ -338,7 +338,7 @@ $("locate").addEventListener("click", async () => {
 // Shows what the PDF will be called.
 function showFileName() {
   const [date, project, title, number] = [fields.date, fields.project, fields.title, fields.number].map((el) => el.value.trim());
-  $("file-name").textContent = fileName({ date, project, title: title || t("title"), number }, $("suffix").value);
+  $("file-name").textContent = fileName({ date, project, title, number }, $("suffix").value);
 }
 
 // ---- Signatures ----

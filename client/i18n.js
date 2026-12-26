@@ -311,6 +311,7 @@ const STRINGS = {
   signHere: ["Signature and date", "ហត្ថលេខា និងកាលបរិច្ឆេទ"],
   signed: [(time) => `Signed ${time}`, (time) => `បានចុះហត្ថលេខា ${time}`],
   continued: [(heading) => `${heading} (continued)`, (heading) => `${heading} (ត)`],
+  projectNamed: [(name) => `Project: ${name}`, (name) => `គម្រោង៖ ${name}`],
   reportNumber: [(n) => `No. ${n}`, (n) => `លេខ ${n}`],
   photoNumber: [(n) => `Photo ${n}`, (n) => `រូបថតទី${khmerDigits(n)}`],
   pageNumber: [(i, n) => `Page ${i} of ${n}`, (i, n) => `ទំព័រទី${khmerDigits(i)} នៃ ${khmerDigits(n)}`],

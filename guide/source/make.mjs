@@ -1,8 +1,9 @@
-// Makes the full guide: every screen of the app, cropped, on one page in Khmer, for A4 and for A3 paper.
+// Makes the full guide in Khmer, two pages like an open book: every screen of the app, cropped, on the left, and on the
+// right what the finished report looks like (pages.mjs). For A3 paper across, and for two sheets of A4.
 //
 //   node guide/source/make.mjs <folder>
 //
-// The bot sends the same page as a picture, public/guide.jpg.
+// The bot sends the same pages as pictures, public/guide.jpg and public/report.jpg.
 //
 // It takes its pictures from the real app, with the made-up report of the posters. They go to <folder>.
 // <folder>/canvas/project gets the same page for the design canvas on claude.ai. There the pictures
@@ -10,7 +11,8 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { withPhone } from "../../poster/source/phone.mjs";
-import { canvasPage, finger, logo, print, qrCode, saveForChat } from "../../poster/source/sheet.mjs";
+import { canvasPage, finger, logo, printBook, qrCode, saveForChat, spread } from "../../poster/source/sheet.mjs";
+import { PAGES, reportPage, takePage } from "./pages.mjs";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const folder = process.argv[2];
@@ -210,7 +212,7 @@ await withPhone(async (open, browser) => {
     });
   }
 
-  await Promise.all([pictures(report), pictures(chat), pictures(photos), pictures(onePhoto), pictures(signatures), pictures(sending)]);
+  await Promise.all([pictures(report), pictures(chat), pictures(photos), pictures(onePhoto), pictures(signatures), pictures(sending), ...Object.keys(PAGES).map((name) => takePage(open, name, folder))]);
 
   const symbols = read("../../public/index.html");
   const icon = (name) => {
@@ -252,11 +254,11 @@ ${taps[cell.name] ? finger(taps[cell.name][0] * WIDTH + EDGE, taps[cell.name][1]
 </div>`;
 
   const urls = JSON.parse(read("../../poster/source/urls.json"));
-  writeFileSync(`${folder}/canvas/project/Guide.dc.html`, canvasPage("km", TITLE, design((name) => urls[name])));
-  await print(browser, {
-    language: "km", title: TITLE, file: "guide/photo-report-guide-khmer",
-    design: design((name) => `data:image/png;base64,${readFileSync(`${folder}/${name}.png`).toString("base64")}`),
-  });
+  const online = (name) => urls[name];
+  writeFileSync(`${folder}/canvas/project/Guide.dc.html`, canvasPage("km", TITLE, spread(design(online), reportPage(online)), 1588));
+  const file = (type, ending) => (name) => `data:image/${type};base64,${readFileSync(`${folder}/${name}.${ending}`).toString("base64")}`;
+  await printBook(browser, { language: "km", title: TITLE, file: "guide/photo-report-guide-khmer", folder, left: design(file("png", "png")), right: reportPage(file("jpeg", "jpg")) });
 
-  await saveForChat(browser, "guide/photo-report-guide-khmer.png", "public/guide.jpg");
+  const site = fileURLToPath(new URL("../../public/", import.meta.url));
+  await Promise.all([["page-1", "guide"], ["page-2", "report"]].map(([page, name]) => saveForChat(browser, `${folder}/${page}.png`, `${site}${name}.jpg`)));
 });

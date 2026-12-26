@@ -16,8 +16,9 @@ export function makePdf({ language, title, project, number, location, author, ov
   const words = translator(language);
   const [year, month, day] = report.date.split("-").map(Number);
   const date = year ? words("longDate", year, month, day) : "";
-  // With signature lines, the author stands there instead.
-  const about = joined(number && words("reportNumber", number), location, date, !sign && author && words("preparedBy", author));
+  // The date is at the bottom of the pages, but not on the cover. With signature lines, the author stands there instead.
+  const about = (...day) => joined(number && words("reportNumber", number), location, ...day, !sign && author && words("preparedBy", author));
+  const projectLine = project && words("projectNamed", project);
   const signer = ([key, role]) => {
     const signature = report.signatures[key];
     return {
@@ -26,9 +27,9 @@ export function makePdf({ language, title, project, number, location, author, ov
     };
   };
   return createPdf({
-    paper: report.paper, perPage: Number(report.perPage), title, details: joined(project, about), summary: overview, date, logos, headings,
+    paper: report.paper, perPage: Number(report.perPage), title, details: joined(projectLine, about()), summary: overview, date, logos, headings,
     file: fileName({ date: report.date, project, title, number }, report.suffix ?? "").replace(/\.pdf$/, ""),
-    cover: report.cover === undefined ? undefined : { photo: report.cover, project, about },
+    cover: report.cover === undefined ? undefined : { photo: report.cover, project: projectLine, about: about(date) },
     signers: sign ? Object.entries(ROLES).map(signer) : [],
     photos: photos.map(({ taken, place, ...photo }) => (stamp ? { ...photo, taken: formatTaken(taken), place: formatPlace(place) } : photo)),
     labels: {

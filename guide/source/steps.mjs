@@ -4,9 +4,10 @@
 //
 // The bot sends the same page as a picture, public/steps.jpg.
 //
-// The chat is drawn here, because it belongs to Telegram. The other pictures come from the real app, with the made-up
-// report of the posters. They go to <folder>, and <folder>/canvas/project gets the page for the design canvas on claude.ai.
+// The first picture, of the chat, is drawn here, because it belongs to Telegram. The others come from the real app, with
+// the made-up report of the posters. They go to <folder>, and <folder>/canvas/project gets the page for the design canvas on claude.ai.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { withPhone } from "../../poster/source/phone.mjs";
 import { canvasPage, finger, logo, print, qrCode, saveForChat } from "../../poster/source/sheet.mjs";
 
@@ -14,32 +15,27 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const folder = process.argv[2];
 const TITLE = "Photo Report in three steps, Khmer";
 const LEFT = 44, EDGE = 4, HEIGHT = 276; // of the pictures, on the page
-const WIDE = 446, HALF = 213;
+const WIDTH = 213, GAP = 12;
 
+// The button of the app that opens the saved projects
+const FOLDER = `<span style="display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 50%; background: #ffffff; vertical-align: middle"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#12140f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${/<symbol id="i-folder" viewBox="0 0 24 24">(.*?)<\/symbol>/.exec(read("../../public/index.html"))[1].replace(/<(\w+)([^>]*)\/>/g, "<$1$2></$1>")}</svg></span>`;
+
+// Each step has two pictures, with a finger on what to tap.
 const STEPS = [
-  { words: "ផ្ញើរូបថតទៅ bot", more: "អក្សរក្រោមរូបថត<br>ក្លាយជាការពិពណ៌នា", pictures: [{ name: "send", width: WIDE }] },
-  { words: "ចុចលើគម្រោង", more: "AI សរសេរការពិពណ៌នាដែលខ្វះ", pictures: [{ name: "project", width: WIDE }] },
-  { words: "ពិនិត្យ រួចផ្ញើ", more: "ចុច បង្កើត PDF<br>រួចចុច ផ្ញើ", pictures: [{ name: "check", width: HALF }, { name: "pdf", width: HALF }] },
+  { words: "ចុច Report<br>រួចថតរូប", more: "ឬផ្ញើរូបថតទៅ bot<br>ក្នុងការជជែក", pictures: ["report", "photos"] },
+  { words: "បញ្ចូលចំណងជើង", more: `ចុច ${FOLDER} រួចជ្រើសរើស<br>គម្រោង`, pictures: ["title", "project"] },
+  { words: "ពិនិត្យ រួចផ្ញើ", more: "ចុច បង្កើត PDF<br>រួចចុច ផ្ញើ", pictures: ["check", "pdf"] },
 ];
 
-const jpeg = (name) => `data:image/jpeg;base64,${readFileSync(new URL(`../../poster/source/site/${name}.jpg`, import.meta.url)).toString("base64")}`;
-const album = (width) => `<div style="justify-self: end; width: ${width}px; border-radius: 20px 20px 6px 20px; overflow: hidden; background: #fff">
-<div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px">${["columns", "bricks", "building"].map((name) => `<img alt="" src="${jpeg(name)}" style="display: block; width: 100%; aspect-ratio: 1; object-fit: cover">`).join("")}</div>`;
-
-// What stands in the chat, and what the finger is on
-const CHATS = {
-  send: `<div style="display: grid; align-content: space-between; height: 100%">
-${album(330)}<p style="margin: 0; padding: 7px 14px 9px; font-size: 19px; font-weight: 600">សសរ ជាន់ទី ៣</p></div>
-<div style="display: grid; grid-template-columns: 1fr auto; gap: 8px">
-<div style="display: flex; align-items: center; justify-content: space-between; height: 56px; padding: 0 8px 0 20px; border-radius: 28px; background: #fff; color: #5b6055; font-size: 18px">សារ
-<b id="tap" style="display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: #eef0ea; color: #12140f"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.5l-8.3 8.3a5 5 0 0 1-7-7l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/></svg></b></div>
-<b style="display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: #c8f423"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 4L3 11l6.5 2.5L12 20z"/><path d="M9.5 13.5L21 4"/></svg></b></div></div>`,
-  project: `<div style="display: grid; align-content: center; height: 100%">
-<div style="width: 370px; padding: 16px 18px 18px; border-radius: 20px 20px 20px 6px; background: #fff">
-<p style="margin: 0 0 12px; font-size: 21px; line-height: 1.6; font-weight: 700">រូបថត 3 រួចរាល់ហើយ។<br>តើរបាយការណ៍សម្រាប់គម្រោងណា?</p>
-${["Riverside Tower", "Market Street School"].map((name, i) => `<b ${i ? "" : 'id="tap"'} style="display: grid; place-items: center; height: 50px; margin-top: 8px; border-radius: 16px; background: #12140f; color: #c8f423; font-size: 20px">${name}</b>`).join("")}
-</div></div>`,
-};
+// The bottom of the chat, with the button that opens the app
+const CHAT = `<div style="display: grid; align-content: space-between; height: 100vh; box-sizing: border-box; padding: 26px 20px 24px">
+<div style="width: 300px; border-radius: 26px 26px 26px 8px; overflow: hidden; background: #fff">
+<div style="display: grid; place-items: center; height: 150px; background: #c8f423">${logo(96)}</div>
+<p style="margin: 0; padding: 14px 20px 18px; font-size: 24px; line-height: 1.6; font-weight: 700">ថតរូប ទទួល PDF</p></div>
+<div style="display: flex; align-items: center; gap: 10px">
+<b id="tap" style="flex: none; display: flex; align-items: center; gap: 10px; height: 68px; padding: 0 24px 0 20px; border-radius: 34px; background: #12140f; color: #c8f423; font-size: 27px"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>Report</b>
+<span style="flex: 1; height: 68px; padding: 0 22px; border-radius: 34px; background: #fff; color: #5b6055; font-size: 24px; line-height: 68px">សារ</span></div>
+</div>`;
 
 await withPhone(async (open, browser) => {
   mkdirSync(`${folder}/canvas/project`, { recursive: true });
@@ -53,27 +49,56 @@ await withPhone(async (open, browser) => {
     await page.screenshot({ path: `${folder}/steps-${name}.png` });
   }
 
-  async function chat(name, across) {
+  const HIGH = Math.round((390 * HEIGHT) / WIDTH); // of the phone, so that its whole screen is in the picture
+  const phone = async () => {
     const page = await open("km");
-    await page.setViewportSize({ width: 480, height: Math.round((480 * HEIGHT) / WIDE) });
-    await page.evaluate((html) => { document.body.innerHTML = `<div style="height: 100vh; box-sizing: border-box; padding: 14px 18px">${html}</div>`; }, CHATS[name]);
-    await shoot(page, name, "#tap", across);
+    await page.setViewportSize({ width: 390, height: HIGH });
+    return page;
+  };
+
+  async function chat() {
+    const page = await phone();
+    await page.evaluate((html) => { document.body.innerHTML = html; }, CHAT);
+    await shoot(page, "report", "#tap", [0.62, 0.66]);
   }
 
-  // The photos of the chat go into the app, as with the button in Telegram.
   async function app() {
-    const page = await open("km");
-    await page.setViewportSize({ width: 390, height: Math.round((390 * HEIGHT) / HALF) });
-    await page.evaluate(() => postMessage({ kind: "chat", project: 1 }, "*"));
-    await page.locator(".ask button").first().click(); // a new report
-    await page.waitForFunction(() => document.querySelectorAll(".thumb").length === 3 && !document.querySelector("#submit").disabled);
+    const page = await phone();
+    // Only the owner sees one of them, and the other one counts reports that are not in the pictures.
+    // Nothing shows below the bar at the bottom.
+    await page.addStyleTag({ content: `#open-members, #other-count { display: none !important; }
+      body::after { content: ""; position: fixed; z-index: 1; right: 0; bottom: 0; left: 0; height: 30px; background: var(--page); }
+      .photos ~ :not(.bar) { visibility: hidden; }` });
+    await page.locator("#open-drafts").click();
+    await page.locator("#new-draft").click();
+    await page.waitForFunction(() => !document.querySelector("#form").hidden && !document.querySelector(".thumb"));
+    await page.setInputFiles("#picker", ["columns", "bricks"].map((name) => fileURLToPath(new URL(`../../poster/source/site/${name}.jpg`, import.meta.url))));
+    await page.waitForFunction(() => document.querySelectorAll(".thumb").length === 2 && !document.querySelector("#submit").disabled);
+    const words = page.locator("#photos textarea");
+    await words.nth(0).fill("សសរ");
+    await words.nth(1).fill("រៀបឥដ្ឋ");
+    await page.evaluate(() => document.querySelectorAll("#groups input:checked").forEach((group) => group.click())); // the project brings its group
+    await page.locator("h2").first().click();
+    await page.locator("#add").evaluate((e) => scrollBy(0, e.getBoundingClientRect().bottom - innerHeight + 124));
+    await shoot(page, "photos", ".camera", [0.66, 0.6]);
+    await page.locator("#title").fill("វឌ្ឍនភាពប្រចាំសប្តាហ៍");
+    await page.locator("#project").fill("");
+    const later = await page.addStyleTag({ content: ".photos { visibility: hidden; }" }); // the bar would cut it
+    await page.evaluate(() => { document.activeElement.blur(); scrollTo(0, 0); });
+    await shoot(page, "title", "#open-projects", [0.86, 0.86]);
+    await later.evaluate((style) => style.remove());
+    await page.locator("#open-projects").click();
+    await page.locator("#project-list li").nth(1).waitFor();
+    await shoot(page, "project", "#project-list li:last-child", [0.6, 0.6]);
+    await page.locator("#project-list li:last-child .use").click();
+    await page.locator("#form").waitFor();
     await page.locator(".photos").evaluate((e) => scrollBy(0, e.getBoundingClientRect().top));
-    await shoot(page, "check", "#submit", [0.62, 0.62]);
+    await shoot(page, "check", "#submit", [0.72, 0.6]);
     await page.locator("#submit").click();
     await page.waitForFunction(() => [...document.querySelectorAll("#sheets img")].some((img) => img.naturalWidth));
     await shoot(page, "pdf", "#send", [0.62, 0.62]);
   }
-  await Promise.all([chat("send", [0.7, 0.7]), chat("project", [0.88, 0.62]), app()]);
+  await Promise.all([chat(), app()]);
 
   const design = (src) => `<div style="position: relative; width: 794px; height: 1123px; box-sizing: border-box; overflow: hidden; background: #c8f423; color: #12140f; font-family: 'Kantumruy Pro', 'Noto Sans Khmer', Arial, sans-serif">
 <div style="position: absolute; left: ${LEFT}px; top: 28px; width: 320px">
@@ -96,10 +121,10 @@ ${STEPS.map(({ words, more, pictures }, i) => `<div style="position: absolute; l
 <h2 style="margin: 0; font-size: 31px; line-height: 1.5; font-weight: 700">${words}</h2>
 <p style="margin: 0; font-size: 19px; line-height: 1.6; font-weight: 500">${more}</p>
 </div>
-<div style="display: flex; gap: ${WIDE + EDGE * 2 - (HALF + EDGE * 2) * 2}px">
-${pictures.map(({ name, width }) => `<div style="position: relative; width: ${width}px; height: ${HEIGHT}px; padding: ${EDGE}px; background: #12140f; border-radius: 26px">
-<img src="${src(`steps-${name}`)}" alt="${words}" style="display: block; width: ${width}px; height: ${HEIGHT}px; border-radius: 22px">
-${finger(taps[name][0] * width + EDGE, taps[name][1] * HEIGHT + EDGE, 52)}
+<div style="display: flex; gap: ${GAP}px">
+${pictures.map((name) => `<div style="position: relative; width: ${WIDTH}px; height: ${HEIGHT}px; padding: ${EDGE}px; background: #12140f; border-radius: 26px">
+<img src="${src(`steps-${name}`)}" alt="${words.replace("<br>", " ")}" style="display: block; width: ${WIDTH}px; height: ${HEIGHT}px; border-radius: 22px">
+${finger(taps[name][0] * WIDTH + EDGE, taps[name][1] * HEIGHT + EDGE, 50)}
 </div>`).join("\n")}
 </div>
 </div>`).join("\n")}
@@ -111,5 +136,5 @@ ${finger(taps[name][0] * width + EDGE, taps[name][1] * HEIGHT + EDGE, 52)}
     language: "km", title: TITLE, file: "guide/photo-report-steps-khmer",
     design: design((name) => `data:image/png;base64,${readFileSync(`${folder}/${name}.png`).toString("base64")}`),
   });
-  await saveForChat(browser, "guide/photo-report-steps-khmer.png", "public/steps.jpg");
+  await saveForChat(browser, fileURLToPath(new URL("../photo-report-steps-khmer.png", import.meta.url)), fileURLToPath(new URL("../../public/steps.jpg", import.meta.url)));
 });

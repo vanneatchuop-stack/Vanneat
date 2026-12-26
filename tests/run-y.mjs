@@ -141,7 +141,7 @@ await page.locator('#languages [value=en]').check();
 await page.fill('#number', 'Y-2');
 await send();
 const pdfs = sent.map((m) => m.name).filter((name) => name?.endsWith('.pdf'));
-ok('nor is the other one, once it is sent', eq(pdfs, ['2026-12-24 Market Street School គ្រឹះអគារ Y-1.pdf', '2026-12-25 Riverside Tower Rebar on level 3 Y-2.pdf']), pdfs.join());
+ok('nor is the other one, once it is sent', eq(pdfs, ['2026-12-24 Market Street School Photo report Y-1.pdf', '2026-12-25 Riverside Tower Rebar on level 3 Y-2.pdf']), pdfs.join());
 
 // Sent reports: opening one keeps what is on the screen
 await page.click('#again');

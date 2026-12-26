@@ -1,0 +1,80 @@
+// The right page of the guide: what the finished report looks like. Its pictures are real pages, as the app shows them
+// before a report is sent, in Khmer.
+import { writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const MORE = [["rebar", "ដែកកម្រាល"], ["column", "សសរបេតុង"], ["wall", "ជញ្ជាំង"], ["pipe", "បំពង់ទឹក"]];
+
+// What to choose in the app for each picture. plain leaves out the headings and before and after, so that the page is full.
+export const PAGES = {
+  report: {},
+  cover: { cover: true },
+  two: { perPage: 2 },
+  eight: { more: 4, perPage: 8, plain: true },
+  landscape: { more: 2, perPage: 6, plain: true, paper: "landscape" },
+};
+
+// Saves the first page of such a report as <folder>/page-<name>.jpg.
+export async function takePage(open, name, folder) {
+  const { cover, more = 0, paper = "portrait", perPage = 4, plain } = PAGES[name];
+  const page = await open("km");
+  const before = await page.locator(".thumb").count();
+  if (plain) {
+    while (await page.locator("#photos .head .drop").count()) await page.locator("#photos .head .drop").first().click();
+    await page.locator("#photos .before .join").click();
+  }
+  if (more) {
+    await page.setInputFiles("#picker", MORE.slice(0, more).map(([file]) => fileURLToPath(new URL(`../../mockup/site-photos/${file}.jpg`, import.meta.url))));
+    await page.waitForFunction((n) => document.querySelectorAll(".thumb").length === n && !document.querySelector("#submit").disabled, before + more);
+    for (const [i, [, caption]] of MORE.slice(0, more).entries()) await page.locator("#photos li:not(.head) textarea").nth(before + i).fill(caption);
+  }
+  await page.locator("#more summary").click();
+  await page.locator(`#paper [value=${paper}]`).check({ force: true });
+  await page.locator(`#per-page [value="${perPage}"]`).check({ force: true });
+  if (cover) await page.locator("#cover").check();
+  await page.locator("#submit").click();
+  await page.waitForFunction(() => document.querySelector("#sheets img")?.naturalWidth);
+  const jpeg = await page.evaluate(async () => {
+    const bytes = new Uint8Array(await (await fetch(document.querySelector("#sheets img").src)).arrayBuffer());
+    let text = "";
+    for (const byte of bytes) text += String.fromCharCode(byte);
+    return btoa(text);
+  });
+  writeFileSync(`${folder}/page-${name}.jpg`, Buffer.from(jpeg, "base64"));
+}
+
+// The points on the large page, in parts of its width and height, and what they are.
+const POINTS = [
+  { x: 0.385, y: 0.05, words: "ចំណងជើង គម្រោង<br>លេខ និងទីតាំង" },
+  { x: 0.605, y: 0.063, words: "ឡូហ្គោរបស់អ្នក" },
+  { x: 0.2, y: 0.124, words: "ចំណងជើងរង" },
+  { x: 0.725, y: 0.345, words: "ព្រួញ អក្សរ និងរូបភាព<br>លើរូបថត" },
+  { x: 0.365, y: 0.402, words: "ការពិពណ៌នា ម៉ោង<br>និងទីតាំងថតរូប" },
+  { x: 0.498, y: 0.6, words: "មុន និងក្រោយ" },
+  { x: 0.375, y: 0.9, words: "ហត្ថលេខា" },
+  { x: 0.4, y: 0.965, words: "ឈ្មោះឯកសារ ទំព័រ<br>និងកាលបរិច្ឆេទ" },
+];
+const CHOICES = [["cover", "ទំព័រក្រប"], ["two", "រូបថត ២"], ["eight", "រូបថត ៨"], ["landscape", "ក្រដាសផ្តេក"]];
+
+const LEFT = 48, WIDTH = 452, SMALL = 168; // of the large page, and the height of the small ones
+const A4 = Math.SQRT2;
+const point = (i, style) => `<span style="${style}; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; box-sizing: border-box; border: 2px solid #12140f; border-radius: 50%; background: #c8f423; color: #12140f; font-size: 18px; line-height: 1; font-weight: 700">${"១២៣៤៥៦៧៨"[i]}</span>`;
+
+// The page, 794 by 1123. src(name) is the address of a picture.
+export const reportPage = (src) => `<div style="position: relative; width: 794px; height: 1123px; box-sizing: border-box; overflow: hidden; background: #12140f; color: #ffffff; font-family: 'Kantumruy Pro', 'Noto Sans Khmer', Arial, sans-serif">
+<div style="position: absolute; left: ${LEFT}px; top: 24px; right: 40px; display: flex; align-items: center; justify-content: space-between">
+<h1 style="margin: 0; font-size: 78px; line-height: 1.5; font-weight: 700; white-space: nowrap">របាយការណ៍</h1>
+<p style="margin: 0; padding: 0 22px; border-radius: 20px; background: #c8f423; color: #12140f; font-size: 46px; line-height: 1.5; font-weight: 700">PDF</p>
+</div>
+<div style="position: absolute; left: ${LEFT}px; top: 162px; width: ${WIDTH}px; height: ${Math.round(WIDTH * A4)}px; box-shadow: 10px 10px 0 #c8f423">
+<img src="${src("page-report")}" alt="ទំព័រមួយនៃរបាយការណ៍ PDF" style="display: block; width: 100%; height: 100%">
+${POINTS.map(({ x, y }, i) => point(i, `position: absolute; left: ${(x * WIDTH - 15).toFixed(1)}px; top: ${(y * WIDTH * A4 - 15).toFixed(1)}px`)).join("\n")}
+</div>
+<div style="position: absolute; left: ${LEFT + WIDTH + 34}px; top: 162px; right: 24px; height: ${Math.round(WIDTH * A4)}px; display: flex; flex-direction: column; justify-content: space-between">
+${POINTS.map(({ words }, i) => `<div style="display: flex; align-items: flex-start; gap: 12px">${point(i, "flex: none")}<p style="margin: 0; font-size: 19px; line-height: 1.6; font-weight: 500">${words}</p></div>`).join("\n")}
+</div>
+<h2 style="position: absolute; left: ${LEFT}px; top: 832px; margin: 0; color: #c8f423; font-size: 25px; line-height: 1.6; font-weight: 700">អ្នកអាចជ្រើសរើស</h2>
+<div style="position: absolute; left: ${LEFT}px; right: 40px; top: 882px; display: flex; justify-content: space-between">
+${CHOICES.map(([name, words]) => `<div style="display: flex; flex-direction: column; gap: 5px"><img src="${src(`page-${name}`)}" alt="${words}" style="display: block; width: ${Math.round(name === "landscape" ? SMALL * A4 : SMALL / A4)}px; height: ${SMALL}px"><p style="margin: 0; font-size: 17px; line-height: 1.6; font-weight: 500">${words}</p></div>`).join("\n")}
+</div>
+</div>`;

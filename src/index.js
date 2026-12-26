@@ -2,7 +2,7 @@ import { fileName } from "../shared/file-name.js";
 import { suggestCaption } from "./caption.js";
 import { askToSign, canReach, checkedReport, withdraw } from "./checks.js";
 import { directory } from "./directory.js";
-import { ALL, sendGuide, STEPS } from "./guide.js";
+import { BOOK, sendGuide, STEPS } from "./guide.js";
 import { collect, forget, imageIn, inbox } from "./inbox.js";
 import { botName, captionOf, fullName, pdfFile, post, storedPdf, telegram } from "./telegram.js";
 import { readUpload } from "./upload.js";
@@ -95,14 +95,14 @@ async function greet(env, message, origin) {
   const [, command] = /^\/(start|help)\b/.exec(text ?? "") ?? [];
   if (command === "start") await sendGuide(env, chat.id, STEPS, `${reply}\n\n${SEND_PHOTOS}`, appButtons(origin, true), origin);
   else if (command === "help") {
-    await sendGuide(env, chat.id, STEPS, "A report in three steps\nរបាយការណ៍ក្នុង ៣ ជំហាន", null, origin);
-    await sendGuide(env, chat.id, ALL, EVERYTHING, appButtons(origin), origin);
+    await sendGuide(env, chat.id, STEPS, "A report in three steps\nរបាយការណ៍ក្នុង ៣ ជំហាន", appButtons(origin), origin);
+    await sendGuide(env, chat.id, BOOK, EVERYTHING, appButtons(origin), origin);
   } else await telegram(env, "sendMessage", { chat_id: chat.id, text: reply, reply_markup: appButtons(origin, true) });
 }
 
-const SEND_PHOTOS = "Or send your photos here, as in the picture. /help shows more.\n" +
-  "ឬផ្ញើរូបថតមកទីនេះ ដូចក្នុងរូបភាព។ វាយ /help ដើម្បីមើលបន្ថែម។";
-const EVERYTHING = "Everything that the app can do\nមុខងារទាំងអស់របស់កម្មវិធី";
+const SEND_PHOTOS = "Or send your photos here, and the bot makes a report with them. /help shows more.\n" +
+  "ឬផ្ញើរូបថតមកទីនេះ ហើយ bot នឹងបង្កើតរបាយការណ៍ជាមួយវា។ វាយ /help ដើម្បីមើលបន្ថែម។";
+const EVERYTHING = "Everything that the app can do, and a sample report\nមុខងារទាំងអស់របស់កម្មវិធី និងគំរូរបាយការណ៍";
 
 const appButtons = (origin, withGuide = false) => ({
   inline_keyboard: [
@@ -114,7 +114,7 @@ const appButtons = (origin, withGuide = false) => ({
 async function buttonTapped(env, query, origin) {
   if (!["guide", "forget"].includes(query.data)) return ownerDecides(env, query, origin);
   if (query.data === "forget") await forget(env, query);
-  else if (await mayUse(env, query.from)) await sendGuide(env, query.from.id, ALL, EVERYTHING, appButtons(origin), origin);
+  else if (await mayUse(env, query.from)) await sendGuide(env, query.from.id, BOOK, EVERYTHING, appButtons(origin), origin);
   await telegram(env, "answerCallbackQuery", { callback_query_id: query.id });
 }
 
@@ -380,7 +380,7 @@ async function report(request, env, user, access) {
   const form = new FormData();
   form.set("chat_id", String(user.id));
   form.set("document", pdfFile(pdf), fileName(info, suffix));
-  if (checker) form.set("caption", `${words}\n\nWaiting for ${checker.name} to sign.\nរង់ចាំ ${checker.name} ចុះហត្ថលេខា។`);
+  form.set("caption", checker ? `${words}\n\nWaiting for ${checker.name} to sign.\nរង់ចាំ ${checker.name} ចុះហត្ថលេខា។` : words);
   let fileId;
   try {
     fileId = (await telegram(env, "sendDocument", form)).document.file_id;

@@ -78,13 +78,13 @@ await page.fill('#date', '2026-12-25');
 await page.check('[value=km]');
 await page.fill('#project', 'អគារមាត់ទន្លេ');
 pages = await send3();
-ok('Khmer', pages.length === 2 && pages.every((sheet) => sheet.words.length === 3 && sheet.words.every(({ y }) => near(y, sheet.words[0].y)) && /^2026-12-25 អគារមាត់ទន្លេ Opening day 001$/.test(texts(sheet)[0]) && /ធ្នូ/.test(texts(sheet)[2])), JSON.stringify(pages.map(texts)));
+ok('Khmer', pages.length === 2 && pages.every((sheet) => sheet.words.length === 3 && sheet.words.every(({ y }) => near(y, sheet.words[0].y)) && texts(sheet)[0] === '2026-12-25 Opening day 001' && /ធ្នូ/.test(texts(sheet)[2])), JSON.stringify(pages.map(texts)));
 ok('drawn in the same places', pages.every(({ drawn, width }) => drawn.length === 3 && near(drawn[0][0], 30, 2) && near(drawn[1][0] + drawn[1][1], width, 4) && near(drawn[2][1], width - 30, 3)), JSON.stringify(pages.map(({ drawn }) => drawn)));
 const pictures = (await PDFDocument.load(last().buf)).getPages()
   .map(({ node }) => node.Resources().lookup(PDFName.of('XObject')).entries().map(([, ref]) => String(ref)));
-ok('the same picture of the name and the date on every page', pictures[0].filter((ref) => pictures[1].includes(ref)).length === 2, JSON.stringify(pictures));
+ok('the same picture of the date on every page', pictures[0].filter((ref) => pictures[1].includes(ref)).length === 1, JSON.stringify(pictures));
 
-// Long names: two lines, smaller letters, and at last without some letters in the middle
+// Long names: two lines, and smaller letters for wide ones
 await page.check('[value=en]');
 await page.check('[value=portrait]');
 const long = async (project, title, number, suffix) => {
@@ -95,14 +95,12 @@ const long = async (project, title, number, suffix) => {
   return { name, text: name.map(({ text }) => text).join(' '), fits: name.every(({ right, y }) => right < words[at].left - 10 && y > 14 && y < 42), size: Math.round(name[0].size * 10) / 10, drawn };
 };
 const two = await long('Riverside Tower, building B and the car park', 'Weekly progress of the drainage', '012', '_CVN');
-ok('two lines', two.name.length === 2 && two.size === 8 && two.fits && `${two.text}.pdf` === last().name, JSON.stringify(two));
-const small = await long('Riverside Tower, building B and the car park on the east side', 'Weekly progress of the drainage and the roof', '012', '_CVN');
-ok('smaller letters', small.name.length === 2 && small.size === 7 && small.fits && `${small.text}.pdf` === last().name, JSON.stringify(small));
-const short = await long('Riverside Tower, building B and the car park on the east side', 'Weekly progress of the structural works, the drainage and the electrical installations of the second phase', 'RT-B-2026-0012', '_CVN');
-ok('shortened in the middle', short.name.length === 2 && short.size === 6 && short.fits && /^2026-12-25 Riverside Tower.*… .*RT-B-2026-0012_CVN$/.test(short.text), JSON.stringify(short));
+ok('two lines', two.name.length === 2 && two.size === 8 && two.fits && `${two.text}.pdf` === last().name && last().name === '2026-12-25 Riverside Tower, building B and the car park 012_CVN.pdf', JSON.stringify([two, last().name]));
+const small = await long('W'.repeat(27), 'M'.repeat(17), '012', '_CVN');
+ok('smaller letters', small.name.length === 2 && small.size < 8 && small.fits && small.text.replaceAll(' ', '') === last().name.replace('.pdf', '').replaceAll(' ', ''), JSON.stringify(small));
 await page.check('[value=km]');
 const khmer = await long('អគាររីវើសាយ', 'ការត្រួតពិនិត្យគុណភាពការងារសាងសង់អគារពាណិជ្ជកម្ម', '012', '_CVN');
-ok('a long name in Khmer', khmer.name.length === 2 && khmer.fits && khmer.drawn.length === 3 && khmer.drawn[0][1] < khmer.drawn[1][0] - 10, JSON.stringify(khmer.drawn));
+ok('a name without the Khmer words that Telegram would break', khmer.text === '2026-12-25 Photo report 012_CVN' && last().name === '2026-12-25 Photo report 012_CVN.pdf' && last().caption === 'ការត្រួតពិនិត្យគុណភាពការងារសាងសង់អគារពាណិជ្ជកម្ម\nអគាររីវើសាយ  |  012' && khmer.fits, JSON.stringify([khmer, last().caption]));
 
 // The symbols for the two kinds of paper show the places of the photos.
 const places = () => page.evaluate(() => [...document.querySelectorAll('#paper .places')].map((path) => {

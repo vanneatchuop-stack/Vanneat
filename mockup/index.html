@@ -122,7 +122,7 @@ section h2+p{margin:-6px 0 12px;color:var(--dim)}
 
   function showMessage({ to, group, title, line }, words = []) {
     $("where").textContent = to ? `The message to ${to}` : group ? `The message in ${group}` : "The message in your chat";
-    $("caption").textContent = [...(to || group ? [title, line] : []), ...words].filter(Boolean).join("\n");
+    $("caption").textContent = [title, line, ...words].filter(Boolean).join("\n");
   }
 
   const goesBack = new Map(); // whether the app on a phone shows Telegram's back button

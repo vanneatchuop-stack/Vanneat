@@ -24,7 +24,7 @@ done
 (cd "$PROJECT" && npm run --silent build -- --log-level=error) || exit 1
 "$PROJECT/node_modules/.bin/esbuild" project/client/raster.js --bundle --global-name=R --format=iife --outfile=raster.js --allow-overwrite --log-level=error || exit 1
 
-NODE=$(npx --yes -p node@22 which node) || exit 1
+NODE="${NODE:-$(npx --yes -p node@22 which node)}" || exit 1
 run() { # run <name> <file> [options]
   "$NODE" --no-warnings --import ./hook.mjs "${@:2}" >"$1.log" 2>&1 || echo "FAIL $1 stopped early" >>"$1.log"
 }

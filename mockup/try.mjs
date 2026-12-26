@@ -1,15 +1,17 @@
 // Tries the built mock-up in Chrome, under the rules that a published page has to follow.
 //
-//   python3 mockup/build.py /tmp/mockup && node mockup/try.mjs /tmp/mockup
+//   python3 mockup/build.py /tmp/mockup && node mockup/try.mjs /tmp/mockup [helping returning ...]
 //
-// Pictures of it go to /tmp/mockup-pictures.
+// With names of functions, only those run. Pictures of it go to /tmp/mockup-pictures. What it loads from the internet
+// stays in /tmp/mockup-outside for the next time.
+import { createHash } from "node:crypto";
 import http from "node:http";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { chromium } from "playwright-core";
 
 const folder = process.argv[2];
-const pictures = `${folder}-pictures`;
-mkdirSync(pictures, { recursive: true });
+const pictures = `${folder}-pictures`, outside = `${folder}-outside`;
+for (const made of [pictures, outside]) mkdirSync(made, { recursive: true });
 const types = { html: "text/html", css: "text/css", js: "text/javascript" };
 const rules = "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:";
 const server = http.createServer((req, res) => {
@@ -26,14 +28,33 @@ const server = http.createServer((req, res) => {
 
 const browser = await chromium.launch({ channel: "chrome" });
 const ok = (name, passed, more = "") => console.log(passed ? "PASS" : "FAIL", name, passed ? "" : more);
+
+// The fonts and pdf.js, for all pages. A slow connection would stop the checks otherwise.
+const loading = new Map(); // address -> file
+async function download(route, file) {
+  const res = await route.fetch({ timeout: 60000 });
+  if (!res.ok()) throw new Error(`${route.request().url()} answers ${res.status()}`);
+  const body = await res.body();
+  writeFileSync(`${file}.type`, res.headers()["content-type"]);
+  writeFileSync(file, body);
+}
+async function load(route) {
+  const url = route.request().url();
+  const file = `${outside}/${createHash("sha256").update(url).digest("hex").slice(0, 16)}`;
+  if (!loading.has(url)) loading.set(url, existsSync(file) ? null : download(route, file));
+  await loading.get(url);
+  await route.fulfill({ path: file, headers: { "content-type": readFileSync(`${file}.type`, "utf8"), "access-control-allow-origin": "*" } });
+}
+
 async function open(options, folded = false) {
   const context = await browser.newContext(options);
+  await context.route(/^https:/, load);
   if (!folded) await context.addInitScript(() => { try { localStorage.setItem("open-parts", '["facts","more"]'); } catch {} }); // as if they were left open
   const page = await context.newPage();
   page.setDefaultTimeout(9000);
   page.on("pageerror", (err) => console.log("FAIL error", err.message));
   page.on("console", (msg) => msg.type() === "error" && console.log("FAIL console", msg.text().slice(0, 200)));
-  await page.goto(`http://localhost:${server.address().port}/`);
+  await page.goto(`http://localhost:${server.address().port}/`, { timeout: 60000 });
   const phone = page.frameLocator("#frame");
   await phone.locator("#form").waitFor();
   await page.waitForSelector("#pages canvas");
@@ -42,6 +63,7 @@ async function open(options, folded = false) {
 }
 
 const computer = { viewport: { width: 1280, height: 860 } };
+const calm = { ...computer, reducedMotion: "reduce" }; // the page does not glide away under the pen
 
 async function writing() {
   const { page, phone, picture } = await open(computer);
@@ -135,7 +157,12 @@ async function sending() {
   await phone.locator("#form").waitFor();
   ok("project fills in the report", (await phone.locator("#project").inputValue()) === "Market Street School" && (await phone.locator("#location").inputValue()) === "Market Street" && (await phone.locator("#logos .logo").count()) === 1);
 
-  // Several groups, and someone else
+  // No group, several groups, and someone else
+  const team = phone.locator("#groups label").nth(1);
+  await team.click();
+  await page.waitForFunction(() => document.querySelector("#where").textContent === "The message in your chat");
+  ok("your own chat has the title too", (await page.textContent("#caption")).split("\n")[1].startsWith("Market Street School"), await page.textContent("#caption"));
+  await team.click();
   await phone.locator("#groups label").nth(0).click();
   await phone.locator("#other").check();
   await page.waitForTimeout(700);
@@ -197,7 +224,7 @@ async function draw(page, phone, name) {
 
 // The AI writes a caption, and someone else signs on their own phone.
 async function helping() {
-  const { page, phone, picture } = await open(computer);
+  const { page, phone, picture } = await open(calm);
   const captions = () => phone.locator("#photos li:not(.head) textarea").evaluateAll((all) => all.map((box) => box.value));
   await phone.locator("#describe").scrollIntoViewIfNeeded();
   await picture("star");
@@ -397,7 +424,9 @@ async function dark() {
 }
 
 // Five at a time: with more of them, the pages wait too long for each other.
-const all = [writing, sending, helping, returning, several, comparing, chatting, around, small, dark];
+const wanted = process.argv.slice(3);
+const all = [writing, sending, helping, returning, several, comparing, chatting, around, small, dark]
+  .filter(({ name }) => !wanted.length || wanted.includes(name));
 await Promise.all(Array.from({ length: 5 }, async () => {
   for (let next = all.shift(); next; next = all.shift()) {
     await next().catch(({ message }) => console.log(`FAIL ${next.name} stopped:`, message.split("\n").slice(0, 3).join(" ")));
