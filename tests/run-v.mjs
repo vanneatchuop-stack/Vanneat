@@ -68,8 +68,8 @@ ok('kept after closing', await page.isChecked('#cover') && await chosen() === 3,
 
 // ---- In the PDF ----
 const caption = (i, text) => page.locator('#photos li:not(.head) textarea').nth(i).fill(text);
-await caption(0, 'Entrance');
-await caption(1, 'ដែកសសរនៅជាន់ទីពីរ');
+await caption(1, 'Entrance');
+await caption(0, 'ដែកសសរនៅជាន់ទីពីរ'); // below a wide photo, where it has one line
 const heading = async (i, text) => { await page.locator('#photos .title:visible').nth(i).click(); await page.keyboard.insertText(text); };
 await heading(0, 'Ground floor');
 await heading(3, 'ជាន់ទីពីរ');
@@ -131,7 +131,7 @@ await page.locator('#reports .copy').first().click();
 await page.waitForSelector('#form:visible');
 ok('a copy has the same cover', await page.isChecked('#cover') && await chosen() === 3 && await boxes.count() === 7, await chosen());
 await page.check('[value=en]');
-for (const query of ['#title', '#checker', '#photos li:not(.head) textarea >> nth=1', '.head textarea >> nth=1']) await page.locator(query).fill('Plain');
+for (const query of ['#title', '#checker', '#photos li:not(.head) textarea >> nth=0', '.head textarea >> nth=1']) await page.locator(query).fill('Plain');
 await page.fill('#number', 'C-8');
 const withCover = await send();
 await page.uncheck('#cover');

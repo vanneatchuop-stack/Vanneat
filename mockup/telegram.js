@@ -1,10 +1,16 @@
-// Stands in for Telegram around the app.
+// Stands in for Telegram around the app. Its address says more: phone.html#theme=dark, and for the phone of the person
+// who checks a report also check=<id of the report> and name=<their name>.
+const addressed = (key) => new URLSearchParams(location.hash.slice(1)).get(key);
 {
   const handlers = {};
   const dark = matchMedia("(prefers-color-scheme: dark)");
   const app = {
-    initData: "sample", initDataUnsafe: { user: { id: 700000000, first_name: "Site", last_name: "supervisor", language_code: "en" } },
-    colorScheme: location.hash === "#dark" || (location.hash !== "#light" && dark.matches) ? "dark" : "light",
+    initData: "sample",
+    initDataUnsafe: {
+      user: addressed("check") ? { id: 700000001, first_name: addressed("name"), language_code: "en" }
+        : { id: 700000000, first_name: "Site", last_name: "supervisor", language_code: "en" },
+    },
+    colorScheme: addressed("theme") ?? (dark.matches ? "dark" : "light"),
     ready() {}, expand() {}, disableVerticalSwipes() {}, isVersionAtLeast: () => true,
     setHeaderColor(color) { parent.postMessage({ kind: "color", color }, "*"); }, setBackgroundColor() {}, setBottomBarColor() {},
     onEvent(name, f) { handlers[name] = f; },

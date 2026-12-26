@@ -3,13 +3,14 @@ import {
 } from "pdf-lib";
 import { drawCover } from "./cover.js";
 import { embedLatin } from "./font.js";
+import { makeFooter } from "./footer.js";
 import { MARGIN, PAPERS, arrange } from "./layout.js";
 import { COLORS, FRAME_WIDTH, LABEL, LINE_WIDTH, edgesOf, letterSize, markPath, markSpace, strokesPath } from "./marks.js";
 import { MUTED, RULE, embed, lineWidth, textBlock } from "./pdf-text.js";
 import { measureLabel, rasterLabel, textWidth } from "./raster.js";
 import { drawUnseen, embedUnseen } from "./unseen.js";
 
-const FOOTER = 16;
+const FOOTER = 16; // room above the margin for the line at the bottom
 const PAD = 6;
 const NUMBER_GAP = 5; // between a photo's number and its caption
 const HEADING_GAP = 5; // between a heading and its photos
@@ -163,14 +164,14 @@ function recorded(page, unseen) {
   };
 }
 
-// report: { paper, perPage, cover: { photo, project, about }, title, details, summary, date, logos,
+// report: { paper, perPage, cover: { photo, project, about }, title, details, summary, date, file, logos,
 // photos: [{ jpeg, caption, taken, place, marks, pair }], headings: [{ at, text }], signers: [{ role, name, signature, signed }],
 // labels: { number(n), page(i, n), contents, summary, continued(heading), before, after, sign } }
-// With a cover, the photo with that index stands large on a page before the others.
+// With a cover, the photo with that index stands large on a page before the others. file is the name at the bottom.
 // A photo with a pair stands beside the next one, as before and after. A heading stands above the photo that
 // has this many others before it. A signature is a list of strokes, and signed says when it was written.
 // Returns { pdf, pages: [{ width, height, steps: [{ name, args, edge }] }] }. preview.js can show the pages.
-export async function createPdf({ paper, perPage, cover, title, details, summary, date, logos, photos, headings, signers, labels }) {
+export async function createPdf({ paper, perPage, cover, title, details, summary, date, file, logos, photos, headings, signers, labels }) {
   const [pageWidth, pageHeight] = PAPERS[paper];
   const fullWidth = pageWidth - MARGIN * 2;
   const bottom = MARGIN + FOOTER;
@@ -184,7 +185,7 @@ export async function createPdf({ paper, perPage, cover, title, details, summary
   const unseen = () => (unseenFont ??= embedUnseen(doc));
   // Text can only be measured once the browser has its font.
   await document.fonts.load("10px Kantumruy", [
-    title, details, summary, date, labels.number(photos.length), labels.page(1, 1), labels.summary, labels.sign, labels.continued(""),
+    title, details, summary, date, file, labels.number(photos.length), labels.page(1, 1), labels.summary, labels.sign, labels.continued(""),
     labels.contents, cover?.project, cover?.about,
     ...signers.flatMap(({ role, name, signed }) => [role, name, signed]), ...photos.map(({ caption }) => caption),
     ...headings.map((heading) => heading.text),
@@ -286,15 +287,15 @@ export async function createPdf({ paper, perPage, cover, title, details, summary
       for (const { cell: { image, marks, words }, x: start, width, photoWidth, joined, second } of boxes) {
         const x = MARGIN + start;
         const beside = photoWidth !== undefined; // the words, and not below the photo
-        const area = photoWidth ?? width;
-        const size = image.scaleToFit(area, height);
-        const left = (area - size.width) * (joined ? 1 : second ? 0 : 0.5); // joined photos touch each other
-        const place = { x: x + left, y: y - (height + size.height) / 2, ...size };
-        page.drawRectangle({ x, y: y - height, width: area, height, color: BACKDROP });
+        const area = beside ? { width: photoWidth, height: height + textHeight } : { width, height }; // for the photo
+        const size = image.scaleToFit(area.width, area.height);
+        const left = (area.width - size.width) * (joined ? 1 : second ? 0 : 0.5); // joined photos touch each other
+        const place = { x: x + left, y: y - (area.height + size.height) / 2, ...size };
+        page.drawRectangle({ x, y: y - area.height, ...area, color: BACKDROP });
         page.drawImage(image, place);
         if (marks?.length) page.inside(place, () => drawMarks(page, marks, inserted, image, place.x, place.y + place.height, place.width));
         if (joined || second) drawTag(page, tags[second ? 1 : 0], place);
-        const [wordsX, wordsY, wordsWidth] = beside ? [x + area, y, width - area] : [x, y - height, width];
+        const [wordsX, wordsY, wordsWidth] = beside ? [x + photoWidth, y, width - photoWidth] : [x, y - height, width];
         const { caption, stamp } = words(wordsWidth);
         await caption.draw(page, wordsX + PAD, wordsY - PAD);
         stamp.draw(page, wordsX + PAD, wordsY - PAD - caption.height);
@@ -330,12 +331,7 @@ export async function createPdf({ paper, perPage, cover, title, details, summary
     });
   }
 
-  // At the bottom of every other page: the date on the left, the page number on the right.
-  const footer = { size: 8, width: fullWidth / 2, color: MUTED };
-  for (const [i, p] of pages.entries()) {
-    if (p === front) continue;
-    await text(body, date, footer).draw(p, MARGIN, MARGIN + 4);
-    await text(body, labels.page(i + 1, pages.length), { ...footer, right: true }).draw(p, MARGIN + fullWidth / 2, MARGIN + 4);
-  }
+  const drawFooter = makeFooter(doc, body, { file, date, widest: labels.page(pages.length, pages.length) }, pageWidth);
+  for (const [i, p] of pages.entries()) if (p !== front) await drawFooter(p, labels.page(i + 1, pages.length));
   return { pdf: await doc.save(), pages };
 }

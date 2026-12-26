@@ -133,7 +133,8 @@ const printed = async () => readPdf(reader, sent.filter((x) => x.buf).at(-1).buf
 const pages = await printed();
 const find = (words) => pages[0].filter((i) => i.text === words)[0];
 ok('on one page', pages.length === 1, pages.length);
-ok('headings above their photos', find('Level 2').y > find('1').y && find('Roof').y > find('5').y && find('Roof').x === find('5').x - 6, JSON.stringify([find('Level 2'), find('1'), find('Roof'), find('5')]));
+ok('headings above their photos', find('Level 2').y > find('1').y && find('Roof').y > find('5').y && find('Roof').x === 30,
+  JSON.stringify([find('Level 2'), find('1'), find('Roof'), find('5')]));
 ok('photos of a pair beside each other', find('1').y === find('2').y && find('3').y === find('4').y && find('1').x < find('2').x, JSON.stringify(['1', '2', '3', '4'].map(find)));
 ok('in the same order', eq(['c', 'd', 'a', 'b', 'f', 'e'].map((words, i) => [find(words).y, find(words).x > find(String(i + 1)).x]), ['1', '2', '3', '4', '5', '6'].map((n) => [find(n).y, true])));
 const details = JSON.parse((await env.dir.report((await env.dir.reports(42, [], Date.now() + 1e4, 1))[0].id)).details);

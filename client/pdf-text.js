@@ -44,18 +44,19 @@ const isBold = (font) => font.name.endsWith("Bold");
 export const lineWidth = (font, text, size) =>
   (isLatin(font, text) ? font.widthOfTextAtSize(text, size) : textWidth(text, { size, bold: isBold(font) }));
 
-// One wrapped paragraph: { height, baseline, draw(page, x, top) }, where baseline is how far its
-// first line stands below the top. The PDF's font only covers Latin characters, so anything
+// One wrapped paragraph: { height, baseline, lines, draw(page, x, top) }, where baseline is how far its
+// first line stands below the top, and lines how many there are. The PDF's font only covers Latin characters, so anything
 // else (such as Khmer) becomes a picture, with its words unseen on top of it.
 function paragraph(doc, font, text, { size, width, color = INK, right }) {
   if (!isLatin(font, text)) {
     const style = { size, width, bold: isBold(font) };
     const { height, baseline, leading, lines } = measureText(text, style);
+    let image; // the same one wherever these words stand
     return {
-      height, baseline,
+      height, baseline, lines: lines.length,
       async draw(page, x, top) {
-        const { png } = await rasterText(text, { ...style, right, color: cssColor(color) });
-        page.drawImage(await embed(doc, png, "image/png"), { x, y: top - height, width, height });
+        image ??= await embed(doc, (await rasterText(text, { ...style, right, color: cssColor(color) })).png, "image/png");
+        page.drawImage(image, { x, y: top - height, width, height });
         for (const [n, line] of lines.entries()) {
           const left = right ? x + width - textWidth(line, style) : x;
           page.unseen(line, { x: left, y: top - baseline - n * leading, size, widthOf: (part) => textWidth(part, style) });
@@ -66,7 +67,7 @@ function paragraph(doc, font, text, { size, width, color = INK, right }) {
   const leading = size * 1.25;
   const lines = wrap(font, text, size, width);
   return {
-    height: lines.length * leading, baseline: size,
+    height: lines.length * leading, baseline: size, lines: lines.length,
     draw: (page, x, top) =>
       lines.forEach((line, n) =>
         page.drawText(line, {
@@ -85,6 +86,7 @@ export function textBlock(doc, font, text, { breaks = 12, ...opts }) {
   return {
     height: parts.reduce((sum, part) => sum + part.height, 0),
     baseline: parts[0]?.baseline ?? 0,
+    lines: parts.reduce((sum, part) => sum + part.lines, 0),
     async draw(page, x, top) {
       for (const part of parts) {
         await part.draw(page, x, top);

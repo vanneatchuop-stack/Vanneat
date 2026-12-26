@@ -18,12 +18,12 @@ const STEPS = [
   { height: 256, words: "ស្កេន ចុច Start<br>រួចរង់ចាំការអនុម័ត" },
   { height: 204, piece: "form", words: "ចុច Report<br>រួចបញ្ចូលចំណងជើង", about: "ឡូហ្គោ គម្រោង និងទីតាំង",
     rows: [[["logo", "ឡូហ្គោ"], ["pin", "ទីតាំង"]], [["folder", "គម្រោងដែលបានរក្សាទុក"]]] },
-  { height: 214, piece: "photos", words: "បន្ថែមរូបថត", about: "រូបថតមុន និងក្រោយ និងប៊ូតុងកាមេរ៉ា",
-    rows: [[["camera", "ថតរូប"], ["image", "ជ្រើសរើស"]], [["quick", "ការពិពណ៌នាដែលមានស្រាប់"]], [["heading", "ចំណងជើង"], ["drag", "ប្តូរលំដាប់"]], [["pair", "មុន និងក្រោយ"]]] },
+  { height: 214, piece: "photos", words: "បន្ថែមរូបថត និងការពិពណ៌នា", about: "រូបថតមុន និងក្រោយ និងប៊ូតុងកាមេរ៉ា",
+    rows: [[["camera", "ថតរូប"], ["image", "ជ្រើសរើស"]], [["star", "AI"], ["quick", "ឃ្លាប្រើញឹកញាប់"]], [["heading", "ចំណងជើង"], ["drag", "ប្តូរលំដាប់"]], [["pair", "មុន និងក្រោយ"]]] },
   { height: 202, piece: "photo", words: "ចុចលើរូបថត<br>ដើម្បីកែ ឬគូរ", about: "រូបថតមានអក្សរ និងព្រួញ",
     rows: [[["crop", "បង្វិល និងច្រឹប"]], [["text", "អក្សរ"], ["image", "រូបភាព"]], [["edit", "ព្រួញ រង្វង់ និងចតុកោណ"]]] },
   { height: 167, piece: "send", words: "ចុច បង្កើត PDF<br>ពិនិត្យ រួចចុច ផ្ញើ", about: "ហត្ថលេខាក្នុង PDF និងប៊ូតុងផ្ញើ",
-    rows: [[["pen", "ចុះហត្ថលេខា"]], [["clock", "របាយការណ៍ដែលបានផ្ញើ"]]] },
+    rows: [[["pen", "ចុះហត្ថលេខា"], ["checker", "អ្នកពិនិត្យ"]], [["clock", "របាយការណ៍ដែលបានផ្ញើ"]]] },
 ];
 const GAP = 12, WIDTH = 356; // of the pieces on the page
 const PHONE = 390; // the app is this wide in the pictures
@@ -58,7 +58,7 @@ await withPhone(async (open, browser) => {
     const [, drawing] = new RegExp(`<symbol id="i-${name}" viewBox="0 0 24 24">(.*?)</symbol>`).exec(symbols);
     return `<span style="flex: none; display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 50%; background: #ffffff"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#12140f" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${drawing}</svg></span>`;
   };
-  const row = (parts) => `<div style="display: flex; gap: 20px">
+  const row = (parts) => `<div style="display: flex; gap: 16px">
 ${parts.map(([name, words]) => `<div style="display: flex; align-items: center; gap: 10px">${icon(name)}<p style="margin: 0; font-size: 19px; line-height: 1.5; white-space: nowrap">${words}</p></div>`).join("\n")}
 </div>`;
   let top = 0;

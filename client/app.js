@@ -9,6 +9,7 @@ import { growAll } from "./grow.js";
 import { loadHistory, setUpHistory } from "./history.js";
 import { showMarks } from "./marks.js";
 import { loadMembers, setUpMembers } from "./members.js";
+import { showPlaces } from "./paper.js";
 import { openPhrases } from "./phrases.js";
 import { currentPlace, formatPlace, formatTaken, localTime, readStamp, toJpeg, toLogo } from "./photo.js";
 import { clearPages, pageButton, showPages } from "./preview.js";
@@ -145,6 +146,7 @@ function refresh() {
   cards().forEach(refreshCard);
   showSignatures();
   showCover();
+  showPlaces($("paper"), Number(choice("per-page")));
   $("describe").hidden = !describing && !withoutCaption().length;
   $("describe").setAttribute("aria-pressed", Boolean(describing));
   $("count").textContent = count ? `${count} / ${MAX_PHOTOS}` : "";
@@ -835,7 +837,7 @@ function openHistory() {
   loadHistory();
 }
 
-const leavePage = () => (sent ? showSent() : show(form));
+const leavePage = () => show(sent ? $("done") : form);
 
 const confirmed = (key, ...args) => new Promise((resolve) => tg.showConfirm(t(key, ...args), resolve));
 
@@ -927,7 +929,7 @@ function reportNow() {
   const [author, checker] = Object.keys(ROLES).map(signatureOf);
   return {
     language: getLanguage(), ...values, overview: summary, sign: $("sign").checked, stamp: $("stamp").checked,
-    paper: choice("paper"), perPage: choice("per-page"), logos, photos: cards().map(photoOf), headings: headingsNow(), cover: coverIndex(),
+    paper: choice("paper"), perPage: choice("per-page"), suffix: $("suffix").value.trim(), logos, photos: cards().map(photoOf), headings: headingsNow(), cover: coverIndex(),
     // The author signs every report anew by making it.
     signatures: {
       author: author && { strokes: author.strokes, at: localTime(new Date()) }, checker: checker && { strokes: checker.strokes, at: checker.at },
@@ -983,11 +985,11 @@ form.addEventListener("submit", async (event) => {
 async function makeReport() {
   const report = reportNow();
   const { pdf, pages } = await makePdf(report);
-  const { title, project, number, date, author, language, signatures: { author: signature }, sign, stamp } = report;
+  const { title, project, number, date, author, suffix, language, signatures: { author: signature }, sign, stamp } = report;
   const person = asking();
   const { location, checker, overview, paper, perPage, headings, cover } = report;
   const info = {
-    id: reportId, number, title, date, author, project, groups: groups.map(({ id }) => id), suffix: $("suffix").value.trim(),
+    id: reportId, number, title, date, author, project, suffix, groups: groups.map(({ id }) => id),
     // What the history needs to open this report again; the photos are in the PDF.
     // The summary is saved as overview, because older reports have another kind of summary.
     details: {

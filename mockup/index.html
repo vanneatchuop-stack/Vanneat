@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Photo Report live mock-up</title>
-<meta name="claude:search" content="Working mock-up of a phone app that turns photos into a PDF report. You fill in the report on a phone screen, with title, saved projects, report number, logos, photos, quick captions, and text, arrows and pictures on the photos. The finished PDF and the group chat message update beside it. Lime, black and concrete grey. Also: photo report app prototype, site progress report demo, photo report preview.">
+<meta name="claude:search" content="Working mock-up of a phone app that turns photos into a PDF report. You fill in the report on a phone screen, with title, saved projects, report number, logos, photos, captions written by AI, and text, arrows and pictures on the photos. The finished PDF and the group chat message update beside it, and a second person checks and signs the report on their own phone. Lime, black and concrete grey. Also: photo report app prototype, site progress report demo, photo report preview.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kantumruy+Pro:wght@400;600;700&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#c8f423,#12140f);--ink:light-dark(#12140f,#f1f4ea);--dim:light-dark(#3a4710,#b4bba6);--case:light-dark(#12140f,#2b2f25);--on-case:#f1f4ea;--card:light-dark(#fff,#23261e);--soft:light-dark(#e9ebe5,#34382d);--mark:light-dark(#12140f,#c8f423);--on-mark:light-dark(#c8f423,#12140f)}
@@ -21,7 +21,9 @@ main{display:grid;grid-template-columns:minmax(0,min(390px,46%)) minmax(0,1fr);g
 .phone{padding:10px;border-radius:44px;background:var(--case);color:var(--on-case)}
 .phone div{display:grid;grid-template-columns:72px 1fr 72px;align-items:center;min-height:44px;text-align:center;font-weight:600}
 .phone button{min-height:44px;border:0;border-radius:22px;background:none;color:inherit;font:inherit;font-weight:400;cursor:pointer}
-.phone iframe{display:block;width:100%;height:clamp(560px,calc(100vh - 230px),800px);border:0;border-radius:34px;background:var(--soft)}
+.phone iframe{width:100%;height:clamp(560px,calc(100vh - 230px),800px);border:0;border-radius:34px;background:var(--soft)}
+.phone.other{background:var(--soft);color:var(--ink)}
+[hidden]{display:none!important}
 section h2{margin:0 0 10px;font-size:20px;line-height:1.25;font-weight:700}
 section h2+p{margin:-6px 0 12px;color:var(--dim)}
 #pages{display:grid;gap:14px;min-height:200px}
@@ -31,6 +33,7 @@ section h2+p{margin:-6px 0 12px;color:var(--dim)}
 .message svg{width:52px;height:52px;padding:14px;border-radius:50%;background:var(--mark);color:var(--on-mark);fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .message b{align-self:center;overflow-wrap:anywhere;line-height:1.35}
 .message p{grid-column:1/-1;margin:6px 0 0;white-space:pre-line;overflow-wrap:anywhere}
+.message button{grid-column:1/-1;min-height:48px;margin-top:10px;padding:0 20px;border:0;border-radius:24px;background:var(--mark);color:var(--on-mark);font:inherit;font-weight:600;cursor:pointer}
 .flash{animation:flash .9s}
 @keyframes flash{40%{transform:scale(1.03)}}
 :focus-visible{outline:3px solid var(--ink);outline-offset:2px}.phone :focus-visible{outline-color:#c8f423}
@@ -52,8 +55,9 @@ section h2+p{margin:-6px 0 12px;color:var(--dim)}
 <nav><a href="#app">App</a><a href="#pdf">PDF</a><a href="#chat">Message</a></nav>
 <main>
   <div class="phone" id="app">
-    <div><button id="back" type="button" hidden>Back</button><span style="grid-column:2">Photo Report</span></div>
+    <div><button id="back" type="button" hidden>Back</button><span id="whose" style="grid-column:2">Photo Report</span></div>
     <iframe id="frame" title="The Photo Report app"></iframe>
+    <iframe id="other" title="The app on the phone of the person who checks the report" hidden></iframe>
   </div>
   <div>
     <section id="pdf">
@@ -66,6 +70,7 @@ section h2+p{margin:-6px 0 12px;color:var(--dim)}
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h4"/></svg>
         <b id="file"></b>
         <p id="caption"></p>
+        <button id="sign" type="button" hidden>Check and sign</button>
       </div>
     </section>
   </div>
@@ -76,10 +81,11 @@ section h2+p{margin:-6px 0 12px;color:var(--dim)}
 {
   const $ = (id) => document.getElementById(id);
   const root = document.documentElement;
-  const frame = $("frame");
+  const frame = $("frame"); // the phone of the person who makes the report
+  let other = $("other"); // the phone of the person who checks it
   const system = matchMedia("(prefers-color-scheme: dark)");
   const theme = () => root.dataset.theme || (system.matches ? "dark" : "light");
-  const tell = (message) => frame.contentWindow.postMessage(message, "*");
+  const tell = (phone, message) => phone.contentWindow.postMessage(message, "*");
 
   // Draws every page of the PDF, and only then swaps it in, so that nothing flickers.
   let run = 0;
@@ -100,28 +106,76 @@ section h2+p{margin:-6px 0 12px;color:var(--dim)}
     pdf.destroy();
   }
 
+  function showMessage({ to, group, title, line }, words = []) {
+    $("where").textContent = to ? `The message to ${to}` : group ? `The message in ${group}` : "The message in your chat";
+    $("caption").textContent = [...(to || group ? [title, line] : []), ...words].filter(Boolean).join("\n");
+  }
+
+  const goesBack = new Map(); // whether the app on a phone shows Telegram's back button
+  let report; // on the first phone
+  let request; // { name, details, pdf }, while a report waits for a signature
+  function show(phone) {
+    frame.hidden = phone !== frame;
+    other.hidden = phone !== other;
+    $("app").classList.toggle("other", phone === other);
+    $("whose").textContent = phone === other ? `${request.name}'s phone` : "Photo Report";
+    $("back").hidden = !goesBack.get(phone) && phone === frame;
+  }
+  function flash() {
+    $("chat").scrollIntoView({ block: "center" });
+    $("message").classList.remove("flash");
+    requestAnimationFrame(() => $("message").classList.add("flash"));
+  }
+
   addEventListener("message", ({ source, data }) => {
-    if (source !== frame.contentWindow) return;
-    if (data.kind === "back") $("back").hidden = !data.shown;
+    const phone = [frame, other].find((one) => one.contentWindow === source);
+    if (!phone) return;
+    if (data.kind === "back") {
+      goesBack.set(phone, data.shown);
+      if (!phone.hidden) show(phone);
+    }
     if (data.kind === "report") {
-      $("where").textContent = data.group ? `The message in ${data.group}` : "The message in your chat";
+      report = data;
+      $("sign").hidden = true;
       $("file").textContent = data.file;
-      $("caption").textContent = data.group ? [data.title, data.line].filter(Boolean).join("\n") : "";
+      showMessage({ ...data, to: data.checker }, data.checker
+        && ["", "Site supervisor asks you to check and sign this report.", "Site supervisor សុំឱ្យអ្នកពិនិត្យ និងចុះហត្ថលេខាលើរបាយការណ៍នេះ។"]);
+      draw(data.pdf).catch(console.error);
+    }
+    if (data.kind === "asked") { // sent, to be signed on another phone
+      request = data;
+      $("sign").hidden = false;
+    }
+    if (data.kind === "request?") tell(other, { ...request, kind: "request" });
+    if (data.kind === "signed") {
+      tell(frame, data);
+      $("sign").hidden = true;
+      showMessage(report, [`Checked by ${request.name} / ពិនិត្យដោយ ${request.name}`]);
       draw(data.pdf).catch(console.error);
     }
     if (data.kind === "close") { // "Back to chat" shows the message that the report became
-      $("chat").scrollIntoView({ block: "center" });
-      $("message").classList.remove("flash");
-      requestAnimationFrame(() => $("message").classList.add("flash"));
+      show(frame);
+      flash();
     }
   });
-  $("back").addEventListener("click", () => tell({ kind: "back" }));
+  $("sign").addEventListener("click", () => {
+    const fresh = other.cloneNode(); // so that the app starts again
+    other.replaceWith(fresh);
+    other = fresh;
+    show(other);
+    other.src = `phone.html#${new URLSearchParams({ theme: theme(), check: request.details.id, name: request.name })}`;
+    $("app").scrollIntoView();
+  });
+  $("back").addEventListener("click", () => {
+    if (goesBack.get(other.hidden ? frame : other)) tell(other.hidden ? frame : other, { kind: "back" });
+    else show(frame);
+  });
 
-  const follow = () => tell({ kind: "theme", theme: theme() });
+  const follow = () => [frame, other].forEach((phone) => tell(phone, { kind: "theme", theme: theme() }));
   const themeWatch = new MutationObserver(follow);
   themeWatch.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
   system.addEventListener("change", follow);
-  frame.src = `phone.html#${theme()}`;
+  frame.src = `phone.html#theme=${theme()}`;
 }
 </script>
 </body>

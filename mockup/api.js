@@ -1,6 +1,6 @@
 // Stands in for the bot's server. Everything stays in this page and starts from samples.
 import { createPdf } from "./pdf.js";
-import { formatPlace, formatTaken } from "./photo.js";
+import { formatPlace, formatTaken, toGlance } from "./photo.js";
 import * as samples from "./samples.js";
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -11,6 +11,8 @@ const member = (id, username, name, userId) => ({ id, username, name, userId });
 let members = [member(3, "dara_sample", "Dara Sample", 700000001), member(2, "sokha_sample", "", null), member(1, null, "សុខា", 700000003)];
 const taken = new Map(reports.map((r) => [`${r.groups[0] ?? ""} ${r.number}`, r.id]));
 const titles = (ids) => groups.filter((g) => ids.includes(g.id)).map((g) => g.title);
+const { first_name, last_name } = window.Telegram.WebApp.initDataUnsafe.user;
+const me = [first_name, last_name].filter(Boolean).join(" ");
 const toBase64 = (bytes) => btoa(Array.from(new Uint8Array(bytes), (byte) => String.fromCharCode(byte)).join(""));
 
 let projects = samples.projects.map((p) => ({ ...p, logos: p.logos.map(toBase64) }));
@@ -19,7 +21,26 @@ const projectList = () => ({
     .map(({ id, name, location, groups: ids }) => ({ id, name, location, groups: titles(ids), mine: true })),
 });
 
+// The phone of the person who checks a report gets that report from the page around both phones.
+let request;
+const asked = () => (request ??= new Promise((resolve) => {
+  addEventListener("message", ({ source, data }) => source === parent && data?.kind === "request" && resolve(data));
+  parent.postMessage({ kind: "request?" }, "*");
+}));
+addEventListener("message", ({ source, data }) => {
+  const report = source === parent && data?.kind === "signed" && reports.find((r) => r.id === data.id);
+  if (report) Object.assign(report, { waiting: undefined, pdf: data.pdf });
+});
+
 const answers = {
+  async caption({ photo, language }) {
+    await wait(900);
+    for (const { jpeg, written } of samplePhotos) if (written && (await toGlance(jpeg)) === photo) return { text: written[language] };
+    return { text: language === "km" ? "ការពិពណ៌នាគំរូ។ កម្មវិធីពិតនឹងពណ៌នាអ្វីដែលមានក្នុងរូបថត។" : "Sample caption. The real app describes what is in the photo." };
+  },
+  team: () => ({ team: members.filter((m) => m.name).map(({ id, username, name }) => ({ id, username, name })) }),
+  "check/details": async () => (await asked()).details,
+  "check/pdf": async () => (await asked()).pdf,
   setup: () => ({ bot: "your_bot", owner: true, last: own, groups }),
   place: () => ({ name: "Street 12, Phnom Penh" }),
   members: () => ({ members }),
@@ -48,7 +69,8 @@ const answers = {
       const text = [r.number, r.title, r.project, r.location, r.author, r.date, r.date.split("-").reverse().join("/")].join("\n").toLowerCase();
       return search.toLowerCase().split(/\s+/).every((word) => text.includes(word));
     }).sort((a, b) => b.sentAt - a.sentAt)
-      .map(({ id, number, project, title, date, author, groups: ids, mine, sentAt }) => ({ id, number, project, title, date, author, groups: titles(ids), mine, sentAt })),
+      .map(({ id, number, project, title, date, author, groups: ids, mine, sentAt, waiting }) =>
+        ({ id, number, project, title, date, author, groups: titles(ids), mine, sentAt, waiting })),
   }),
   "history/send": () => ({}),
   "history/share": ({ id }) => ({ id }),
@@ -66,19 +88,24 @@ const answers = {
     // Only its photos matter: they come back out when the report is opened.
     const labels = { number: String, page: () => "", continued: String, summary: "", sign: "" };
     return (await createPdf({
-      paper: "landscape", perPage: 6, title: report.title, details: "", summary: "", date: "", logos: [], photos, headings: [], signers: [], labels,
+      paper: "landscape", perPage: 6, title: report.title, details: "", summary: "", date: "", file: "", logos: [], photos, headings: [], signers: [], labels,
     })).pdf;
   },
 };
 
-export async function api(path, body = {}) {
+export async function api(path, body = {}, { signal } = {}) {
   await wait(220);
   const result = await answers[path](body);
+  signal?.throwIfAborted();
   return { json: async () => structuredClone(result), arrayBuffer: async () => new Uint8Array(result).slice().buffer };
 }
 
-export async function sendReport(info, pdf, onProgress) {
+export async function sendPdf(path, info, pdf, onProgress) {
   for (const p of [20, 55, 85, 100]) { onProgress(p); await wait(160); }
+  if (path === "check/sign") {
+    parent.postMessage({ kind: "signed", id: info.id, pdf }, "*");
+    return { missed: [] };
+  }
   const group = groups.find((g) => g.id === info.groups[0]); // counts the numbers
   const last = () => (group ? group.last : own);
   const key = `${group?.id ?? ""} ${info.number}`;
@@ -89,7 +116,15 @@ export async function sendReport(info, pdf, onProgress) {
   }
   const old = reports.findIndex((r) => r.id === info.id);
   if (old >= 0) reports.splice(old, 1);
-  const { details, ...rest } = info;
-  reports.push({ ...details, ...rest, mine: true, sentAt: Date.now(), pdf: pdf.slice() });
+  const { details, check, ...rest } = info;
+  const checker = members.find((m) => m.id === check?.who)?.name;
+  reports.push({ ...details, ...rest, mine: true, sentAt: Date.now(), waiting: checker, pdf: pdf.slice() });
+  if (check) {
+    const { signature, at, ...data } = check.data;
+    parent.postMessage({
+      kind: "asked", name: checker, pdf,
+      details: { ...details, ...rest, ...data, from: me, signatures: { author: signature && { strokes: signature, at } }, version: 1, groups: titles(info.groups) },
+    }, "*");
+  }
   return { failed: [], last: last() };
 }

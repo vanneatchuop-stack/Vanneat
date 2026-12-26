@@ -15,10 +15,11 @@ const day = (daysAgo) => {
 const photo = (jpeg, caption, daysAgo, time, more) => ({
   jpeg, caption, taken: `${day(daysAgo)}T${time}`, place: { lat: 11.5564, lon: 104.9282 }, marks: [], ...more,
 });
+// written is what the AI says about a photo.
 
 export const photos = [
-  photo(column, "Column C4. Work finished", 0, "08:42"),
-  photo(rebar, "Rebar for the slab. Checked, OK", 0, "08:55"),
+  photo(rebar, "Rebar for the slab. Checked, OK", 0, "08:42"),
+  photo(column, "", 0, "08:55", { written: { en: "Concrete pillar and orange traffic cone", km: "សសរបេតុង និងកោណចរាចរណ៍ពណ៌ទឹកក្រូច" } }),
   photo(wall, "Water pipe", 3, "08:20", { pair: true }), // before
   photo(pipe, "New water pipe and valve", 0, "09:10", { // and after
     marks: [
@@ -37,7 +38,7 @@ export const projects = [
 
 // Reports that were sent earlier. photos are positions in the list above.
 export const reports = [
-  { daysAgo: 1, number: "RT-006", project: "Riverside Tower", title: "Slab preparation, level 3", location: "Level 3, zone B", photos: [1] },
+  { daysAgo: 1, number: "RT-006", project: "Riverside Tower", title: "Slab preparation, level 3", location: "Level 3, zone B", photos: [0] },
   { daysAgo: 4, number: "RT-005", project: "Riverside Tower", title: "Water pipes in the basement", location: "Basement 1", photos: [2, 3], mine: false, author: "Dara Sample" },
   { daysAgo: 9, number: "012", project: "Market Street School", title: "វឌ្ឍនភាពការងារប្រចាំសប្តាហ៍", location: "", photos: [0, 1], groups: ["-2"] },
 ].map(({ daysAgo, ...report }, i) => ({

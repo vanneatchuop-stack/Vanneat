@@ -61,7 +61,7 @@ async function writing() {
   await phone.locator("#phrases .phrase button").filter({ hasText: /^General view$/ }).click();
   await picture("quick");
   await phone.locator("#phrases-close").click();
-  ok("quick captions", (await cards.nth(1).locator("textarea").inputValue()).endsWith("OK. General view"));
+  ok("quick captions", (await cards.nth(1).locator("textarea").inputValue()) === "General view");
 
   // Headings, and before and after
   await pdfChanges(() => phone.locator("#photos .head textarea").first().fill("Level 5"));
@@ -75,13 +75,7 @@ async function writing() {
   // Signing with a finger. A change afterwards takes the signature away.
   const signed = () => phone.locator("[data-signer=checker] .ink path").count();
   await phone.locator("[data-signer=checker]").click();
-  const pad = await phone.locator("#pad-ink").boundingBox();
-  const at = (x, y) => [pad.x + pad.width * x, pad.y + pad.height * y];
-  await page.mouse.move(...at(0.2, 0.5));
-  await page.mouse.down();
-  for (let i = 1; i <= 24; i++) await page.mouse.move(...at(0.2 + i / 40, 0.45 + Math.sin(i) / 9));
-  await page.mouse.up();
-  await picture("signing");
+  await draw(page, phone, "signing");
   await pdfChanges(() => phone.locator("#pad-done").click());
   const isSigned = await signed();
   await picture("signed");
@@ -92,8 +86,16 @@ async function writing() {
   await pdfChanges(() => phone.locator("#per-page label").nth(0).click());
   await picture("two");
   await pdfChanges(() => phone.locator("#per-page label").nth(3).click());
+  await pdfChanges(() => phone.locator("#paper label").nth(0).click());
+  await picture("portrait");
+  await pdfChanges(() => phone.locator("#paper label").nth(1).click());
   await pdfChanges(() => phone.locator("#sign").uncheck());
-  ok("summary, photos per page and signatures change the PDF", true);
+  ok("summary, paper, photos per page and signatures change the PDF", true);
+  const before = await page.locator("#pages canvas").count();
+  await pdfChanges(() => phone.locator("#cover").check());
+  await picture("cover");
+  ok("a cover page", (await page.locator("#pages canvas").count()) === before + 1);
+  await pdfChanges(() => phone.locator("#cover").uncheck());
 
   // Text on a photo
   await phone.locator("#photos .thumb").nth(0).click();
@@ -141,7 +143,7 @@ async function sending() {
   // Check and send
   await phone.locator("#number").fill("020");
   await phone.locator("#submit").click();
-  await phone.locator("#sheets img[src]").waitFor();
+  await phone.locator("#sheets img[src]").first().waitFor();
   await page.waitForTimeout(300);
   await picture("check");
   await phone.locator("#send").click();
@@ -181,6 +183,84 @@ async function sending() {
   }
 }
 
+// Draws something like a signature
+async function draw(page, phone, name) {
+  const pad = await phone.locator("#pad-ink").boundingBox();
+  const at = (x, y) => [pad.x + pad.width * x, pad.y + pad.height * y];
+  await page.mouse.move(...at(0.2, 0.5));
+  await page.mouse.down();
+  for (let i = 1; i <= 24; i++) await page.mouse.move(...at(0.2 + i / 40, 0.45 + Math.sin(i) / 9));
+  await page.mouse.up();
+  if (name) await page.screenshot({ path: `${pictures}/${name}.png` });
+}
+
+// The AI writes a caption, and someone else signs on their own phone.
+async function helping() {
+  const { page, phone, picture } = await open(computer);
+  const captions = () => phone.locator("#photos li:not(.head) textarea").evaluateAll((all) => all.map((box) => box.value));
+  await phone.locator("#describe").scrollIntoViewIfNeeded();
+  await picture("star");
+  await phone.locator("#describe").click();
+  await phone.locator("#describe").waitFor({ state: "hidden" });
+  ok("the AI writes what is missing", (await captions())[1] === "Concrete pillar and orange traffic cone", (await captions()).join());
+  await phone.locator("#photos li:not(.head) textarea").nth(0).fill("");
+  await phone.locator("#describe").click();
+  await phone.locator("#describe").waitFor({ state: "hidden" });
+  ok("and says so for other photos", (await captions())[0].startsWith("Sample caption."), (await captions())[0]);
+
+  await phone.locator("#ask-checker").click();
+  await phone.locator("#team-list .use").nth(1).waitFor();
+  await picture("team");
+  await phone.locator("#team-list .use").nth(1).click();
+  await page.waitForFunction(() => document.querySelector("#where").textContent === "The message to Dara Sample");
+  ok("the message asks this person", (await page.textContent("#caption")).includes("asks you to check and sign") && (await page.isHidden("#sign")));
+  await phone.locator("#submit").click();
+  await phone.locator("#sheets img[src]").first().waitFor();
+  await phone.locator("#send").click();
+  await phone.locator("#done").waitFor();
+  await picture("asked");
+  await phone.locator("#done-history").click();
+  await phone.locator("#reports li").nth(3).waitFor();
+  const waiting = () => phone.locator("#reports .awaited").first().textContent();
+  ok("waiting in the list", (await waiting()) === "Waiting for Dara Sample to sign", await waiting());
+  await page.click("#back");
+  await phone.locator("#done").waitFor();
+  ok("the last screen is as it was", (await phone.locator("#sent-note").textContent()).startsWith("Dara Sample got the report"));
+
+  await page.click("#sign");
+  const second = page.frameLocator("#other");
+  await second.locator("#request-sheets img[src]").first().waitFor();
+  await second.locator("#request-next").waitFor();
+  await page.waitForTimeout(400);
+  await picture("request");
+  ok("the second phone", (await page.textContent("#whose")) === "Dara Sample's phone" && (await second.locator("#request-note").textContent()).startsWith("Site supervisor asks you"), await second.locator("#request-note").textContent());
+  await page.click("#back");
+  ok("and back to the first one", (await phone.locator("#done").isVisible()) && (await page.isHidden("#other")) && (await page.isHidden("#back")));
+  await page.click("#sign");
+  await second.locator("#request-next").click();
+  await draw(page, second, "request-pad");
+  await second.locator("#pad-done").click();
+  await second.locator("#request-pen").waitFor();
+  await page.waitForTimeout(500);
+  await picture("request-signed");
+  const unsigned = await page.evaluate(() => document.querySelector("#pages canvas:last-child").toDataURL());
+  await second.locator("#request-next").click();
+  await second.locator("#signed").waitFor();
+  await page.waitForFunction((old) => document.querySelector("#pages canvas:last-child").toDataURL() !== old, unsigned);
+  ok("signed, and in the group", (await page.textContent("#where")) === "The message in Riverside site team" && (await page.textContent("#caption")).includes("Checked by Dara Sample") && (await page.isHidden("#sign")), await page.textContent("#caption"));
+  await second.locator("#signed .leave").click();
+  await page.waitForTimeout(700);
+  await picture("signed-by-other");
+  ok("the first phone again", await phone.locator("#done").isVisible());
+  await phone.locator("#done-history").click();
+  await phone.locator("#reports li").nth(3).waitFor();
+  ok("no longer waiting", (await waiting()) === "");
+  await phone.locator("#reports summary").first().click();
+  await phone.locator("#reports .copy").first().click();
+  await phone.locator("#form").waitFor();
+  ok("a copy asks the same person", (await phone.locator("#checker").inputValue()) === "Dara Sample" && (await phone.locator("#photos li:not(.head)").count()) === 4);
+}
+
 // Members, Telegram's back button and the location
 async function around() {
   const { page, phone, picture } = await open(computer);
@@ -215,7 +295,7 @@ async function dark() {
   await picture("dark");
 }
 
-const results = await Promise.allSettled([writing(), sending(), around(), small(), dark()]);
+const results = await Promise.allSettled([writing(), sending(), helping(), around(), small(), dark()]);
 for (const { reason } of results) if (reason) console.log("FAIL stopped:", reason.message.split("\n").slice(0, 3).join(" "));
 await browser.close();
 server.close();

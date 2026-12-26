@@ -46,8 +46,9 @@ with tempfile.TemporaryDirectory() as work:
     write(f"{app}/draft.js", once(draft, "export const loadDraft", "const savedDraft")
           + 'import { keepsChanges, report } from "./samples.js";\n'
           + "export const loadDraft = async () => (keepsChanges && (await savedDraft())) || report;\n")
-    write(f"{app}/app.js", once(read(f"{app}/app.js"), "function changed() {\n",
-                               'function changed() {\n  window.dispatchEvent(new Event("mock-change"));\n') + read(f"{HERE}/live.js"))
+    main = once(read(f"{app}/app.js"), "function changed() {\n", 'function changed() {\n  window.dispatchEvent(new Event("mock-change"));\n')
+    main = once(main, 'new URLSearchParams(location.search).get("check")', 'addressed("check")')
+    write(f"{app}/app.js", main + read(f"{HERE}/live.js"))
     font = once(read(f"{app}/font.js"), """  const res = await fetch(`/fonts/${style}.ttf`);
   if (!res.ok) throw new Error(`font not loaded: ${res.status}`);
   const file = new Uint8Array(await res.arrayBuffer());

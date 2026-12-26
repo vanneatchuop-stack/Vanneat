@@ -67,6 +67,20 @@ export const shots = (page, screen = '#check') => page.evaluate((screen) => Prom
   return canvas.toDataURL('image/png');
 })), screen);
 
+// How much two of these pictures differ: the greatest difference of a pixel, up to 255. On a busy computer the same
+// page can come out one shade lighter or darker.
+export const difference = (page, first, second) => page.evaluate(async (urls) => {
+  const [a, b] = await Promise.all(urls.map(async (url) => {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const ctx = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height }).getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    return ctx.getImageData(0, 0, img.width, img.height).data;
+  }));
+  return a.length === b.length ? a.reduce((most, value, i) => Math.max(most, Math.abs(value - b[i])), 0) : 255;
+}, [first, second]);
+
 // How much of each page differs from the real PDF, in 6-pixel blocks, so that softer edges do not count:
 // { n: pages, out: [{ same: size, far: percent of the blocks, max }] }. Keeps a picture of both first pages.
 export async function compare(reader, pdf, images, name) {

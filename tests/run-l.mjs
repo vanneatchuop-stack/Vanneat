@@ -22,13 +22,101 @@ const send=async()=>{await page.click('#submit');await page.click('#send');await
 const history=async()=>{await page.locator('#open-history:visible,#done-history:visible').click();await page.waitForFunction(()=>document.querySelectorAll('#reports li').length>0&&!document.querySelector('#history').inert);return page.locator('#reports li')};
 const names=()=>page.locator('#logos .logo').count(),label=s=>page.getAttribute(s,'aria-label');
 
-import {PDFDocument} from './project/node_modules/pdf-lib/cjs/index.js';
-// The report date at the bottom left of every page
-const reader=await pdfReader(b);
-const read=buf=>reader.evaluate(async s=>{const d=await pdfjsLib.getDocument({data:Uint8Array.from(atob(s),c=>c.charCodeAt(0))}).promise;const out=[];for(let i=1;i<=d.numPages;i++){const p=await d.getPage(i),v=p.getViewport({scale:1}),c=await p.getTextContent();const low=c.items.filter(t=>t.transform[5]<50&&t.str.trim());const cv=document.createElement('canvas');cv.width=v.width;cv.height=v.height;const x=cv.getContext('2d');await p.render({canvasContext:x,viewport:v}).promise;const ink=x.getImageData(28,v.height-40,v.width/3,24).data;let n=0;for(let j=0;j<ink.length;j+=4)if(ink[j]<150)n++;out.push({low:low.map(t=>[t.str,Math.round(t.transform[4]),Math.round(t.transform[4]+t.width)]),n,w:Math.round(v.width)})}return out},buf.toString('base64'));
-await page.fill('#title','Opening day');await page.fill('#date','2026-12-25');await page.setInputFiles('#picker',Array(7).fill('dated.jpg'));await ready(7);
-const save=async n=>{const d=await PDFDocument.load(last().buf);writeFileSync(n+'.pdf',last().buf);for(let i=0;i<d.getPageCount();i++){const o=await PDFDocument.create();o.addPage((await o.copyPages(d,[i]))[0]);writeFileSync(n+'-'+(i+1)+'.pdf',await o.save())}};
-for(const paper of ['portrait','landscape']){await page.check(`[value=${paper}]`);await send();const r=await read(last().buf);ok(paper+' date left, page right, on both pages',r.length===2&&r.every((p,i)=>p.low.length===2&&p.low.some(([s,x])=>s==='25 December 2026'&&x===30)&&p.low.some(([s,,e])=>s===`Page ${i+1} of 2`&&e===p.w-30)),JSON.stringify(r));await save('foot-'+paper);await page.click('#edit-report')}
-await page.check('[value=km]');await send();{const r=await read(last().buf);ok('Khmer date',r.length===2&&r.every(p=>p.n>60),JSON.stringify(r));await save('foot-km')}await page.click('#edit-report');
-await page.check('[value=en]');await page.fill('#date','');await send();{const r=await read(last().buf);ok('no date, nothing shown',r.every(p=>p.low.length===1&&p.n===0),JSON.stringify(r))}
+import { PDFDocument, PDFName } from './project/node_modules/pdf-lib/cjs/index.js';
+// At the bottom of every page: the name of the file, the page number in the middle, and the date
+const reader = await pdfReader(b);
+const read = (pdf) => reader.evaluate(async (data) => {
+  const doc = await pdfjsLib.getDocument({ data: Uint8Array.from(atob(data), (c) => c.charCodeAt(0)) }).promise;
+  const pages = [];
+  for (let n = 1; n <= doc.numPages; n++) {
+    const sheet = await doc.getPage(n);
+    const { width } = sheet.getViewport({ scale: 1 });
+    const viewport = sheet.getViewport({ scale: 3 });
+    const canvas = Object.assign(document.createElement('canvas'), { width: viewport.width, height: viewport.height });
+    const c = canvas.getContext('2d');
+    await sheet.render({ canvasContext: c, viewport }).promise;
+    const words = (await sheet.getTextContent()).items.filter((i) => i.transform[5] < 45 && i.str.trim())
+      .map((i) => ({ text: i.str.replaceAll('\u200b', ''), left: i.transform[4], right: i.transform[4] + i.width, y: i.transform[5], size: Math.hypot(i.transform[2], i.transform[3]) }))
+      .sort((one, other) => one.left - other.left || other.y - one.y);
+    // Where something is drawn there: the first and the last point, from the left, in each of these parts
+    const drawn = [];
+    const { data: dots } = c.getImageData(0, canvas.height - 45 * 3, canvas.width, 45 * 3);
+    for (let x = 0; x < canvas.width; x++) {
+      let dark = false;
+      for (let y = 0; y < 45 * 3 && !dark; y++) dark = dots[(y * canvas.width + x) * 4] < 170;
+      if (!dark) continue;
+      const last = drawn.at(-1);
+      if (last && x / 3 - last[1] < 12) last[1] = x / 3;
+      else drawn.push([x / 3, x / 3]);
+    }
+    pages.push({ words, width, drawn });
+  }
+  return pages;
+}, pdf.toString('base64'));
+const near = (one, other, most = 1) => Math.abs(one - other) <= most;
+const texts = ({ words }) => words.map(({ text }) => text);
+// The three parts stand on one line, at the left edge, in the middle and at the right edge.
+const inPlace = ({ words: [name, number, date], width }) => near(name.left, 30) && near(number.left + number.right, width, 2) && (!date || near(date.right, width - 30))
+  && [number, date].every((part) => !part || near(part.y, name.y));
+const send3 = async () => { await send(); const pages = await read(last().buf); await page.click('#edit-report'); return pages; };
+await page.fill('#title', 'Opening day');
+await page.fill('#date', '2026-12-25');
+await page.setInputFiles('#picker', Array(7).fill('dated.jpg'));
+await ready(7);
+for (const paper of ['portrait', 'landscape']) {
+  await page.check(`[value=${paper}]`);
+  const pages = await send3();
+  ok(`${paper}: name, page and date on both pages`, pages.length === 2 && pages.every((sheet, i) => eq(texts(sheet), ['2026-12-25 Opening day 001', `Page ${i + 1} of 2`, '25 December 2026']) && inPlace(sheet)), JSON.stringify(pages));
+  ok(`${paper}: the name of the file that was sent`, last().name === `${texts(pages[0])[0]}.pdf`, last().name);
+}
+await page.fill('#date', '');
+let pages = await send3();
+ok('without a date', pages.every((sheet, i) => eq(texts(sheet), ['Opening day 001', `Page ${i + 1} of 2`]) && inPlace(sheet)), JSON.stringify(pages));
+
+// Khmer, where the words are pictures
+await page.fill('#date', '2026-12-25');
+await page.check('[value=km]');
+await page.fill('#project', 'អគារមាត់ទន្លេ');
+pages = await send3();
+ok('Khmer', pages.length === 2 && pages.every((sheet) => sheet.words.length === 3 && sheet.words.every(({ y }) => near(y, sheet.words[0].y)) && /^2026-12-25 អគារមាត់ទន្លេ Opening day 001$/.test(texts(sheet)[0]) && /ធ្នូ/.test(texts(sheet)[2])), JSON.stringify(pages.map(texts)));
+ok('drawn in the same places', pages.every(({ drawn, width }) => drawn.length === 3 && near(drawn[0][0], 30, 2) && near(drawn[1][0] + drawn[1][1], width, 4) && near(drawn[2][1], width - 30, 3)), JSON.stringify(pages.map(({ drawn }) => drawn)));
+const pictures = (await PDFDocument.load(last().buf)).getPages()
+  .map(({ node }) => node.Resources().lookup(PDFName.of('XObject')).entries().map(([, ref]) => String(ref)));
+ok('the same picture of the name and the date on every page', pictures[0].filter((ref) => pictures[1].includes(ref)).length === 2, JSON.stringify(pictures));
+
+// Long names: two lines, smaller letters, and at last without some letters in the middle
+await page.check('[value=en]');
+await page.check('[value=portrait]');
+await page.click('details.panel summary');
+const long = async (project, title, number, suffix) => {
+  for (const [field, value] of Object.entries({ project, title, number, suffix })) await page.fill(`#${field}`, value);
+  const [{ words, drawn }] = await send3();
+  const at = words.findIndex(({ text }) => /^(Page|ទំព័រ)/.test(text));
+  const name = words.filter((_, i) => i < at);
+  return { name, text: name.map(({ text }) => text).join(' '), fits: name.every(({ right, y }) => right < words[at].left - 10 && y > 14 && y < 42), size: Math.round(name[0].size * 10) / 10, drawn };
+};
+const two = await long('Riverside Tower, building B and the car park', 'Weekly progress of the drainage', '012', '_CVN');
+ok('two lines', two.name.length === 2 && two.size === 8 && two.fits && `${two.text}.pdf` === last().name, JSON.stringify(two));
+const small = await long('Riverside Tower, building B and the car park on the east side', 'Weekly progress of the drainage and the roof', '012', '_CVN');
+ok('smaller letters', small.name.length === 2 && small.size === 7 && small.fits && `${small.text}.pdf` === last().name, JSON.stringify(small));
+const short = await long('Riverside Tower, building B and the car park on the east side', 'Weekly progress of the structural works, the drainage and the electrical installations of the second phase', 'RT-B-2026-0012', '_CVN');
+ok('shortened in the middle', short.name.length === 2 && short.size === 6 && short.fits && /^2026-12-25 Riverside Tower.*… .*RT-B-2026-0012_CVN$/.test(short.text), JSON.stringify(short));
+await page.check('[value=km]');
+const khmer = await long('អគាររីវើសាយ', 'ការត្រួតពិនិត្យគុណភាពការងារសាងសង់អគារពាណិជ្ជកម្ម', '012', '_CVN');
+ok('a long name in Khmer', khmer.name.length === 2 && khmer.fits && khmer.drawn.length === 3 && khmer.drawn[0][1] < khmer.drawn[1][0] - 10, JSON.stringify(khmer.drawn));
+
+// The symbols for the two kinds of paper show the places of the photos.
+const places = () => page.evaluate(() => [...document.querySelectorAll('#paper .places')].map((path) => {
+  const boxes = path.getAttribute('d').split('z').filter(Boolean).map((box) => box.match(/M([\d.]+) ([\d.]+)/).slice(1).map(Number));
+  const { x, y, width, height } = path.getBBox();
+  const sheet = path.previousElementSibling.getBBox();
+  const inside = x > sheet.x && y > sheet.y && x + width < sheet.x + sheet.width && y + height < sheet.y + sheet.height;
+  return [new Set(boxes.map(([left]) => left)).size, new Set(boxes.map(([, top]) => top)).size, inside].join('x');
+}));
+const shown = {};
+for (const n of [2, 3, 4, 6, 8]) {
+  await page.check(`#per-page [value="${n}"]`);
+  shown[n] = await places();
+}
+ok('the paper shows its places', eq(shown, { 2: ['1x2xtrue', '2x1xtrue'], 3: ['1x3xtrue', '3x1xtrue'], 4: ['2x2xtrue', '2x2xtrue'], 6: ['2x3xtrue', '3x2xtrue'], 8: ['2x4xtrue', '4x2xtrue'] }), JSON.stringify(shown));
 ok('no errors',!errs.length,errs.join());summary();await b.close();srv.close();

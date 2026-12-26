@@ -55,10 +55,10 @@ export async function checkedReport(request, env, ctx, user, pathname) {
   if (pathname === "/api/check/pdf") return storedPdf(env, found.file_id);
   if (pathname !== "/api/check/details") return new Response("Not found", { status: 404 });
   const titles = new Map((await directory(env).groups()).map((g) => [g.id, g.title]));
-  const { language, logos, author, signature, at } = JSON.parse(check.data);
+  const { language, logos, author, signature, at, suffix } = JSON.parse(check.data);
   const { number, title, date, details } = found;
   return Response.json({
-    ...JSON.parse(details), id: found.id, number, title, date, author, language, logos,
+    ...JSON.parse(details), id: found.id, number, title, date, author, language, logos, suffix,
     from: found.author, // the author's name, also if it is not in the report
     signatures: { author: signature && { strokes: signature, at } },
     version: check.asked_at, groups: check.groups.map((group) => titles.get(group)).filter(Boolean),

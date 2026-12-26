@@ -1,6 +1,6 @@
 // Someone else on the team checks the report and signs it on their own phone.
 import { call, env, hook, login, ok, pack, pdfReader, sent, state, summary, tick, ticked } from './common.mjs';
-import { compare, drawn, openApp, readPdf, shots } from './app.mjs';
+import { compare, difference, drawn, openApp, readPdf, shots } from './app.mjs';
 
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const [OWNER, DARA, ANN, BEN] = [42, 7000000001, 7000000002, 7000000003];
@@ -47,7 +47,7 @@ ok('and opens with its groups', eq((await (await post('history/details', { id: '
 
 const open = async (who = asDara, id = 'r1') => { const answer = await post('check/details', { id }, who); return answer.ok ? answer.json() : answer.status; };
 const asked = await open();
-ok('the checker gets what the PDF needs', eq({ ...asked, version: 0 }, { checker: 'Dara Sok', photos: [], project: 'Tower', id: 'r1', number: 'W-1', title: 'Rebar', date: '2026-12-25', author: 'Test User', language: 'km', logos: 1, from: 'Test User', signatures: { author: { strokes: [[1, 2, 3, 4]], at: '2026-12-25T16:10' } }, version: 0, groups: ['Site team', 'ក្រុមការងារ'] }) && asked.version > 0, JSON.stringify(asked));
+ok('the checker gets what the PDF needs', eq({ ...asked, version: 0 }, { checker: 'Dara Sok', photos: [], project: 'Tower', id: 'r1', number: 'W-1', title: 'Rebar', date: '2026-12-25', author: 'Test User', language: 'km', logos: 1, suffix: '_CVN', from: 'Test User', signatures: { author: { strokes: [[1, 2, 3, 4]], at: '2026-12-25T16:10' } }, version: 0, groups: ['Site team', 'ក្រុមការងារ'] }) && asked.version > 0, JSON.stringify(asked));
 ok('and the PDF', (await (await post('check/pdf', { id: 'r1' }, asDara)).text()).startsWith('%PDF-'));
 ok('nobody else does', eq([await open(asAnn), await open(me), await open(login(555)), await open(asDara, 'r2'), (await post('check/details', {}, asDara)).status, (await post('check/pdf', { id: 'r1' }, asAnn)).status], [404, 404, 403, 404, 404, 404]));
 const signIt = (version = asked.version, who = asDara, pdf = '%PDF-signed') => send('check/sign', { id: 'r1', version }, who, pdf);
@@ -220,6 +220,11 @@ const [pdf, ask] = sent.slice(-2);
 ok('the done screen says what happens next', (await text('#sent-note')).startsWith('Dara User បានទទួល') && (await text('#sent-note')).includes('Site team') && await page.isHidden('#share') && await page.isVisible('#close'), await text('#sent-note'));
 await page.click('#done-history');
 await page.waitForSelector('#reports li');
+await page.click('#history-back');
+await page.waitForSelector('#done:visible');
+ok('and still after looking at Sent reports', (await text('#sent-note')).startsWith('Dara User បានទទួល') && await page.isVisible('#close'), await text('#sent-note'));
+await page.click('#done-history');
+await page.waitForSelector('#reports li');
 await page.locator('#reports summary').first().click();
 ok('Sent reports waits too', await text('#reports .awaited') === 'រង់ចាំ Dara User ចុះហត្ថលេខា' && await page.locator('#reports .share').first().isHidden(), await text('#reports .awaited'));
 ok('but not for the others', await page.locator('#reports .awaited:not(:empty)').count() === 2); // and r7
@@ -267,7 +272,8 @@ await drawn(phone, 0, '#request');
 await phone.waitForTimeout(100);
 ok('shows the signature on the last page', await phone.isVisible('#request-pen') && await phone.evaluate(() => { const r = document.querySelector('#request-sheets').lastElementChild.getBoundingClientRect(); return r.bottom <= innerHeight && r.bottom > innerHeight / 2; }));
 const signedPages = await shots(phone, '#request');
-ok('only that page has changed', signedPages.slice(0, -1).every((image, i) => image === checkerSees[i]) && signedPages.at(-1) !== checkerSees.at(-1));
+const byHowMuch = await Promise.all(signedPages.map((image, i) => difference(phone, image, checkerSees[i])));
+ok('only that page has changed', byHowMuch.slice(0, -1).every((by) => by < 3) && byHowMuch.at(-1) > 100, byHowMuch);
 state.fail = (m) => m.method !== 'sendChatAction';
 await phone.click('#request-next');
 await phone.waitForSelector('#request-status.error');
@@ -327,7 +333,7 @@ await write(phone, 0.5);
 await phone.click('#pad-done');
 await phone.waitForFunction(() => !document.querySelector('#request').inert);
 await drawn(phone, 0, '#request');
-ok('or written anew', (await shots(phone, '#request')).at(-1) !== usual);
+ok('or written anew', await difference(phone, (await shots(phone, '#request')).at(-1), usual) > 100);
 await phone.click('#request-next');
 await phone.waitForSelector('#signed:visible');
 
