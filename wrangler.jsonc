@@ -5,6 +5,7 @@
   "observability": { "enabled": true },
   "build": { "command": "npm run build" },
   "assets": { "directory": "./public" },
+  "ai": { "binding": "AI" },
   "durable_objects": {
     "bindings": [{ "name": "DIRECTORY", "class_name": "Directory" }]
   },

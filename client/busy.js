@@ -1,5 +1,9 @@
 import { setText } from "./i18n.js";
 
+// Shows on a button how far an upload is.
+export const showProgress = (button) => (percent) =>
+  (percent < 100 ? setText(button, "sendingPercent", percent) : setText(button, "sending"));
+
 // For a page with a status line: runs one request at a time and explains a failure.
 // The action returns the text to show afterwards: null, a key, or [key, ...args].
 // errors gives the text for an HTTP status that has its own explanation.

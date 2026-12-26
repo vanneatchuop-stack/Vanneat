@@ -31,6 +31,10 @@
   <symbol id="i-text" viewBox="0 0 24 24"><path d="M5 8V5h14v3M12 5v14M9 19h6"/></symbol>
   <symbol id="i-crop" viewBox="0 0 24 24"><path d="M7 2.5V17h14.5M2.5 7H17v14.5"/></symbol>
   <symbol id="i-turn" viewBox="0 0 24 24"><rect x="3" y="11" width="11" height="10" rx="1.5"/><path d="M8 6h6a5 5 0 0 1 5 5v3M16 11.5l3 3 3-3"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="M10.5 4.5c.8 5 2.5 6.7 7.5 7.5-5 .8-6.7 2.5-7.5 7.5-.8-5-2.5-6.7-7.5-7.5 5-.8 6.7-2.5 7.5-7.5zM19 3v5M16.5 5.5h5"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M11 18h2"/></symbol>
+  <symbol id="i-checker" viewBox="0 0 24 24"><circle cx="9.5" cy="8" r="3.5"/><path d="M3 20a6.5 6.5 0 0 1 9.5-5.8M14.5 18l2.5 2.5 4.5-5"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
 </svg>
 
@@ -77,6 +81,7 @@
   <section class="photos">
   <div class="heading">
     <h2 data-t="photos"></h2>
+    <button id="describe" type="button" data-label="describe" hidden><svg><use href="#i-star"/></svg><svg><use href="#i-stop"/></svg></button>
     <span id="count"></span>
   </div>
   <ol id="photos"></ol>
@@ -95,16 +100,21 @@
     <label class="field"><span data-t="summary"></span>
       <textarea id="summary" rows="2" maxlength="1000" autocomplete="off" data-placeholder="optional"></textarea></label>
     <label class="row"><span data-t="sign"></span><input id="sign" type="checkbox"></label>
-    <label id="checked-by" class="field more" hidden><span data-t="checkedBy"></span>
-      <input id="checker" type="text" maxlength="80" autocomplete="off" enterkeyhint="done" data-placeholder="optional"></label>
+    <div id="checked-by" class="locatable" hidden>
+      <label class="field more"><span data-t="checkedBy"></span>
+        <input id="checker" type="text" maxlength="80" autocomplete="off" enterkeyhint="done" data-placeholder="optional"></label>
+      <button id="ask-checker" class="round" type="button" data-label="askChecker"><svg><use href="#i-checker"/></svg></button>
+    </div>
     <div id="signatures" hidden>
       <button type="button" data-signer="author"><span data-t="author"></span><svg class="ink"></svg><svg class="unsigned"><use href="#i-pen"/></svg></button>
-      <button type="button" data-signer="checker"><span data-t="checkedBy"></span><svg class="ink"></svg><svg class="unsigned"><use href="#i-pen"/></svg></button>
+      <button type="button" data-signer="checker"><span data-t="checkedBy"></span><svg class="ink"></svg><svg class="unsigned"><use href="#i-pen"/></svg>
+        <span class="elsewhere"><svg><use href="#i-phone"/></svg><span data-t="signsOwnPhone"></span></span></button>
       <p id="sign-again" data-t="signAgain" hidden></p>
     </div>
   </div>
 
-  <div class="panel look">
+  <div class="panel">
+    <div class="look">
     <div><span data-t="paper"></span>
       <div id="paper" class="segments" role="radiogroup" data-label="paper">
         <label><input type="radio" name="paper" value="portrait" data-label="portrait"><span><svg viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="1.5"/></svg></span></label>
@@ -118,6 +128,9 @@
         <label><input type="radio" name="per-page" value="6" checked><span>6</span></label>
         <label><input type="radio" name="per-page" value="8"><span>8</span></label>
       </div></div>
+    </div>
+    <label class="row"><span data-t="cover"></span><input id="cover" type="checkbox"></label>
+    <div id="cover-photos" role="radiogroup" data-label="coverPhoto" hidden></div>
   </div>
 
   <div id="send-to" class="panel" role="group" data-label="sendTo">
@@ -194,6 +207,18 @@
       <button class="primary" data-t="addMember"></button>
     </form>
   </div>
+</dialog>
+
+<dialog id="team" aria-labelledby="team-title">
+  <header>
+    <h2 id="team-title" data-t="whoChecks"></h2>
+    <button id="team-close" class="link" type="button" data-t="done"></button>
+  </header>
+  <div class="choices">
+    <ul id="team-list" class="entries"></ul>
+    <p id="team-status" class="page-status" role="status"></p>
+  </div>
+  <p class="page-note" data-t="teamNote"></p>
 </dialog>
 
 <dialog id="crop" class="editor" data-label="crop">
@@ -279,17 +304,31 @@
   <button id="older" class="secondary" type="button" data-t="older" hidden></button>
 </section>
 
-<section id="check" class="page" hidden>
+<section id="check" class="page checking" hidden>
   <header>
     <h1 id="check-title"></h1>
     <button id="check-back" class="link" type="button" data-t="goBack"></button>
   </header>
   <p class="page-note" data-t="checkNote"></p>
-  <div id="sheets"></div>
+  <div id="sheets" class="sheets"></div>
   <div id="check-bar" class="bar">
     <div class="notice"><p id="check-status" role="status"></p></div>
     <p class="goes-to" hidden></p>
     <button id="send" class="primary" type="button" data-t="send"></button>
+  </div>
+</section>
+
+<section id="request" class="page checking" hidden>
+  <header><h1 data-t="checkAndSign"></h1></header>
+  <p id="request-note" class="page-note"></p>
+  <div id="request-sheets" class="sheets"></div>
+  <div class="bar">
+    <div class="notice"><p id="request-status" role="status"></p></div>
+    <p id="request-goes-to" class="goes-to" hidden></p>
+    <div class="steps">
+      <button id="request-pen" type="button" data-label="changeSignature" hidden><svg><use href="#i-pen"/></svg></button>
+      <button id="request-next" class="primary" type="button" hidden></button>
+    </div>
   </div>
 </section>
 
@@ -324,13 +363,20 @@
   <div class="outcome"><div id="first-page"></div><svg class="tick"><use href="#i-check"/></svg></div>
   <h1 data-t="sent"></h1>
   <p id="sent-note"></p>
-  <button id="close" class="primary" type="button" data-t="back"></button>
+  <button id="close" class="primary leave" type="button" data-t="back"></button>
   <button id="again" class="secondary" type="button" data-t="another"></button>
   <button id="share" class="secondary" type="button" data-t="share"></button>
   <div class="pair">
     <button id="edit-report" class="secondary" type="button" data-t="editReport"></button>
     <button id="done-history" class="secondary" type="button" data-t="history"></button>
   </div>
+</section>
+
+<section id="signed" class="message" hidden>
+  <div class="outcome"><svg class="tick"><use href="#i-check"/></svg></div>
+  <h1 data-t="signedTitle"></h1>
+  <p id="signed-note"></p>
+  <button class="primary leave" type="button" data-t="back"></button>
 </section>
 
 <section id="outside" class="message" hidden>
@@ -375,6 +421,10 @@
   <button class="logo" type="button" data-label="removeLogo"><img alt=""></button>
 </template>
 
+<template id="cover-photo">
+  <label><input type="radio" name="cover-photo"><img alt=""></label>
+</template>
+
 <template id="phrase-group">
   <section><h3></h3><div></div></section>
 </template>
@@ -395,6 +445,13 @@
   </li>
 </template>
 
+<template id="person-row">
+  <li>
+    <button class="use" type="button"><b class="avatar" aria-hidden="true"><svg><use href="#i-phone"/></svg></b>
+      <span><span class="name"></span><span class="about"></span></span><svg class="chosen"><use href="#i-check"/></svg></button>
+  </li>
+</template>
+
 <template id="member-row">
   <li>
     <b class="avatar" aria-hidden="true"></b>
@@ -405,7 +462,7 @@
 
 <template id="report-row">
   <li><details name="report">
-    <summary><span class="number"></span><span class="name"></span><span class="about"></span></summary>
+    <summary><span class="number"></span><span class="name"></span><span class="about"></span><span class="awaited"></span></summary>
     <div class="actions">
       <button class="send" type="button" data-t="sendToMe"></button>
       <button class="share" type="button" data-t="share"></button>

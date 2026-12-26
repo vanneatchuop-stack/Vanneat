@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 
 const DAY = 24 * 60 * 60 * 1000;
+const MINUTE = 60 * 1000;
 
 // What a search looks through. A date can be typed as 2026-01-05, 05/01/2026 or 5/1/2026.
 // (This is instr and not LIKE because Cloudflare allows LIKE only 50 bytes, or 16 Khmer letters.)
@@ -13,6 +14,8 @@ const SEARCHED = `lower(replace(number || char(10) || title || char(10) || autho
 // In a report or project, group_id holds the ids of all its groups, with commas between them.
 const IN_GROUP = "instr(',' || group_id || ',', ',' || ? || ',')";
 const withGroups = ({ group_id, ...row }) => ({ ...row, groups: group_id.split(",").filter(Boolean) });
+
+export const directory = (env) => env.DIRECTORY.getByName("main");
 
 // One shared object that remembers the bot's owner, the people and groups the owner
 // added, which report numbers are taken and what was sent.
@@ -47,6 +50,12 @@ export class Directory extends DurableObject {
     )`);
     // Each logo is a PNG in base64, in a row of its own because a row holds at most 2 MB.
     this.sql.exec("CREATE TABLE IF NOT EXISTS project_logos (project_id INTEGER NOT NULL, png TEXT NOT NULL)");
+    // Reports that wait for the signature of someone else, user_id. group_id has the groups that get the signed one,
+    // and data is the JSON needed to make the PDF again, with the author's signature. A row goes once it is signed.
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS checks (
+      report_id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, name TEXT NOT NULL, message_id INTEGER NOT NULL, group_id TEXT NOT NULL,
+      asked_at INTEGER NOT NULL, held_at INTEGER NOT NULL DEFAULT 0, data TEXT NOT NULL
+    )`);
   }
 
   async owner() {
@@ -58,13 +67,37 @@ export class Directory extends DurableObject {
     if ((await this.store.get("ownerCode")) === code) return false;
     await this.store.put("ownerCode", code);
     await this.store.put("owner", userId);
+    await this.store.delete("ownerName");
     return true;
+  }
+
+  // The bot only learns the owner's name when they open the app.
+  async nameOwner(name) {
+    if ((await this.store.get("ownerName")) !== name) await this.store.put("ownerName", name);
   }
 
   // ---- Members ----
 
   async members() {
     return this.sql.exec("SELECT id, user_id AS userId, username, name FROM members ORDER BY id DESC").toArray();
+  }
+
+  // Everyone who has opened the app, the owner included: { id, userId, username, name }. The owner's id is 0.
+  async people() {
+    const [userId, name] = [await this.owner(), await this.store.get("ownerName")];
+    const members = this.sql.exec(
+      "SELECT id, user_id AS userId, username, name FROM members WHERE user_id IS NOT NULL AND name != '' ORDER BY name COLLATE NOCASE",
+    ).toArray().filter((member) => member.userId !== userId);
+    return [...(userId && name ? [{ id: 0, userId, username: null, name }] : []), ...members];
+  }
+
+  async person(id) {
+    return (await this.people()).find((person) => person.id === id) ?? null;
+  }
+
+  // The others on the team, without their Telegram ids
+  async team(userId) {
+    return (await this.people()).filter((person) => person.userId !== userId).map(({ id, username, name }) => ({ id, username, name }));
   }
 
   // Either userId or username is null. Returns false for someone who is already in the list.
@@ -158,7 +191,7 @@ export class Directory extends DurableObject {
         await this.store.delete(key);
       }
     }
-    for (const table of ["reports", "projects"]) {
+    for (const table of ["reports", "projects", "checks"]) {
       this.sql.exec(
         `UPDATE ${table} SET group_id = trim(replace(',' || group_id || ',', ?, ?), ',') WHERE ${IN_GROUP}`,
         `,${from},`, `,${to},`, String(from),
@@ -240,11 +273,48 @@ export class Directory extends DurableObject {
     return this.sql.exec("SELECT * FROM reports WHERE id = ?", id).toArray().map(withGroups)[0] ?? null;
   }
 
+  // ---- Reports that wait for a signature ----
+
+  async askCheck({ id, userId, name, messageId, groups, data }) {
+    this.sql.exec(
+      "INSERT OR REPLACE INTO checks (report_id, user_id, name, message_id, group_id, asked_at, data) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      id, userId, name, messageId, groups.join(","), Date.now(), data,
+    );
+  }
+
+  async check(id) {
+    return this.sql.exec("SELECT * FROM checks WHERE report_id = ?", id).toArray().map(withGroups)[0] ?? null;
+  }
+
+  async dropCheck(id) {
+    this.sql.exec("DELETE FROM checks WHERE report_id = ?", id);
+  }
+
+  // Keeps a check for the request that sends the signed report, so that it cannot be sent twice. Returns null if
+  // another one has it, or if the person signed another version than the latest.
+  async holdCheck(id, userId, askedAt) {
+    const check = await this.check(id);
+    if (!check || check.user_id !== userId || check.asked_at !== askedAt || Date.now() - check.held_at < MINUTE) return null;
+    this.sql.exec("UPDATE checks SET held_at = ? WHERE report_id = ?", Date.now(), id);
+    return check;
+  }
+
+  async releaseCheck(id) {
+    this.sql.exec("UPDATE checks SET held_at = 0 WHERE report_id = ?", id);
+  }
+
+  // The signed PDF takes the place of the one without the signature.
+  async finishCheck(id, fileId, groups) {
+    this.sql.exec("UPDATE reports SET file_id = ?, group_id = ?, sent_at = ? WHERE id = ?", fileId, groups.join(","), Date.now(), id);
+    await this.dropCheck(id);
+  }
+
   // The user's own reports and those posted in their groups, newest first. With words,
   // only the reports that have all of them.
   async reports(userId, groupIds, before, limit, words = []) {
     return this.sql.exec(
-      `SELECT id, user_id, group_id, sent_at, number, title, date, author, details ->> 'project' AS project FROM reports
+      `SELECT id, user_id, group_id, sent_at, number, title, date, author, details ->> 'project' AS project,
+         (SELECT name FROM checks WHERE report_id = reports.id) AS waiting FROM reports
        WHERE (user_id = ? ${groupIds.map(() => `OR ${IN_GROUP}`).join(" ")}) AND sent_at < ?
        ${words.map(() => `AND instr(${SEARCHED}, lower(?)) > 0`).join(" ")} ORDER BY sent_at DESC LIMIT ?`,
       userId, ...groupIds, before, ...words, limit,

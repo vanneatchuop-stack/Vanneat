@@ -151,6 +151,13 @@ header { display: flex; justify-content: space-between; align-items: center; gap
 .panel + .panel { margin-top: 8px; }
 /* The paper and how many photos go on a page, below each other if there is little room. */
 .look { display: flex; flex-wrap: wrap; gap: 12px 10px; padding: 12px; }
+/* The photos to choose the one on the cover page from. */
+#cover-photos { display: flex; gap: 8px; padding: 2px 12px 14px; border-radius: 0 0 22px 22px; overflow-x: auto; }
+#cover-photos label { position: relative; flex: none; width: 64px; height: 64px; border-radius: 16px; overflow: hidden; }
+#cover-photos input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+#cover-photos img { display: block; width: 100%; height: 100%; object-fit: cover; }
+#cover-photos label:has(:checked)::after { content: ""; position: absolute; inset: 0; border-radius: 16px; box-shadow: inset 0 0 0 4px var(--vest), inset 0 0 0 6px #12140f; pointer-events: none; }
+#cover-photos label:has(:focus-visible) { outline: 3px solid var(--text); outline-offset: 2px; }
 .look > div { flex: 2 1 88px; }
 .look > div + div { flex: 5 1 208px; }
 .look > div > span { display: block; padding: 0 4px; }
@@ -181,13 +188,15 @@ summary { padding: 16px; cursor: pointer; font-weight: 600; line-height: 1.35; b
 /* Two boxes to sign in, as white as the page. */
 #signatures { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 12px; border-top: 1px solid var(--line); }
 #signatures button {
-  display: grid; grid-template-rows: auto 1fr; min-width: 0; height: 116px; padding: 9px 14px 12px; border: 0; border-radius: 18px;
+  display: grid; grid-template-rows: auto 1fr; min-width: 0; min-height: 116px; padding: 9px 14px 12px; border: 0; border-radius: 18px;
   background: #fff; color: #12140f; box-shadow: inset 0 0 0 2px var(--line); text-align: left;
 }
 #signatures span { color: #5b6055; font-size: 13px; line-height: 1.35; }
 #signatures svg { place-self: center; }
 #signatures .ink { width: 100%; height: 64px; }
-#signatures .ink:empty, #signatures .ink:not(:empty) + .unsigned { display: none; }
+#signatures .ink:empty, #signatures .ink:not(:empty) + .unsigned, #signatures .asked > svg, #signatures button:not(.asked) > .elsewhere { display: none; }
+/* Someone who signs on their own phone */
+#signatures .elsewhere { display: grid; align-content: center; justify-items: center; gap: 5px; text-align: center; }
 #sign-again { grid-column: 1 / -1; padding: 2px 4px; color: var(--danger); font-size: 14px; line-height: 1.35; font-weight: 500; }
 .ink path { stroke: #142973; stroke-width: 2.5px; vector-effect: non-scaling-stroke; }
 
@@ -202,7 +211,12 @@ summary::after {
 
 /* ---- Photos ---- */
 
-.photos .heading { display: flex; justify-content: space-between; align-items: center; margin: 28px 4px 12px; }
+.photos .heading { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 20px 4px 8px; }
+.photos h2 { margin-right: auto; }
+/* Lets the AI write captions, and stops it. */
+#describe { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--vest); color: var(--on-vest); }
+#describe[aria-pressed="true"] { background: var(--chosen); color: var(--on-chosen); }
+#describe[aria-pressed="true"] > :first-child, #describe[aria-pressed="false"] > :last-child { display: none; }
 #count { padding: 4px 12px; border-radius: 14px; background: var(--panel); font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
 #count:empty { display: none; }
 
@@ -237,6 +251,8 @@ summary::after {
 }
 .thumb:focus-visible, .handle:focus-visible, #photos textarea:focus-visible { outline-offset: -3px; border-radius: 18px; }
 .words { display: flex; flex-direction: column; align-items: flex-start; min-height: 108px; }
+.writing textarea { animation: writing .7s infinite alternate ease-in-out; }
+@keyframes writing { from { opacity: .3; } }
 #photos textarea { flex: auto; width: 100%; min-height: 64px; padding: 8px 0 8px 14px; border: 0; background: none; }
 
 .tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 2px 10px; }
@@ -287,10 +303,11 @@ footer .link { flex: none; margin-left: auto; color: var(--danger); }
   display: block; width: 100%; min-height: 56px; padding: 8px 20px; border: 0; border-radius: 28px; font-size: 17px; font-weight: 700; line-height: 1.2;
 }
 .primary { background: var(--button); color: var(--on-button); }
+.primary:disabled { opacity: .45; transition-delay: .2s; } /* not for the moment that one photo takes */
 .secondary { background: var(--panel); }
-.bar .primary, #close { position: relative; padding-right: 60px; padding-left: 60px; }
-.bar .primary::before, #close::before { content: ""; position: absolute; top: 50%; right: 6px; width: 44px; height: 44px; margin-top: -22px; border-radius: 50%; background: var(--knob); }
-.bar .primary::after, #close::after {
+.bar .primary, .leave { position: relative; padding-right: 60px; padding-left: 60px; }
+.bar .primary::before, .leave::before { content: ""; position: absolute; top: 50%; right: 6px; width: 44px; height: 44px; margin-top: -22px; border-radius: 50%; background: var(--knob); }
+.bar .primary::after, .leave::after {
   --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 18L18 6M8.5 6H18v9.5'/%3E%3C/svg%3E");
   content: ""; position: absolute; top: 50%; right: 16px; width: 24px; height: 24px; margin-top: -12px; background: var(--on-knob);
   -webkit-mask: var(--arrow) center / contain no-repeat; mask: var(--arrow) center / contain no-repeat;
@@ -404,6 +421,7 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
 #reports summary .number { display: inline-block; margin-bottom: 6px; padding: 2px 10px; border-radius: 12px; background: var(--soft); font-size: 13px; line-height: 20px; font-weight: 700; }
 #reports summary .name { font-size: 17px; font-weight: 700; }
 .about { color: var(--muted); font-size: 14px; font-weight: 400; }
+#reports summary .awaited:not(:empty) { margin-top: 4px; font-size: 14px; }
 #reports .actions { padding: 0 12px 12px; }
 #reports .actions button { background: var(--soft); }
 #reports .actions .send { background: var(--vest); color: var(--on-vest); }
@@ -423,22 +441,37 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
 .use { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; padding: 10px 0 10px 12px; border: 0; border-radius: 24px; background: none; text-align: left; }
 .use > span { flex: 1; min-width: 0; }
 .use span span { display: block; overflow-wrap: anywhere; line-height: 1.35; }
+/* Who checks the report. The first one is this phone. */
+#team[open] { display: flex; flex-direction: column; }
+#team > * { flex: none; }
+#team header { padding-left: 4px; }
+#team .choices { flex: 0 1 auto; min-height: 0; margin: 10px -14px 0; padding: 0 14px; overflow: auto; }
+#team ul { margin: 0; }
+#team .page-status { margin: 4px; }
+#team .page-note { margin: 8px 4px 4px; }
+.use .chosen { flex: none; }
+.use:not([aria-pressed="true"]) .chosen { visibility: hidden; }
 #save-project { margin-bottom: 14px; overflow-wrap: anywhere; }
 
-/* ---- The PDF, before it is sent ---- */
+/* ---- The PDF, before it is sent or signed ---- */
 
-#check { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; max-width: 748px; padding-bottom: 0; }
-#sheets { overflow-x: auto; margin: 0 calc(-1 * var(--right)) 20px calc(-1 * var(--left)); padding: 0 var(--right) 4px var(--left); }
-#sheets button {
+.checking { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; max-width: 748px; padding-bottom: 0; }
+.sheets { overflow-x: auto; margin: 0 calc(-1 * var(--right)) 20px calc(-1 * var(--left)); padding: 0 var(--right) 4px var(--left); }
+.sheets button {
   display: block; width: 100%; padding: 0; border: 0; border-radius: 6px; overflow: hidden; background: #fff; cursor: zoom-in;
   box-shadow: 0 1px 6px rgb(18 20 15 / .18);
 }
-#sheets button + button { margin-top: 14px; }
-#sheets button:active { transform: none; }
-#sheets.large button { width: 240%; cursor: zoom-out; }
-#sheets img { display: block; width: 100%; height: 100%; }
-#sheets img:not([src]) { visibility: hidden; }
+.sheets button + button { margin-top: 14px; }
+.sheets button:active { transform: none; }
+.sheets.large button { width: 240%; cursor: zoom-out; }
+.sheets img { display: block; width: 100%; height: 100%; }
+.sheets img:not([src]) { visibility: hidden; }
 #sheets:has(+ [hidden]) { margin-bottom: calc(24px + var(--bottom)); }
+
+/* The pen to sign again, beside the main button */
+.steps { display: flex; flex: 1; gap: 8px; }
+.steps > :not(.primary) { display: grid; place-items: center; flex: none; width: 56px; height: 56px; padding: 0; border: 0; border-radius: 50%; background: var(--soft); }
+.steps:not(:has(> :not([hidden]))) { display: none; }
 
 /* ---- Quick captions ---- */
 
@@ -498,7 +531,7 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
   #form > * { grid-column: 1; }
   #form > header, #form > .bar { grid-column: 1 / -1; }
   #form > .photos { grid-column: 2; grid-row: 2 / 9; }
-  .photos .heading { margin-top: 6px; }
+  .photos .heading { margin-top: 0; }
   #form > .bar { align-self: end; }
 }
 
@@ -520,19 +553,21 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
   .notice p:not(:empty), .goes-to { padding: 0 12px 0 16px; }
   #undo { margin: 0; }
   .bar .primary { width: auto; min-width: 280px; }
+  .steps { flex: none; }
 }
 
 /* Little height: a phone held sideways, or the keyboard is open. */
 @media (max-height: 500px) {
   .bar { bottom: calc(6px + var(--bottom)); margin-bottom: calc(6px + var(--bottom)); padding: 5px; border-radius: 28px; }
   .bar .primary { min-height: 46px; padding-top: 4px; padding-bottom: 4px; }
+  .steps > :not(.primary) { width: 46px; height: 46px; }
   .bar .primary::before { width: 36px; height: 36px; margin-top: -18px; right: 5px; }
   .bar .primary::after { right: 12px; width: 22px; height: 22px; margin-top: -11px; }
   .message { padding-top: calc(16px + var(--top)); padding-bottom: calc(16px + var(--bottom)); }
   .message p { margin: 6px 0 16px; }
   .message .primary, .message .secondary { min-height: 46px; padding-top: 4px; padding-bottom: 4px; }
-  #close::before { width: 36px; height: 36px; margin-top: -18px; right: 5px; }
-  #close::after { right: 12px; width: 22px; height: 22px; margin-top: -11px; }
+  .leave::before { width: 36px; height: 36px; margin-top: -18px; right: 5px; }
+  .leave::after { right: 12px; width: 22px; height: 22px; margin-top: -11px; }
   .tick { width: 56px; height: 56px; padding: 14px; }
   .outcome { margin-bottom: 8px; }
 }
@@ -565,7 +600,7 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
 /* ---- Movement ---- */
 
 @media (prefers-reduced-motion: no-preference) {
-  button, .add label, .actions label, .pick, .segments label > span { transition: transform .35s var(--spring), background-color .2s, color .2s; }
+  button, .add label, .actions label, .pick, .segments label > span { transition: transform .35s var(--spring), background-color .2s, color .2s, opacity .2s; }
   button:not(:disabled):active, .add label:active, .actions label:active, .pick:active { transform: scale(.95); transition-duration: .08s; }
   #sheet[open] { animation: rise .45s cubic-bezier(.2, 1.1, .3, 1); }
   .page, .message, #form { animation: enter .35s ease-out; }
@@ -576,4 +611,4 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
   @keyframes pop { from { transform: scale(.3); opacity: 0; } }
   @keyframes tick { from { stroke-dashoffset: 24; } }
 }
-@media (prefers-reduced-motion: reduce) { #locate:disabled { animation: none; opacity: .5; } .sending .primary::before { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #locate:disabled { animation: none; opacity: .5; } .sending .primary::before, .writing textarea { animation: none; } .writing textarea { opacity: .5; } }

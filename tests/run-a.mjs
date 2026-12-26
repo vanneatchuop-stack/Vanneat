@@ -58,7 +58,7 @@ state.fail=()=>true;await page.click('#submit');await page.click('#send');await 
 ok('send failure keeps the PDF ready to send',(await page.textContent('#check-status')).includes('/start')&&await page.isVisible('#check')&&await page.isEnabled('#send')&&(await page.textContent('#send'))==='Send');state.fail=null;await page.click('#check-back');ok('and the form',await page.isVisible('#form')&&await page.locator('#photos li').count()===6);
 for(const l of ['en','km']){await page.check(`[value=${l}]`);
  const txt=await page.evaluate(()=>[...document.querySelectorAll('#form [data-t],#form [data-placeholder]')].map(e=>e.textContent+(e.placeholder??'')).join(' '));
- ok('only '+l,l==='en'?!/[\u1780-\u17ff]/.test(txt):!/[A-Za-z]/.test(txt.replace(/PDF|bot|Telegram/g,'')));
+ ok('only '+l,l==='en'?!/[\u1780-\u17ff]/.test(txt):!/[A-Za-z]/.test(txt.replace(/PDF|bot|Telegram|AI/g,'')));
  await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:`lang-${l}.png`});
  if(l==='km'){await page.waitForTimeout(700);await page.reload();await page.waitForFunction(()=>document.querySelectorAll('#photos li').length===6);ok('language remembered',await page.isChecked('[value=km]'))}
  // Send without clearing the draft, by failing after the PDF is captured

@@ -1,8 +1,8 @@
 import { api } from "./api.js";
 import { busyPage } from "./busy.js";
-import { translate } from "./i18n.js";
-import { readPhotos } from "./pdf.js";
+import { t, translate } from "./i18n.js";
 import { canShare, shareReport } from "./share.js";
+import { fetchReport } from "./stored.js";
 
 const $ = (id) => document.getElementById(id);
 const list = $("reports");
@@ -65,6 +65,7 @@ function row(report) {
   part("name").textContent = report.title;
   part("about").textContent = [report.project, report.date.split("-").reverse().join("/"), report.author, ...report.groups]
     .filter(Boolean).join("  |  ");
+  part("awaited").textContent = report.waiting ? t("waitingFor", report.waiting) : "";
   part("edit").hidden = !report.mine; // a correction keeps the number, so only its author may make one
   part("edit").addEventListener("click", () => reopen(report, false));
   part("copy").addEventListener("click", () => reopen(report, true));
@@ -72,33 +73,13 @@ function row(report) {
     await api("history/send", { id: report.id });
     return "resent";
   }));
-  part("share").hidden = !canShare();
+  part("share").hidden = !canShare() || Boolean(report.waiting); // only once it is signed
   part("share").addEventListener("click", () => busy("loading", () => shareReport(report.id)));
   return item;
 }
 
-// The PDF has first all photos and then the pictures on them.
-function withImages(photos, images) {
-  const pictures = images.slice(photos.length);
-  const whole = photos.map((photo, i) => ({
-    ...photo,
-    jpeg: images[i],
-    marks: photo.marks?.map((mark) => (mark.tool === "picture" ? { ...mark, jpeg: pictures.shift() } : mark)),
-  }));
-  const complete = whole.every(({ jpeg, marks }) => jpeg && (marks ?? []).every((mark) => mark.tool !== "picture" || mark.jpeg));
-  if (!complete || pictures.length) throw new Error("photos do not match the report");
-  return whole;
-}
-
-// The words come from the server, the photos from the PDF that Telegram keeps.
 function reopen({ id }, asNew) {
-  return busy("loading", async () => {
-    const [details, images] = await Promise.all([
-      api("history/details", { id }).then((res) => res.json()),
-      api("history/pdf", { id }).then((res) => res.arrayBuffer()).then(readPhotos),
-    ]);
-    await handlers.open({ ...details, photos: withImages(details.photos, images) }, asNew);
-  });
+  return busy("loading", async () => handlers.open(await fetchReport("history", id), asNew));
 }
 
 $("older").addEventListener("click", () => loadPage());

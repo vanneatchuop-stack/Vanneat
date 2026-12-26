@@ -5,23 +5,24 @@ function failure(status, message) {
 }
 
 // Calls the server as the signed-in Telegram user. Errors carry the HTTP status.
-export async function api(path, body = {}) {
+export async function api(path, body = {}, { signal } = {}) {
   const res = await fetch(`/api/${path}`, {
     method: "POST",
     headers: { "x-init-data": tg.initData },
     body: JSON.stringify(body),
+    signal,
   });
   if (!res.ok) throw failure(res.status, await res.text());
   return res;
 }
 
-// Uploads a report: its details as JSON, then the PDF. This uses XMLHttpRequest
-// because fetch cannot report upload progress.
-export function sendReport(info, pdf, onProgress) {
+// Uploads a PDF, and before it what the server has to know about it, as JSON. This uses
+// XMLHttpRequest because fetch cannot report upload progress.
+export function sendPdf(path, info, pdf, onProgress) {
   const json = new TextEncoder().encode(JSON.stringify(info));
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", "/api/report");
+    xhr.open("POST", `/api/${path}`);
     xhr.setRequestHeader("x-init-data", tg.initData);
     xhr.setRequestHeader("x-info-size", json.length);
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(Math.floor((e.loaded / e.total) * 100));

@@ -23,9 +23,17 @@ const STRINGS = {
   author: ["Prepared by", "រៀបចំដោយ"],
   optional: ["Optional", "មិនបង្ខំ"],
   photos: ["Photos", "រូបថត"],
-  hint: ["Add up to 40 photos, then write a caption for each.", "បន្ថែមរូបថតបានច្រើនបំផុត 40 រួចសរសេរការពិពណ៌នាសម្រាប់រូបនីមួយៗ។"],
+  hint: ["Add up to 40 photos. Write the captions yourself, or let AI do it.", "បន្ថែមរូបថតបានច្រើនបំផុត 40។ សរសេរការពិពណ៌នាដោយខ្លួនឯង ឬឱ្យ AI សរសេរ។"],
   camera: ["Take photo", "ថតរូប"],
   gallery: ["Choose photos", "ជ្រើសរើសរូបថត"],
+  describe: ["Let AI write the missing captions", "ឱ្យ AI សរសេរការពិពណ៌នាដែលខ្វះ"],
+  describing: [(i, n) => `AI is writing… ${i} of ${n}`, (i, n) => `AI កំពុងសរសេរ… ${i}/${n}`],
+  described: ["AI wrote the captions. Please check them.", "AI បានសរសេរការពិពណ៌នារួចហើយ។ សូមពិនិត្យ។"],
+  notDescribed: [
+    (n) => `${n === 1 ? "One photo" : `${n} photos`} got no caption. Tap the star again.`,
+    (n) => `រូបថត ${n} មិនទាន់មានការពិពណ៌នាទេ។ សូមចុចរូបផ្កាយម្តងទៀត។`,
+  ],
+  aiUsedUp: ["The free AI for today is used up. It works again tomorrow.", "AI ឥតគិតថ្លៃសម្រាប់ថ្ងៃនេះអស់ហើយ។ វានឹងប្រើបានវិញនៅថ្ងៃស្អែក។"],
   summary: ["Summary", "សេចក្តីសង្ខេប"],
   sign: ["Signature lines at the end", "កន្លែងចុះហត្ថលេខានៅចុងរបាយការណ៍"],
   checkedBy: ["Checked by", "ពិនិត្យដោយ"],
@@ -36,16 +44,28 @@ const STRINGS = {
     "The report was changed after it was checked. “Checked by” needs a new signature.",
     "របាយការណ៍ត្រូវបានកែបន្ទាប់ពីពិនិត្យរួច។ “ពិនិត្យដោយ” ត្រូវចុះហត្ថលេខាម្តងទៀត។",
   ],
+  askChecker: ["Choose who checks the report", "ជ្រើសរើសអ្នកពិនិត្យ"],
+  whoChecks: ["Who checks the report?", "តើអ្នកណាពិនិត្យរបាយការណ៍?"],
+  onThisPhone: ["Signs on this phone", "ចុះហត្ថលេខាលើទូរសព្ទនេះ"],
+  signsOwnPhone: ["Signs on their own phone", "ចុះហត្ថលេខាលើទូរសព្ទផ្ទាល់ខ្លួន"],
+  teamNote: ["They get the report in Telegram and sign it on their own phone.", "គេនឹងទទួលរបាយការណ៍ក្នុង Telegram ហើយចុះហត្ថលេខាលើទូរសព្ទរបស់គេ។"],
+  noTeam: ["Nobody else has opened the bot yet.", "មិនទាន់មានអ្នកផ្សេងបើក bot នេះទេ។"],
   sendTo: ["Send to", "ផ្ញើទៅ"],
   myChat: ["My chat", "ការជជែករបស់ខ្ញុំ"],
   otherChat: ["Another person or group", "អ្នកផ្សេង ឬក្រុមផ្សេង"],
   otherNote: ["You choose in Telegram after sending.", "អ្នកនឹងជ្រើសរើសក្នុង Telegram បន្ទាប់ពីផ្ញើ។"],
   goesTo: [(names) => `Will also be sent to ${names}`, (names) => `នឹងផ្ញើទៅ ${names} ផងដែរ`],
+  signsFirst: [
+    (name, groups) => (groups ? `First to ${name} to sign, then to ${groups}` : `Will be sent to ${name} to sign`),
+    (name, groups) => (groups ? `ផ្ញើទៅ ${name} ចុះហត្ថលេខាជាមុន រួចផ្ញើទៅ ${groups}` : `នឹងផ្ញើទៅ ${name} ដើម្បីចុះហត្ថលេខា`),
+  ],
   addGroup: ["Add the bot to a group", "បន្ថែម bot ទៅក្រុម"],
   paper: ["Paper", "ក្រដាស"],
   portrait: ["Portrait", "បញ្ឈរ"],
   landscape: ["Landscape", "ផ្តេក"],
   perPage: ["Photos per page", "រូបថតក្នុងមួយទំព័រ"],
+  cover: ["Cover page", "ទំព័រក្រប"],
+  coverPhoto: ["Photo on the cover", "រូបថតលើក្រប"],
   settings: ["More options", "ជម្រើសផ្សេងទៀត"],
   suffix: ["File name ending", "ផ្នែកចុងនៃឈ្មោះឯកសារ"],
   addLogo: ["Add a logo", "បន្ថែមឡូហ្គោ"],
@@ -101,6 +121,10 @@ const STRINGS = {
     (names) => `It could not be posted in ${names}. Check that the bot may send files there.`,
     (names) => `មិនអាចផ្ញើទៅ ${names} បានទេ។ សូមពិនិត្យថា bot អាចផ្ញើឯកសារនៅទីនោះ។`,
   ],
+  askedNote: [
+    (name, groups) => `${name} got the report to sign. The signed PDF then goes to you${groups && ` and to ${groups}`}.`,
+    (name, groups) => `${name} បានទទួលរបាយការណ៍ដើម្បីចុះហត្ថលេខា។ បន្ទាប់មក PDF ដែលមានហត្ថលេខានឹងផ្ញើទៅអ្នក${groups && ` និង ${groups}`}។`,
+  ],
   share: ["Send to others", "ផ្ញើទៅអ្នកផ្សេង"],
   notShared: [
     "Telegram could not open the list of chats. You can still forward the PDF from your chat with the bot.",
@@ -127,6 +151,7 @@ const STRINGS = {
   copy: ["Copy as new", "ចម្លងជារបាយការណ៍ថ្មី"],
   resent: ["Sent to your chat.", "បានផ្ញើទៅការជជែករបស់អ្នក។"],
   didNotWork: ["That did not work. Check your internet and try again.", "មិនបានជោគជ័យទេ។ សូមពិនិត្យអ៊ីនធឺណិត រួចព្យាយាមម្តងទៀត។"],
+  waitingFor: [(name) => `Waiting for ${name} to sign`, (name) => `រង់ចាំ ${name} ចុះហត្ថលេខា`],
   confirmReplace: ["Replace the report you are working on?", "ជំនួសរបាយការណ៍ដែលអ្នកកំពុងធ្វើមែនទេ?"],
   crop: ["Turn and crop", "បង្វិល និងច្រឹប"],
   turnLeft: ["Turn left", "បង្វិលឆ្វេង"],
@@ -146,6 +171,21 @@ const STRINGS = {
   red: ["Red", "ក្រហម"],
   yellow: ["Yellow", "លឿង"],
   blue: ["Blue", "ខៀវ"],
+  checkAndSign: ["Check and sign", "ពិនិត្យ និងចុះហត្ថលេខា"],
+  askedBy: [(name) => `${name} asks you to check and sign this report.`, (name) => `${name} សុំឱ្យអ្នកពិនិត្យ និងចុះហត្ថលេខាលើរបាយការណ៍នេះ។`],
+  signIt: ["Sign", "ចុះហត្ថលេខា"],
+  changeSignature: ["Change the signature", "ប្តូរហត្ថលេខា"],
+  willGoTo: [(names) => `Will be sent to ${names}`, (names) => `នឹងផ្ញើទៅ ${names}`],
+  requestGone: [
+    "This report is already signed, or there is a newer one. Look in the chat.",
+    "របាយការណ៍នេះបានចុះហត្ថលេខារួចហើយ ឬមានកំណែថ្មីជាងនេះ។ សូមមើលក្នុងការជជែក។",
+  ],
+  tryAgain: ["Try again", "ព្យាយាមម្តងទៀត"],
+  signedTitle: ["Signed and sent", "បានចុះហត្ថលេខា និងផ្ញើ"],
+  signedNote: [
+    (names) => `The signed PDF is in your chat and went to ${names}.`,
+    (names) => `PDF ដែលមានហត្ថលេខាស្ថិតនៅក្នុងការជជែករបស់អ្នក ហើយបានផ្ញើទៅ ${names}។`,
+  ],
   privateTitle: ["For team members only", "សម្រាប់តែក្រុមការងារ"],
   privateNote: [
     "Send /start in the chat with this bot to ask for access. You will get a message when you are approved.",
@@ -219,10 +259,15 @@ const STRINGS = {
     (names) => `លែងមានហើយ៖ ${names}។ របាយការណ៍នឹងមិនផ្ញើទៅទីនោះទេ។`,
   ],
   error413: ["The report is too large. Use fewer photos.", "របាយការណ៍ធំពេក។ សូមកាត់បន្ថយចំនួនរូបថត។"],
+  error424: [
+    "The bot cannot reach the person who signs. Ask them to press Start in the bot, or choose someone else.",
+    "bot មិនអាចទាក់ទងអ្នកដែលត្រូវចុះហត្ថលេខាបានទេ។ សូមប្រាប់គេឱ្យចុច Start ក្នុង bot ឬជ្រើសរើសអ្នកផ្សេង។",
+  ],
   error502: ["Telegram did not accept the report. Send /start to the bot, then try again.", "Telegram មិនបានទទួលរបាយការណ៍ទេ។ សូមផ្ញើ /start ទៅ bot រួចព្យាយាមម្តងទៀត។"],
   error503: ["The bot is not set up yet.", "bot មិនទាន់រៀបចំរួចរាល់ទេ។"],
   // PDF
   digits: [(n) => String(n), khmerDigits],
+  contents: ["Contents", "មាតិកា"],
   signHere: ["Signature and date", "ហត្ថលេខា និងកាលបរិច្ឆេទ"],
   signed: [(time) => `Signed ${time}`, (time) => `បានចុះហត្ថលេខា ${time}`],
   continued: [(heading) => `${heading} (continued)`, (heading) => `${heading} (ត)`],
@@ -238,13 +283,15 @@ const STRINGS = {
 
 export const hasText = (key) => key in STRINGS;
 
+// The words in one language, for a report that may have another one than the app.
+export const translator = (lang) => (key, ...args) => {
+  const text = STRINGS[key][lang === "km" ? 1 : 0];
+  return typeof text === "function" ? text(...args) : text;
+};
+
 let language = "en"; // or "km"
 export const getLanguage = () => language;
-
-export function t(key, ...args) {
-  const text = STRINGS[key][language === "km" ? 1 : 0];
-  return typeof text === "function" ? text(...args) : text;
-}
+export const t = (key, ...args) => translator(language)(key, ...args);
 
 export function setText(el, key, ...args) {
   el.textContent = t(key, ...args);

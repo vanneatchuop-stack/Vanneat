@@ -3,7 +3,9 @@ import {createHmac} from 'node:crypto';
 import {Directory} from './project/src/directory.js';
 export const worker=(await import('./project/src/index.js')).default;
 export function makeEnv(){const m=new Map();const storage={get:async k=>structuredClone(m.get(k)),put:async(k,v)=>void m.set(k,structuredClone(v)),delete:async k=>m.delete(k),list:async({prefix})=>new Map([...m].filter(([k])=>k.startsWith(prefix)).sort(([a],[b])=>a<b?-1:1))};
- const db=new DatabaseSync(':memory:');storage.sql={exec(q,...b){const st=db.prepare(q);const rows=/^\s*SELECT/i.test(q)?st.all(...b).map(r=>({...r})):(st.run(...b),[]);return{toArray:()=>rows}}};const dir=new Directory({storage},{});return{TELEGRAM_BOT_TOKEN:'1:fake',WEBHOOK_SECRET:'s',OWNER_CODE:'code1',DIRECTORY:{getByName:()=>dir},dir,m}}
+ const db=new DatabaseSync(':memory:');storage.sql={exec(q,...b){const st=db.prepare(q);const rows=/^\s*SELECT/i.test(q)?st.all(...b).map(r=>({...r})):(st.run(...b),[]);return{toArray:()=>rows}}};const dir=new Directory({storage},{});return{TELEGRAM_BOT_TOKEN:'1:fake',WEBHOOK_SECRET:'s',OWNER_CODE:'code1',DIRECTORY:{getByName:()=>dir},AI:{run:(model,input)=>ai.run(model,input)},dir,m}}
+// The AI: every question goes to ai.asked, and ai.answer(question) says what it answers, or throws. A photo is { bytes, language }.
+export const ai={asked:[],answer:()=>'A wall',run:async(model,input)=>{const [{text},{image_url:{url}}]=input.messages[0].content;const q={model,text,language:text.includes('Khmer')?'km':'en',bytes:Buffer.from(url.split(',')[1],'base64')};ai.asked.push(q);return{choices:[{message:{content:await ai.answer(q)}}]}}};
 export const env=makeEnv();
 export const sign=(o,tok='1:fake')=>{const s=Object.entries(o).map(([k,v])=>`${k}=${v}`).sort().join('\n');const k=createHmac('sha256','WebAppData').update(tok).digest();return new URLSearchParams({...o,hash:createHmac('sha256',k).update(s).digest('hex')}).toString()};
 export const now=Math.floor(Date.now()/1000);
@@ -14,9 +16,10 @@ globalThis.fetch=async(u,o)=>{state.calls=(state.calls??0)+1;if(String(u).starts
  if(m==='getFile')return Response.json(state.files[b.file_id]?{ok:true,result:{file_path:b.file_id}}:{ok:false,description:'gone'});
  if(m==='getMe')return Response.json({ok:true,result:{username:'Test_bot'}});
  if(m==='getChatMember'){const s=state.members[b.chat_id]?.[b.user_id];return Response.json(s==='error'?{ok:false,description:'no'}:{ok:true,result:s==='restricted'?{status:s,is_member:true}:{status:s??'left'}})}
- const rec={method:m,...b};if(isForm){rec.name=b.document.name;rec.chat=b.chat_id;rec.buf=Buffer.from(await b.document.arrayBuffer())}
+ if(m==='sendChatAction'){(state.probed??=[]).push(b.chat_id);return Response.json(state.fail?.({method:m,...b})?{ok:false,description:'chat not found'}:{ok:true,result:true})}
+ const rec={method:m,...b},file=b.document?.name?b.document:b.file;if(isForm){rec.name=file.name;rec.chat=b.chat_id;rec.buf=Buffer.from(await file.arrayBuffer());if(b.media)Object.assign(rec,JSON.parse(b.media))}rec.message_id??=1000+sent.length;
  if(state.fail?.(rec))return Response.json({ok:false,description:'chat not found'});
- sent.push(rec);if(m==='savePreparedInlineMessage')return Response.json({ok:true,result:{id:'ready'+sent.length,expiration_date:now+600}});const fid=isForm?'FILE'+(++fileNo):'FILE';if(isForm)state.files[fid]=rec.buf;return Response.json({ok:true,result:{document:{file_id:fid}}})};
+ sent.push(rec);if(m==='savePreparedInlineMessage')return Response.json({ok:true,result:{id:'ready'+sent.length,expiration_date:now+600}});const fid=isForm?'FILE'+(++fileNo):'FILE';if(isForm)state.files[fid]=rec.buf;return Response.json({ok:true,result:{message_id:Number(rec.message_id),document:{file_id:fid}}})};
 export const call=(path,headers,body)=>worker.fetch(new Request('https://bot.example'+path,{method:'POST',headers,body}),env);
 export const hook=(u,secret='s')=>call('/webhook',{'X-Telegram-Bot-Api-Secret-Token':secret},JSON.stringify(u));
 const checks=[];export const ok=(n,c,x='')=>{checks.push(c);console.log(c?'PASS':'FAIL',n,x)};

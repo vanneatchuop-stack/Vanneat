@@ -10,12 +10,13 @@ const ROOM = 20; // around a signature
 const SMALLEST = [380, 130]; // a small signature is not made larger than one of this size
 
 let strokes;
-let edited; // since the board was opened
+let accepted; // whether Done counts: after a change, or from the start
 let onDone;
 
-// Shows an earlier signature, if there is one. done(strokes) is only called after a change.
-export function openPad({ role, name, note, signature }, done) {
-  [strokes, edited, onDone] = [signature ?? [], false, done];
+// Shows an earlier signature, if there is one. done(strokes) is only called after a change, unless the
+// earlier signature may also be used as it is.
+export function openPad({ role, name, note, signature, reuse = false }, done) {
+  [strokes, accepted, onDone] = [signature ?? [], reuse, done];
   $("pad-role").textContent = role;
   $("pad-name").textContent = name;
   $("pad-note").textContent = note;
@@ -31,7 +32,7 @@ function show(unfinished) {
 }
 
 function change(list) {
-  [strokes, edited] = [list, true];
+  [strokes, accepted] = [list, true];
   show();
 }
 
@@ -55,7 +56,7 @@ onPress(board, (event) => {
 $("pad-clear").addEventListener("click", () => change([]));
 $("pad-done").addEventListener("click", () => {
   dialog.close();
-  if (edited) onDone(strokes);
+  if (accepted) onDone(strokes);
 });
 
 // Shows a signature in a small <svg>, as large as fits.

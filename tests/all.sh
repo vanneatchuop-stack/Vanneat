@@ -28,21 +28,20 @@ NODE=$(npx --yes -p node@22 which node) || exit 1
 run() { # run <name> <file> [options]
   "$NODE" --no-warnings --import ./hook.mjs "${@:2}" >"$1.log" 2>&1 || echo "FAIL $1 stopped early" >>"$1.log"
 }
-names=(server layout clip drag)
-run server server.mjs & run layout layout.mjs & run clip clip.mjs & run drag drag.mjs 24 &
-for file in run-?.mjs; do names+=("${file%.mjs}"); run "${file%.mjs}" "$file" & done
+export NODE && export -f run
+# The longest ones first. Too many at once slow the computer down until pages open too late.
+jobs=()
 if [ "${1:-}" = devices ]; then
-  shots=${2:+shots}
-  names+=(devices-1 devices-2 devices-3 devices-4)
-  run devices-1 devices.mjs fold,small,android,iphone,max $shots &
-  run devices-2 devices.mjs bigtext,sideSmall,side,desk $shots &
-  run devices-3 devices.mjs deskwide,foldopen,ipad,ipadside $shots &
-  run devices-4 devices.mjs split,kmphone,dark,kmsmall $shots &
+  shots=${2:+ shots}
+  jobs+=("devices-1 devices.mjs fold,small,android,iphone,max$shots" "devices-2 devices.mjs bigtext,sideSmall,side,desk$shots"
+    "devices-3 devices.mjs deskwide,foldopen,ipad,ipadside$shots" "devices-4 devices.mjs split,kmphone,dark,kmsmall$shots")
 fi
-wait
+for file in run-[akw].mjs run-[!akw].mjs; do jobs+=("${file%.mjs} $file"); done
+jobs+=("drag drag.mjs 24" "layout layout.mjs" "clip clip.mjs" "server server.mjs")
+printf '%s\n' "${jobs[@]}" | xargs -L 1 -P "${AT_ONCE:-8}" "$BASH" -c 'run "$@"' run
 
 bad=0
-for name in "${names[@]}"; do
+for name in "${jobs[@]%% *}"; do
   problems=$(grep -E 'FAIL|Timeout|^ERR|^[A-Za-z]*Error: ' "$name.log" | cut -c1-300)
   echo "$name: $(grep -vE '^FAIL .* stopped early$' "$name.log" | tail -1 | cut -c1-200)"
   [ -z "$problems" ] || { echo "$problems"; bad=1; }

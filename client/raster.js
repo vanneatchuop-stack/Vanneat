@@ -6,10 +6,10 @@ const fontOf = (size, bold) => `${bold ? "bold " : ""}${size}px Kantumruy, sans-
 
 // Not with toBlob: Chrome then waits for a spare moment, sometimes half a second for each picture,
 // and a report in Khmer has two or three pictures of text per photo.
-const toPng = (canvas) =>
+export const toPng = (canvas) =>
   Uint8Array.from(atob(canvas.toDataURL("image/png").split(",")[1]), (c) => c.charCodeAt(0)).buffer;
 
-function segments(text, granularity) {
+export function segments(text, granularity) {
   if (!Intl.Segmenter) return granularity === "word" ? text.split(/(\s+)/) : [...text];
   return [...new Intl.Segmenter(undefined, { granularity }).segment(text)].map((s) => s.segment);
 }

@@ -1,8 +1,9 @@
 import { fileName } from "../shared/file-name.js";
-import { createPdf } from "./pdf.js";
-import { loadDraft, saveDraft } from "./draft.js";
-import { api, sendReport } from "./api.js";
+import { api, sendPdf } from "./api.js";
+import { showProgress } from "./busy.js";
 import { openCrop } from "./crop.js";
+import { describeAll } from "./describe.js";
+import { loadDraft, saveDraft } from "./draft.js";
 import { addPicture, addText, openDrawing } from "./draw.js";
 import { growAll } from "./grow.js";
 import { loadHistory, setUpHistory } from "./history.js";
@@ -10,11 +11,14 @@ import { showMarks } from "./marks.js";
 import { loadMembers, setUpMembers } from "./members.js";
 import { openPhrases } from "./phrases.js";
 import { currentPlace, formatPlace, formatTaken, localTime, readStamp, toJpeg, toLogo } from "./photo.js";
-import { clearPages, showPages } from "./preview.js";
+import { clearPages, pageButton, showPages } from "./preview.js";
 import { loadProjects, setUpProjects } from "./projects.js";
 import { glide, makeSortable } from "./reorder.js";
+import { makePdf } from "./report.js";
+import { openRequest } from "./request.js";
 import { canShare, shareReport } from "./share.js";
 import { openPad, showSignature } from "./sign.js";
+import { openTeam, setUpTeam } from "./team.js";
 import { getLanguage, hasText, setLanguage, setText, t, translate } from "./i18n.js";
 
 const MAX_PHOTOS = 40;
@@ -33,13 +37,15 @@ const fields = {
 };
 
 let selected = null; // the photo card open in the sheet
-let removed = null; // { row, index, partner } of the photo or heading that Undo brings back
+let undo = null; // what the Undo button does
 let made = null; // { info, pdf, scrolled } of the report on the check page, which can be sent
 let sent = false; // the report has not changed since it was last sent
 let reportId = crypto.randomUUID(); // lets a corrected report keep its number
 let numberFixed = false; // the number was typed in or used for sending, so do not suggest another
 let logos = []; // PNGs
 let signatures = {}; // { author, checker }, each { strokes, words, at }: what was signed, and when
+let asked = null; // { id, name } of the person who signs as checker on their own phone, in Telegram's words
+let coverCard = null; // the card of the photo chosen for the cover page; without one it is the first
 let phrases = []; // the user's own quick captions
 let groups = []; // { id, title } of each group that also gets the report, in the order they were ticked
 let directory = null; // { bot, owner, last, groups: [{ id, title, last }] }, once the server has answered
@@ -73,10 +79,19 @@ function markInvalid(el, key) {
   tg.HapticFeedback?.notificationOccurred("error");
 }
 
+// Shows the Undo button beside the message.
+function offerUndo(action) {
+  undo = action;
+  $("undo").hidden = false;
+}
+$("undo").addEventListener("click", () => undo());
+
 const clearInvalid = () => form.querySelectorAll(".invalid").forEach((el) => el.classList.remove("invalid"));
 
 function show(screen) {
-  for (const el of [form, check, $("done"), $("history"), $("projects"), $("members"), $("outside"), $("private")]) el.hidden = el !== screen;
+  for (const el of [form, check, $("done"), $("history"), $("projects"), $("members"), $("request"), $("signed"), $("outside"), $("private")]) {
+    el.hidden = el !== screen;
+  }
   growAll();
   scrollTo(0, 0);
   showBackButton();
@@ -113,7 +128,7 @@ async function save() {
   clearTimeout(saveTimer);
   const saved = await saveDraft({
     language: getLanguage(),
-    sent, reportId, numberFixed, logos, signatures, groups, other: $("other").checked,
+    sent, reportId, numberFixed, logos, signatures, asked, groups, other: $("other").checked, cover: coverIndex(),
     stamp: $("stamp").checked, sign: $("sign").checked,
     paper: choice("paper"), perPage: choice("per-page"), suffix: $("suffix").value, phrases,
     ...Object.fromEntries(Object.entries(fields).map(([k, el]) => [k, el.value])),
@@ -129,6 +144,9 @@ function refresh() {
   const count = cards().length;
   cards().forEach(refreshCard);
   showSignatures();
+  showCover();
+  $("describe").hidden = !describing && !withoutCaption().length;
+  $("describe").setAttribute("aria-pressed", Boolean(describing));
   $("count").textContent = count ? `${count} / ${MAX_PHOTOS}` : "";
   $("hint").hidden = count > 0;
   $("add").hidden = count >= MAX_PHOTOS;
@@ -153,6 +171,8 @@ function today() {
 
 // Everything else, such as the project, location and logos, usually stays the same from one report to the next.
 function startOver() {
+  describing?.abort();
+  coverCard = null;
   for (const img of list.querySelectorAll("img")) URL.revokeObjectURL(img.src);
   list.replaceChildren();
   signatures.checker = undefined;
@@ -211,14 +231,17 @@ function showGroups() {
 }
 
 // Whether the user wants to pick another person or group in Telegram after sending.
-const sharing = () => canShare() && $("other").checked;
+const sharing = () => canShare() && !asking() && $("other").checked;
 
 // Easy to miss otherwise, because the groups are remembered from the last report.
 function showDestination() {
+  const person = asking();
   const names = [namesOf(groups), sharing() && t("otherChat").toLowerCase()].filter(Boolean).join(", ");
+  $("other-chat").hidden = !canShare() || Boolean(person); // a report is only shared once it is signed
   for (const line of document.querySelectorAll(".goes-to")) {
-    line.hidden = !names;
-    setText(line, "goesTo", names);
+    line.hidden = !names && !person;
+    if (person) setText(line, "signsFirst", person.name, names);
+    else setText(line, "goesTo", names);
   }
 }
 $("other").addEventListener("input", showDestination);
@@ -279,9 +302,29 @@ function showFileName() {
 
 const ROLES = { author: "author", checker: "checkedBy" };
 
+// The person who gets the report to sign it on their own phone, if there is one
+const asking = () => ($("sign").checked ? asked : null);
+
 // Who checks the report only matters with signature lines.
-const showChecker = () => { $("checked-by").hidden = $("signatures").hidden = !$("sign").checked; };
+function showChecker() {
+  $("checked-by").hidden = $("signatures").hidden = !$("sign").checked;
+  showDestination();
+}
 $("sign").addEventListener("change", showChecker);
+
+function chooseChecker() {
+  openTeam(asked);
+  showBackButton();
+}
+$("ask-checker").addEventListener("click", chooseChecker);
+$("team").addEventListener("close", showBackButton);
+
+function setAsked(person) {
+  asked = person;
+  showDestination();
+}
+// The name can be written in another way, but without one there is nobody to ask.
+fields.checker.addEventListener("input", () => { if (!fields.checker.value.trim()) setAsked(null); });
 
 // What a signature stands for. The author has one for all reports, under the same name. The checker
 // signs this report as it is now.
@@ -297,15 +340,17 @@ function wordsToSign(signer) {
 
 // The signature, or undefined if there is none for what the report says now.
 function signatureOf(signer) {
+  if (signer === "checker" && asking()) return undefined;
   const signature = signatures[signer];
   return signature && signature.words === wordsToSign(signer) ? signature : undefined;
 }
 
-const checkedBefore = () => Boolean(signatures.checker && !signatureOf("checker"));
+const checkedBefore = () => Boolean(signatures.checker && !asking() && !signatureOf("checker"));
 
 function showSignatures() {
   for (const button of $("signatures").querySelectorAll("button")) {
     showSignature(button.querySelector(".ink"), signatureOf(button.dataset.signer)?.strokes ?? []);
+    button.classList.toggle("asked", button.dataset.signer === "checker" && Boolean(asking()));
   }
   $("sign-again").hidden = !checkedBefore();
 }
@@ -313,6 +358,7 @@ function showSignatures() {
 $("signatures").addEventListener("click", ({ target }) => {
   const signer = target.closest("button")?.dataset.signer;
   if (!signer) return;
+  if (signer === "checker" && asking()) return chooseChecker();
   openPad({
     role: t(ROLES[signer]), name: fields[signer].value.trim(), signature: signatureOf(signer)?.strokes,
     note: t(signer === "author" ? "keptSignature" : "thisReportOnly"),
@@ -443,20 +489,52 @@ function fillList(photos, headings = []) {
 }
 
 function removeRow(row, message) {
-  removed = { row, index: [...list.children].indexOf(row), partner: row.partner };
+  const { partner } = row;
+  const index = [...list.children].indexOf(row);
   separate(row);
   row.remove();
   changed();
   say(message);
-  $("undo").hidden = false;
+  offerUndo(() => {
+    list.insertBefore(row, list.children[index] ?? null);
+    translate(row); // the language may have changed since
+    if (partner && !partner.partner && isBeside(row, partner)) join(row, partner);
+    changed();
+    row.scrollIntoView({ block: "center" });
+  });
 }
-$("undo").addEventListener("click", () => {
-  const { row, index, partner } = removed;
-  list.insertBefore(row, list.children[index] ?? null);
-  translate(row); // the language may have changed since
-  if (partner && !partner.partner && isBeside(row, partner)) join(row, partner);
-  changed();
-  row.scrollIntoView({ block: "center" });
+
+// ---- Cover page ----
+
+// Which photo is on the cover page, or undefined without one
+const coverIndex = () => ($("cover").checked ? Math.max(0, cards().indexOf(coverCard)) : undefined);
+
+function setCover(index) {
+  $("cover").checked = index !== undefined;
+  coverCard = index ? cards()[index] : null;
+}
+
+let coverShown = ""; // the photos to choose from, and the language of their labels
+
+function showCover() {
+  const box = $("cover-photos");
+  const sources = $("cover").checked ? cards().map((card) => card.querySelector("img").src) : [];
+  box.hidden = !sources.length;
+  // Only made again after a change, so that it stays where the user has scrolled to.
+  const wanted = [getLanguage(), ...sources].join();
+  if (wanted !== coverShown) {
+    coverShown = wanted;
+    box.replaceChildren(...sources.map((src, i) => {
+      const option = $("cover-photo").content.firstElementChild.cloneNode(true);
+      option.firstElementChild.setAttribute("aria-label", t("photoNumber", i + 1));
+      option.lastElementChild.src = src;
+      return option;
+    }));
+  }
+  if (sources.length) box.children[coverIndex()].firstElementChild.checked = true;
+}
+$("cover-photos").addEventListener("input", ({ target }) => {
+  coverCard = cards()[[...$("cover-photos").children].indexOf(target.parentElement)];
 });
 
 // ---- Before and after: two joined photos ----
@@ -531,10 +609,16 @@ function pickPhrases(card) {
 }
 $("phrases").addEventListener("close", showBackButton);
 
+// While photos or captions are being added, no others can be, and no PDF can be made.
+let adding = 0; // how many times at once
+function hold(change) {
+  adding += change;
+  for (const el of [submit, $("picker"), $("camera")]) el.disabled = adding > 0;
+}
+
 async function importPhotos(files, fromCamera, use) {
-  const controls = [submit, $("picker"), $("camera")];
   let failed = 0;
-  for (const el of controls) el.disabled = true;
+  hold(1);
   for (const [i, file] of files.entries()) {
     say("adding", i + 1, files.length);
     try {
@@ -547,7 +631,7 @@ async function importPhotos(files, fromCamera, use) {
       failed++;
     }
   }
-  for (const el of controls) el.disabled = false;
+  hold(-1);
   if (failed) sayError("badPhotos", failed);
   else clearStatus();
   return failed;
@@ -567,6 +651,75 @@ async function addPhotos(event) {
 }
 $("picker").addEventListener("change", addPhotos);
 $("camera").addEventListener("change", addPhotos);
+
+// ---- Captions by AI ----
+
+let describing = null; // the AbortController that stops the AI, while it writes
+const withoutCaption = () => cards().filter((card) => !wordsOf(card).value.trim());
+
+// Puts a caption where there is still none, unless the user is just writing one.
+function fillIn(card, jpeg, text) {
+  const boxes = card === selected && sheet.open ? [wordsOf(card), $("sheet-caption")] : [wordsOf(card)];
+  if (!card.isConnected || card.photo.jpeg !== jpeg || boxes[0].value.trim() || boxes.includes(document.activeElement)) return false;
+  for (const box of boxes) box.value = text;
+  growAll();
+  changed();
+  return true;
+}
+
+async function describe() {
+  const wanted = withoutCaption();
+  const jpegs = wanted.map((card) => card.photo.jpeg);
+  const written = new Map(); // the caption for each card that got one
+  const stop = new AbortController();
+  let [done, failed, problem] = [0, 0, null];
+  const sayHowFar = () => say("describing", Math.min(done + 1, wanted.length), wanted.length);
+  describing = stop;
+  hold(1);
+  refresh();
+  sayHowFar();
+  try {
+    await describeAll(jpegs, {
+      language: getLanguage(), signal: stop.signal,
+      onStart: (i) => wanted[i].classList.add("writing"),
+      onDone(i, text) {
+        wanted[i].classList.remove("writing");
+        done++;
+        if (!text) failed++;
+        else if (fillIn(wanted[i], jpegs[i], text)) written.set(wanted[i], text);
+        sayHowFar();
+      },
+    });
+  } catch (err) {
+    if (!stop.signal.aborted) problem = err; // else the user stopped it
+  }
+  stop.abort(); // the photos that are still on their way, after a problem
+  if (describing === stop) describing = null;
+  hold(-1);
+  for (const card of wanted) card.classList.remove("writing");
+  refresh();
+
+  if (problem?.status === 403) return refused();
+  const left = [...written].filter(([card]) => card.isConnected);
+  if (problem) {
+    console.error(problem);
+    sayError({ 401: "error401", 429: "aiUsedUp" }[problem.status] ?? (navigator.onLine ? "didNotWork" : "offline"));
+  } else if (failed) sayError("notDescribed", failed);
+  else if (left.length) say("described");
+  else clearStatus();
+  if (!left.length) return;
+  offerUndo(() => {
+    for (const [card, text] of left) if (wordsOf(card).value === text) wordsOf(card).value = "";
+    growAll();
+    changed();
+  });
+}
+
+$("describe").addEventListener("click", () => {
+  document.activeElement.blur(); // closes the keyboard, and lets the AI write in that box too
+  if (describing) describing.abort();
+  else describe();
+});
 
 // ---- One photo, large ----
 
@@ -662,6 +815,7 @@ function topLayer() {
   if ($("draw").open) return () => $("draw").close();
   if ($("crop").open) return () => $("crop").close();
   if ($("phrases").open) return () => $("phrases").close();
+  if ($("team").open) return () => $("team").close();
   if (sheet.open) return () => sheet.close();
   if (!$("history").hidden || !$("members").hidden) return leavePage;
   if (!$("projects").hidden) return () => show(form);
@@ -697,10 +851,12 @@ async function openReport(report, asNew) {
   fields.checker.value = report.checker ?? "";
   $("stamp").checked = report.stamp ?? true;
   $("sign").checked = report.sign ?? false;
+  asked = report.asked ?? null;
   showChecker();
   choose("paper", report.paper ?? "landscape");
   choose("per-page", report.perPage ?? "6");
   fillList(report.photos, report.headings);
+  setCover(report.cover);
   if (!asNew) {
     reportId = report.id;
     numberFixed = true;
@@ -745,7 +901,16 @@ $("open-projects").addEventListener("click", () => {
 });
 $("projects-back").addEventListener("click", () => show(form));
 
-// ---- Members ----
+// ---- The team, and its members ----
+
+setUpTeam({
+  refused,
+  choose(person) {
+    if (person) fields.checker.value = person.name;
+    setAsked(person);
+    changed();
+  },
+});
 
 setUpMembers({ confirmed, refused, botName: () => directory.bot });
 $("open-members").addEventListener("click", () => {
@@ -756,19 +921,18 @@ $("members-back").addEventListener("click", leavePage);
 
 // ---- Report ----
 
-function reportDate() {
-  const [y, m, d] = fields.date.value.split("-").map(Number);
-  return y ? t("longDate", y, m, d) : "";
-}
-
-// The line under the title. With signature lines, the author stands there instead.
-function details() {
-  const number = fields.number.value.trim();
-  const author = !$("sign").checked && fields.author.value.trim();
-  return [
-    fields.project.value.trim(), number && t("reportNumber", number), fields.location.value.trim(),
-    reportDate(), author && t("preparedBy", author),
-  ].filter(Boolean).join("  |  ");
+// Everything that is in the PDF
+function reportNow() {
+  const { summary, ...values } = Object.fromEntries(Object.entries(fields).map(([name, el]) => [name, el.value.trim()]));
+  const [author, checker] = Object.keys(ROLES).map(signatureOf);
+  return {
+    language: getLanguage(), ...values, overview: summary, sign: $("sign").checked, stamp: $("stamp").checked,
+    paper: choice("paper"), perPage: choice("per-page"), logos, photos: cards().map(photoOf), headings: headingsNow(), cover: coverIndex(),
+    // The author signs every report anew by making it.
+    signatures: {
+      author: author && { strokes: author.strokes, at: localTime(new Date()) }, checker: checker && { strokes: checker.strokes, at: checker.at },
+    },
+  };
 }
 
 form.addEventListener("input", changed);
@@ -790,8 +954,7 @@ form.addEventListener("keydown", (event) => {
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   clearInvalid();
-  const title = fields.title.value.trim();
-  if (!title) {
+  if (!fields.title.value.trim()) {
     markInvalid(fields.title.parentElement, "needTitle");
     fields.title.focus({ preventScroll: true });
     return;
@@ -806,7 +969,7 @@ form.addEventListener("submit", async (event) => {
   setText(submit, "creating");
   clearStatus();
   try {
-    openCheck(await makeReport(title));
+    openCheck(await makeReport());
   } catch (err) {
     console.error(err);
     tg.HapticFeedback?.notificationOccurred("error");
@@ -817,43 +980,25 @@ form.addEventListener("submit", async (event) => {
   setText(submit, "create");
 });
 
-// For the PDF. The author signs every report anew by making it.
-function signerOf(signer) {
-  const signature = signatureOf(signer);
-  const time = signer === "author" ? localTime(new Date()) : signature?.at;
-  return {
-    role: t(ROLES[signer]), name: fields[signer].value.trim(), signature: signature?.strokes, signed: t("signed", formatTaken(time)),
-  };
-}
-
-async function makeReport(title) {
-  const stamp = $("stamp").checked;
-  const sign = $("sign").checked;
-  const [paper, perPage] = [choice("paper"), choice("per-page")];
-  const [author, checker] = [fields.author, fields.checker].map((el) => el.value.trim());
-  const [photos, headings] = [cards().map(photoOf), headingsNow()];
-  const { pdf, pages } = await createPdf({
-    paper, perPage: Number(perPage), title, details: details(), summary: fields.summary.value, date: reportDate(), logos, headings,
-    signers: sign ? Object.keys(ROLES).map(signerOf) : [],
-    labels: {
-      number: (n) => t("digits", n), page: (i, n) => t("pageNumber", i, n), summary: t("summary"), sign: t("signHere"),
-      continued: (heading) => t("continued", heading), before: t("before"), after: t("after"),
-    },
-    photos: photos.map(({ taken, place, ...photo }) =>
-      (stamp ? { ...photo, taken: formatTaken(taken), place: formatPlace(place) } : photo)),
-  });
+async function makeReport() {
+  const report = reportNow();
+  const { pdf, pages } = await makePdf(report);
+  const { title, project, number, date, author, language, signatures: { author: signature }, sign, stamp } = report;
+  const person = asking();
+  const { location, checker, overview, paper, perPage, headings, cover } = report;
   const info = {
-    id: reportId, number: fields.number.value.trim(), title, date: fields.date.value, author,
-    groups: groups.map(({ id }) => id), project: fields.project.value.trim(), suffix: $("suffix").value.trim(),
+    id: reportId, number, title, date, author, project, groups: groups.map(({ id }) => id), suffix: $("suffix").value.trim(),
     // What the history needs to open this report again; the photos are in the PDF.
     // The summary is saved as overview, because older reports have another kind of summary.
     details: {
-      location: fields.location.value, overview: fields.summary.value, checker, sign, stamp, paper, perPage, headings,
-      photos: photos.map(({ caption, taken, place, pair, marks = [] }) => {
+      location, overview, checker, sign, stamp, paper, perPage, headings, cover, asked: person ?? undefined,
+      photos: report.photos.map(({ caption, taken, place, pair, marks = [] }) => {
         const words = { caption, pair, marks: marks.map(({ jpeg, ...mark }) => mark) };
         return stamp ? { ...words, taken, place } : words;
       }),
     },
+    // What the person who checks it needs as well, to make the same PDF with their signature
+    check: person ? { who: person.id, data: { language, author, logos: logos.length, signature: signature?.strokes, at: signature?.at } } : undefined,
   };
   return { info, pdf, pages };
 }
@@ -874,11 +1019,7 @@ function openCheck({ info, pdf, pages }) {
   clearStatus();
   showCheck();
   if ($("sign").checked && checkedBefore()) say("signAgain"); // that signature is not in the PDF
-  showPages($("sheets"), pages, (i, n) => {
-    const button = $("sheet-page").content.firstElementChild.cloneNode(true);
-    button.setAttribute("aria-label", t("pageNumber", i, n));
-    return button;
-  }).catch((err) => {
+  showPages($("sheets"), pages).catch((err) => {
     console.error(err);
     if (made?.pdf !== pdf) return;
     dropPages();
@@ -913,10 +1054,7 @@ $("send").addEventListener("click", async () => {
   setText(button, "sending");
   clearStatus();
   try {
-    const result = await sendReport(info, pdf, (percent) => {
-      if (percent < 100) setText(button, "sendingPercent", percent);
-      else setText(button, "sending");
-    });
+    const result = await sendPdf("report", info, pdf, showProgress(button));
     tg.HapticFeedback?.notificationOccurred("success");
     sent = true;
     if (counter()) counter().last = result.last;
@@ -944,7 +1082,7 @@ function explainNotSent({ status, message }, number) {
     return;
   }
   // These need a change in the report. After anything else, sending can simply be tried again.
-  if ([409, 410, 413].includes(status)) leaveCheck();
+  if ([409, 410, 413, 424].includes(status)) leaveCheck();
   if (status === 409) {
     const { last } = JSON.parse(message);
     if (counter()) counter().last = last;
@@ -961,8 +1099,7 @@ function explainNotSent({ status, message }, number) {
 function showFirstPage() {
   const drawn = $("sheets").querySelector("img");
   if (!drawn) return;
-  const button = $("sheet-page").content.firstElementChild.cloneNode(true);
-  button.setAttribute("aria-label", t("showReport"));
+  const button = pageButton(t("showReport"));
   button.addEventListener("click", showCheck);
   const add = () => {
     button.firstElementChild.src = drawn.src;
@@ -975,9 +1112,12 @@ function showFirstPage() {
 // Right after sending, the next step is the chat, and failed has the ids of the groups that did
 // not get the report. When the app is opened again later, it is usually a new report.
 function showSent(failed) {
+  const person = asking();
   const posted = failed ? groups.filter(({ id }) => !failed.includes(id)) : [];
-  setText($("sent-note"), posted.length ? "sentGroups" : "sentNote", namesOf(posted));
+  if (failed && person) setText($("sent-note"), "askedNote", person.name, namesOf(groups));
+  else setText($("sent-note"), posted.length ? "sentGroups" : "sentNote", namesOf(posted));
   if (failed?.length) $("sent-note").append(` ${t("notPosted", namesOf(groups.filter((g) => !posted.includes(g))))}`);
+  $("share").hidden = !canShare() || Boolean(person);
   $("close").hidden = !failed;
   $("again").className = failed ? "secondary" : "primary";
   show($("done"));
@@ -1005,7 +1145,7 @@ $("languages").addEventListener("change", (event) => {
   showFileName();
   growAll();
 });
-$("close").addEventListener("click", () => tg.close());
+for (const button of document.querySelectorAll(".leave")) button.addEventListener("click", () => tg.close());
 $("edit-report").addEventListener("click", () => show(form));
 $("again").addEventListener("click", async () => {
   await startOver();
@@ -1047,19 +1187,26 @@ async function start() {
     if (error !== "USER_DECLINED") tg.showAlert(t("notShared")); // else the user just closed the list
   });
 
+  $("my-id").textContent = user ? `ID ${user.id}` : "";
   const draft = await loadDraft();
   setLanguage(["en", "km"].includes(draft?.language) ? draft.language : usual);
+  const name = [user?.first_name, user?.last_name].filter(Boolean).join(" ");
+  const toCheck = new URLSearchParams(location.search).get("check"); // opened with the button under a report to sign
+  if (toCheck) {
+    const own = draft?.signatures?.author;
+    openRequest(toCheck, user, own?.words === name ? own.strokes : undefined, { show, refused, onPad: showBackButton });
+    return;
+  }
   choose("languages", getLanguage());
   choose("paper", draft?.paper);
   choose("per-page", draft?.perPage);
   $("suffix").value = draft?.suffix ?? "";
   phrases = draft?.phrases ?? [];
   showFileName();
-  $("my-id").textContent = user ? `ID ${user.id}` : "";
   fields.title.value = draft?.title ?? "";
   fields.project.value = draft?.project ?? "";
   fields.location.value = draft?.location ?? "";
-  fields.author.value = draft?.author ?? [user?.first_name, user?.last_name].filter(Boolean).join(" ");
+  fields.author.value = draft?.author ?? name;
   fields.summary.value = draft?.summary ?? "";
   fields.checker.value = draft?.checker ?? "";
   const inProgress = draft?.title || draft?.summary || draft?.photos.length;
@@ -1068,16 +1215,17 @@ async function start() {
   reportId = draft?.reportId ?? reportId;
   numberFixed = draft?.numberFixed ?? false;
   signatures = draft?.signatures ?? {};
+  asked = draft?.asked ?? null;
   logos = draft?.logos ?? [draft?.logo].filter(Boolean); // older drafts had one
   groups = draft?.groups ?? [draft?.group].filter(Boolean); // older drafts had one
   $("other").checked = draft?.other ?? false;
-  $("other-chat").hidden = $("share").hidden = !canShare();
   $("stamp").checked = draft?.stamp ?? true;
   $("sign").checked = draft?.sign ?? false;
   showChecker();
   showLogos();
   showGroups();
   if (draft) fillList(draft.photos, draft.headings);
+  setCover(draft?.cover);
   refresh();
   sent = Boolean(draft?.sent);
   if (sent) showSent();

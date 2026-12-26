@@ -26,3 +26,7 @@ async function run(mode, action) {
 
 export const loadDraft = () => run("readonly", (store) => store.get("current"));
 export const saveDraft = (draft) => run("readwrite", (store) => store.put(draft, "current"));
+
+// The signature of someone who checks reports, for the next one they sign.
+export const loadSignature = (userId) => run("readonly", (store) => store.get(`signature:${userId}`));
+export const saveSignature = (userId, strokes) => run("readwrite", (store) => store.put(strokes, `signature:${userId}`));

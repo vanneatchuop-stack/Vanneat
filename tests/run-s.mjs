@@ -27,6 +27,7 @@ const write = async (strokes = NAME) => {
 const done = async () => { await page.click('#pad-done'); ok('the pad closes', await page.evaluate(() => !document.querySelector('#pad').open)); };
 
 await page.fill('#title', 'Signed');
+await page.fill('#date', '2026-12-25');
 await page.setInputFiles('#picker', ['dated.jpg', 'tall.jpg', 'wide.jpg']);
 await page.waitForFunction(() => document.querySelectorAll('.thumb').length === 3 && !document.querySelector('#submit').disabled);
 await page.locator('#photos textarea').nth(0).fill('Wall');
@@ -34,7 +35,7 @@ await page.locator('#photos textarea').nth(0).fill('Wall');
 // ---- The pad ----
 ok('nothing to sign without signature lines', await page.isHidden('#signatures'));
 await page.check('#sign');
-ok('a box for each person', await page.isVisible('#signatures') && eq(await page.locator('#signatures button').allTextContents(), ['Prepared by', 'Checked by']) && await page.isHidden('#sign-again'));
+ok('a box for each person', await page.isVisible('#signatures') && eq(await page.locator('#signatures button').allInnerTexts(), ['Prepared by', 'Checked by']) && await page.isHidden('#sign-again'));
 await open('author');
 ok('says who signs', await text('#pad p') === 'Prepared byTest UserKept on this phone for your next reports', await text('#pad p'));
 ok('nothing to clear yet', await page.isDisabled('#pad-clear') && await page.evaluate(() => window.backShown === true));

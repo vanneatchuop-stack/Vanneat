@@ -8,17 +8,18 @@ const PUBLIC = './project/public';
 const TYPES = { html: 'text/html', css: 'text/css', js: 'text/javascript', woff2: 'font/woff2', ttf: 'font/ttf' };
 
 // Telegram, as far as the app needs it. window.back_() is its back button, and window.backShown says whether it is there.
-const telegram = `window.Telegram = { WebApp: {
-  initData: ${JSON.stringify(login(42))}, initDataUnsafe: { user: { id: 42, first_name: 'Test', last_name: 'User' } }, colorScheme: 'light',
+const telegram = (id, name) => `window.Telegram = { WebApp: {
+  initData: ${JSON.stringify(login(id, name))}, initDataUnsafe: { user: { id: ${id}, first_name: '${name}', last_name: 'User' } }, colorScheme: 'light',
   BackButton: { onClick(f) { window.back_ = f; }, show() { window.backShown = true; }, hide() { window.backShown = false; } },
-  onEvent() {}, ready() {}, expand() {}, close() {}, showConfirm(message, answer) { answer(true); }, isVersionAtLeast() { return true; },
+  onEvent() {}, ready() {}, expand() {}, close() { window.closed_ = true; }, showConfirm(message, answer) { answer(true); }, isVersionAtLeast() { return true; },
 } };`;
 
-// The app on a phone, used by the owner of the bot: { page, browser, errors, close() }
-export async function openApp({ width = 390, height = 844 } = {}) {
+// The app on a phone, used by the owner of the bot (42) or by someone else: { page, browser, errors, close() }
+export async function openApp({ width = 390, height = 844, id = 42, name = 'Test', address = '/', ready = '#form' } = {}) {
   await hook({ message: { chat: { id: 42, type: 'private' }, from: { id: 42 }, text: '/start own-code1' } });
   const server = http.createServer(async (req, res) => {
-    const file = PUBLIC + (req.url === '/' ? '/index.html' : req.url);
+    const { pathname } = new URL(req.url, 'http://localhost');
+    const file = PUBLIC + (pathname === '/' ? '/index.html' : pathname);
     if (req.method === 'GET' && existsSync(file)) {
       res.setHeader('content-type', TYPES[file.split('.').pop()]);
       return res.end(readFileSync(file));
@@ -31,13 +32,13 @@ export async function openApp({ width = 390, height = 844 } = {}) {
   }).listen(0);
   const browser = await chromium.launch({ channel: 'chrome' });
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
-  await context.route('https://telegram.org/**', (route) => route.fulfill({ contentType: 'text/javascript', body: telegram }));
+  await context.route('https://telegram.org/**', (route) => route.fulfill({ contentType: 'text/javascript', body: telegram(id, name) }));
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto(`http://localhost:${server.address().port}/`);
-  await page.waitForSelector('#form:visible');
+  await page.goto(`http://localhost:${server.address().port}${address}`);
+  await page.waitForSelector(`${ready}:visible`);
   return { page, browser, errors, close: async () => { await browser.close(); server.close(); } };
 }
 
@@ -52,19 +53,19 @@ export const readPdf = (reader, pdf) => reader.evaluate(async (data) => {
   return pages;
 }, pdf.toString('base64'));
 
-// Waits for the pages that the app shows before a report is sent
-export async function drawn(page, n) {
-  await page.waitForSelector('#check:visible'); // until then the pages of an earlier report can be there
-  await page.waitForFunction((n) => {
-    const all = [...document.querySelectorAll('#sheets img')];
+// Waits for the pages that the app shows before a report is sent, or signed
+export async function drawn(page, n, screen = '#check') {
+  await page.waitForSelector(`${screen}:visible`); // until then the pages of an earlier report can be there
+  await page.waitForFunction(([n, screen]) => {
+    const all = [...document.querySelectorAll(`${screen} .sheets img`)];
     return all.length && (!n || all.length === n) && all.every((img) => img.src && img.complete && img.naturalWidth);
-  }, n);
+  }, [n, screen]);
 }
-export const shots = (page) => page.evaluate(() => Promise.all([...document.querySelectorAll('#sheets img')].map(async (img) => {
+export const shots = (page, screen = '#check') => page.evaluate((screen) => Promise.all([...document.querySelectorAll(`${screen} .sheets img`)].map(async (img) => {
   const canvas = Object.assign(document.createElement('canvas'), { width: img.naturalWidth, height: img.naturalHeight });
   canvas.getContext('2d').drawImage(img, 0, 0);
   return canvas.toDataURL('image/png');
-})));
+})), screen);
 
 // How much of each page differs from the real PDF, in 6-pixel blocks, so that softer edges do not count:
 // { n: pages, out: [{ same: size, far: percent of the blocks, max }] }. Keeps a picture of both first pages.

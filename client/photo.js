@@ -4,6 +4,7 @@ import { WHOLE, partOf, placing } from "./frame.js";
 const PHOTO_SIDE = 1280;
 const LOGO_SIDE = 600;
 const PICTURE_SIDE = 800;
+const GLANCE_SIDE = 640;
 const LARGEST = 400 * 1024; // bytes of a photo, so that a report with 40 of them can be sent
 const MINUTE = 60 * 1000;
 
@@ -74,6 +75,13 @@ export async function cut(jpeg, frame) {
     }
   }
   return asJpeg(new Blob([jpeg], { type: "image/jpeg" }), PHOTO_SIDE, frame);
+}
+
+// A small copy of a photo for the AI, as base64. What was drawn on the photo is not on it.
+export async function toGlance(jpeg) {
+  const canvas = document.createElement("canvas");
+  paint(canvas, await loadImage(new Blob([jpeg], { type: "image/jpeg" })), GLANCE_SIDE, { background: "#fff" });
+  return canvas.toDataURL("image/jpeg", 0.7).split(",")[1];
 }
 
 const pad = (n) => String(n).padStart(2, "0");

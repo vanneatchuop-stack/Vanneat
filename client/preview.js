@@ -1,4 +1,5 @@
-import { cssColor, fileOf } from "./pdf.js";
+import { cssColor, fileOf } from "./pdf-text.js";
+import { t } from "./i18n.js";
 import { loadImage } from "./photo.js";
 
 // Shows the pages that createPdf made. Phones cannot show a PDF inside an app, so this
@@ -78,12 +79,18 @@ export function clearPages(box) {
   box.classList.remove("large");
 }
 
-// makeButton(i, n) returns the button, with an <img> in it, that shows page i of n.
-export async function showPages(box, pages, makeButton) {
+// A button with an empty <img>, for one page.
+export function pageButton(label) {
+  const button = document.getElementById("sheet-page").content.firstElementChild.cloneNode(true);
+  button.setAttribute("aria-label", label);
+  return button;
+}
+
+export async function showPages(box, pages) {
   clearPages(box);
   const mine = latest;
   const buttons = pages.map((page, i) => {
-    const button = makeButton(i + 1, pages.length);
+    const button = pageButton(t("pageNumber", i + 1, pages.length));
     button.style.aspectRatio = `${page.width} / ${page.height}`;
     button.addEventListener("click", (event) => resize(box, button, event));
     return button;

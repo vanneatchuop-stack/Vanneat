@@ -4,6 +4,7 @@
 // Two joined photos stay beside each other. All sizes are in points.
 
 export const PAPERS = { portrait: [595.28, 841.89], landscape: [841.89, 595.28] }; // A4
+export const MARGIN = 30; // around each page
 const GAP = 12; // between two boxes
 const GROUP_GAP = 24; // between two groups in one row
 const ABOVE_HEADING = 8; // more room than between other rows

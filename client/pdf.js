@@ -1,12 +1,14 @@
 import {
-  LineCapStyle, PDFDocument, PDFName, PDFRawStream, PDFString, clip, endPath, popGraphicsState, pushGraphicsState, rectangle, rgb,
+  LineCapStyle, PDFDocument, PDFString, clip, endPath, popGraphicsState, pushGraphicsState, rectangle, rgb,
 } from "pdf-lib";
-import { embedLatin, isLatin } from "./font.js";
-import { PAPERS, arrange } from "./layout.js";
-import { COLORS, FRAME_WIDTH, LINE_WIDTH, edgesOf, markPath, markSpace, strokesPath } from "./marks.js";
-import { measureLabel, measureText, rasterLabel, rasterText, textWidth } from "./raster.js";
+import { drawCover } from "./cover.js";
+import { embedLatin } from "./font.js";
+import { MARGIN, PAPERS, arrange } from "./layout.js";
+import { COLORS, FRAME_WIDTH, LABEL, LINE_WIDTH, edgesOf, letterSize, markPath, markSpace, strokesPath } from "./marks.js";
+import { MUTED, RULE, embed, lineWidth, textBlock } from "./pdf-text.js";
+import { measureLabel, rasterLabel, textWidth } from "./raster.js";
+import { drawUnseen, embedUnseen } from "./unseen.js";
 
-const MARGIN = 30;
 const FOOTER = 16;
 const PAD = 6;
 const NUMBER_GAP = 5; // between a photo's number and its caption
@@ -20,96 +22,10 @@ const LOGO_H = 44;
 const LOGO_GAP = 14;
 const LOGO_SHARE = 0.45; // of the page width, for all logos together
 
-const INK = rgb(0.1, 0.1, 0.1);
-const MUTED = rgb(0.38, 0.38, 0.38);
 const LINK = rgb(0.04, 0.4, 0.72);
 const PEN = rgb(0.08, 0.16, 0.45);
-const RULE = rgb(0.72, 0.72, 0.72);
 const WHITE = rgb(1, 1, 1);
 const BACKDROP = rgb(0.95, 0.95, 0.95);
-
-const files = new WeakMap(); // the picture file behind each image in a PDF
-export const fileOf = (image) => files.get(image);
-
-async function embed(doc, bytes, type) {
-  const image = await (type === "image/png" ? doc.embedPng(bytes) : doc.embedJpg(bytes));
-  files.set(image, new Blob([bytes], { type }));
-  return image;
-}
-
-function wrap(font, text, size, width) {
-  const lines = [];
-  let line = "";
-  const fits = (s) => font.widthOfTextAtSize(s, size) <= width;
-  for (let word of text.split(" ")) {
-    if (line && fits(`${line} ${word}`)) {
-      line += ` ${word}`;
-      continue;
-    }
-    if (line) lines.push(line);
-    while (!fits(word)) {
-      let n = word.length - 1;
-      while (n > 1 && !fits(word.slice(0, n))) n--;
-      lines.push(word.slice(0, n));
-      word = word.slice(n);
-    }
-    line = word;
-  }
-  lines.push(line);
-  return lines;
-}
-
-export const cssColor = ({ red, green, blue }) => `rgb(${[red, green, blue].map((c) => Math.round(c * 255))})`;
-
-const isBold = (font) => font.name.endsWith("Bold");
-const lineWidth = (font, text, size) =>
-  (isLatin(font, text) ? font.widthOfTextAtSize(text, size) : textWidth(text, { size, bold: isBold(font) }));
-
-// One wrapped paragraph: { height, baseline, draw(page, x, top) }, where baseline is how far its
-// first line stands below the top. The PDF's font only covers Latin characters, so anything
-// else (such as Khmer) becomes a picture.
-function paragraph(doc, font, text, { size, width, color = INK, right }) {
-  if (!isLatin(font, text)) {
-    const style = { size, width, bold: isBold(font) };
-    const { height, baseline } = measureText(text, style);
-    return {
-      height, baseline,
-      async draw(page, x, top) {
-        const { png } = await rasterText(text, { ...style, right, color: cssColor(color) });
-        page.drawImage(await embed(doc, png, "image/png"), { x, y: top - height, width, height });
-      },
-    };
-  }
-  const leading = size * 1.25;
-  const lines = wrap(font, text, size, width);
-  return {
-    height: lines.length * leading, baseline: size,
-    draw: (page, x, top) =>
-      lines.forEach((line, n) =>
-        page.drawText(line, {
-          x: right ? x + width - font.widthOfTextAtSize(line, size) : x,
-          y: top - size - n * leading, size, font, color,
-        })),
-  };
-}
-
-// Line breaks are kept, so a caption can have English and Khmer on separate lines. After
-// this many they are not, because the text could get higher than the page.
-function textBlock(doc, font, text, { breaks = 12, ...opts }) {
-  const lines = text.split("\n").map((line) => line.replace(/\s+/g, " ").trim()).filter(Boolean);
-  const parts = [...lines.slice(0, breaks), lines.slice(breaks).join(" ")].filter(Boolean)
-    .map((line) => paragraph(doc, font, line, opts));
-  return {
-    height: parts.reduce((sum, part) => sum + part.height, 0),
-    baseline: parts[0]?.baseline ?? 0,
-    async draw(page, x, top) {
-      for (const part of parts) {
-        await part.draw(page, x, top);
-        top -= part.height;
-      }
-    },
-  };
-}
 
 // Measuring a text takes time, and the layout asks for the same widths again and again.
 function byWidth(make) {
@@ -137,6 +53,11 @@ function numbered(doc, fonts, number, caption, width) {
   };
 }
 
+// Makes a part of the page, [left, bottom, right, top], open something when tapped.
+function addLink(doc, page, rect, target) {
+  page.node.addAnnot(doc.context.register(doc.context.obj({ Type: "Annot", Subtype: "Link", Rect: rect, Border: [0, 0, 0], ...target })));
+}
+
 // The small line with a photo's date and place, or two lines in a narrow box. The place opens
 // a map when tapped.
 function stampLine(doc, font, { taken, place }, width) {
@@ -152,12 +73,21 @@ function stampLine(doc, font, { taken, place }, width) {
       if (below) top -= leading;
       else x += besideDate;
       page.drawText(place, { x, y: top - size, size, font, color: LINK });
-      page.node.addAnnot(doc.context.register(doc.context.obj({
-        Type: "Annot", Subtype: "Link", Rect: [x, top - leading, x + font.widthOfTextAtSize(place, size), top], Border: [0, 0, 0],
+      addLink(doc, page, [x, top - leading, x + font.widthOfTextAtSize(place, size), top], {
         A: { S: "URI", URI: PDFString.of(`https://maps.google.com/?q=${place.replace(" ", "")}`) },
-      })));
+      });
     },
   };
+}
+
+// The words of a label, which is a picture, for searching.
+function drawLabelWords(page, lines, size, x, top) {
+  for (const [i, line] of lines.entries()) {
+    page.unseen(line, {
+      x: x + size * LABEL.side, y: top - size * (LABEL.edge + LABEL.baseline + i * LABEL.leading), size,
+      widthOf: (part) => textWidth(part, { size, bold: true }),
+    });
+  }
 }
 
 const hexColor = (hex) => rgb(...hex.match(/\w\w/g).map((part) => parseInt(part, 16) / 255));
@@ -172,6 +102,7 @@ function drawMarks(page, marks, inserted, image, x, top, width) {
       const place = { x: x + x1, y: top - y2, width: x2 - x1, height: y2 - y1 };
       page.drawImage(inserted.get(mark), place);
       if (mark.tool === "picture") page.drawRectangle({ ...place, borderColor: WHITE, borderWidth: FRAME_WIDTH * scale });
+      else drawLabelWords(page, mark.lines, letterSize(mark) * scale, place.x, place.y + place.height);
       continue;
     }
     page.drawSvgPath(markPath(mark), {
@@ -187,12 +118,14 @@ async function makeTag(doc, text) {
   const size = 56;
   const { lines, width, height } = await measureLabel(text, size, Infinity);
   const png = await rasterLabel({ tool: "text", color: "ink", text, lines, points: [0, 0, width, height] });
-  return { image: await embed(doc, png, "image/png"), width: width / size, height: height / size };
+  return { lines, image: await embed(doc, png, "image/png"), width: width / size, height: height / size };
 }
 
-function drawTag(page, { image, width, height }, photo) {
+function drawTag(page, { lines, image, width, height }, photo) {
   const size = Math.max(8, Math.min(photo.height * 0.065, 13));
-  page.drawImage(image, { x: photo.x + TAG_EDGE, y: photo.y + TAG_EDGE, width: width * size, height: height * size });
+  const [x, y] = [photo.x + TAG_EDGE, photo.y + TAG_EDGE];
+  page.drawImage(image, { x, y, width: width * size, height: height * size });
+  drawLabelWords(page, lines, size, x, y + height * size);
 }
 
 // Draws a signature on the line that starts at x, y, and no higher than there is room for.
@@ -205,8 +138,9 @@ function drawSignature(page, strokes, x, y, room) {
   });
 }
 
-// Draws on a page of the PDF and keeps every step, so that the preview can repeat them.
-function recorded(page) {
+// Draws on a page of the PDF and keeps every step, so that the preview can repeat them. unseen() returns
+// the font for text that only a PDF reader notices.
+function recorded(page, unseen) {
   const steps = [];
   let edge = null;
   const record = (name) => (...args) => {
@@ -214,7 +148,8 @@ function recorded(page) {
     steps.push({ name, args, edge });
   };
   return {
-    ...page.getSize(), steps, node: page.node,
+    ...page.getSize(), steps, node: page.node, ref: page.ref,
+    unseen: (text, place) => drawUnseen(page, unseen(), text, place), // not a step, because the preview is only a picture
     // Whatever draw() draws ends at the edge of this box.
     inside(box, draw) {
       page.pushOperators(pushGraphicsState(), rectangle(box.x, box.y, box.width, box.height), clip(), endPath());
@@ -228,23 +163,14 @@ function recorded(page) {
   };
 }
 
-// Takes the photos back out of a PDF made by createPdf, in their original order, and
-// after them the pictures that were put on the photos.
-export async function readPhotos(pdf) {
-  const doc = await PDFDocument.load(pdf);
-  return doc.context.enumerateIndirectObjects()
-    .filter(([, obj]) => obj instanceof PDFRawStream && obj.dict.get(PDFName.of("Filter")) === PDFName.of("DCTDecode"))
-    .sort(([a], [b]) => a.objectNumber - b.objectNumber)
-    .map(([, obj]) => obj.contents.slice().buffer);
-}
-
-// report: { paper, perPage, title, details, summary, date, logos,
+// report: { paper, perPage, cover: { photo, project, about }, title, details, summary, date, logos,
 // photos: [{ jpeg, caption, taken, place, marks, pair }], headings: [{ at, text }], signers: [{ role, name, signature, signed }],
-// labels: { number(n), page(i, n), summary, continued(heading), before, after, sign } }
+// labels: { number(n), page(i, n), contents, summary, continued(heading), before, after, sign } }
+// With a cover, the photo with that index stands large on a page before the others.
 // A photo with a pair stands beside the next one, as before and after. A heading stands above the photo that
 // has this many others before it. A signature is a list of strokes, and signed says when it was written.
 // Returns { pdf, pages: [{ width, height, steps: [{ name, args, edge }] }] }. preview.js can show the pages.
-export async function createPdf({ paper, perPage, title, details, summary, date, logos, photos, headings, signers, labels }) {
+export async function createPdf({ paper, perPage, cover, title, details, summary, date, logos, photos, headings, signers, labels }) {
   const [pageWidth, pageHeight] = PAPERS[paper];
   const fullWidth = pageWidth - MARGIN * 2;
   const bottom = MARGIN + FOOTER;
@@ -254,14 +180,18 @@ export async function createPdf({ paper, perPage, title, details, summary, date,
   const body = await embedLatin(doc, "regular");
   const bold = await embedLatin(doc, "bold");
   const text = (font, value, opts) => textBlock(doc, font, value, opts);
+  let unseenFont; // only in a PDF that needs it
+  const unseen = () => (unseenFont ??= embedUnseen(doc));
   // Text can only be measured once the browser has its font.
   await document.fonts.load("10px Kantumruy", [
     title, details, summary, date, labels.number(photos.length), labels.page(1, 1), labels.summary, labels.sign, labels.continued(""),
+    labels.contents, cover?.project, cover?.about,
     ...signers.flatMap(({ role, name, signed }) => [role, name, signed]), ...photos.map(({ caption }) => caption),
     ...headings.map((heading) => heading.text),
   ].join(""));
 
   const logoWidth = Math.min(LOGO_W, (fullWidth * LOGO_SHARE - LOGO_GAP * (logos.length - 1)) / logos.length);
+  // Images one after the other, because pdf-images.js finds them by their order: logos, photos, then the pictures on photos.
   const header = []; // the logos, side by side at the right
   for (const logo of logos) {
     const image = await embed(doc, logo, "image/png");
@@ -270,7 +200,6 @@ export async function createPdf({ paper, perPage, title, details, summary, date,
   const headerWidth = header.reduce((sum, { width }) => sum + width + LOGO_GAP, -LOGO_GAP);
   const headerHeight = Math.max(0, ...header.map(({ height }) => height));
   const images = [];
-  // One after the other, because readPhotos relies on the order: first all photos, then the pictures on them.
   for (const { jpeg } of photos) images.push(await embed(doc, jpeg, "image/jpeg"));
   const inserted = new Map();
   for (const mark of photos.flatMap(({ marks }) => marks ?? [])) {
@@ -283,11 +212,13 @@ export async function createPdf({ paper, perPage, title, details, summary, date,
   // Some previews show an unpainted page as black.
   const pages = [];
   const newPage = () => {
-    const p = recorded(doc.addPage([pageWidth, pageHeight]));
+    const p = recorded(doc.addPage([pageWidth, pageHeight]), unseen);
     pages.push(p);
     p.drawRectangle({ x: 0, y: 0, width: pageWidth, height: pageHeight, color: WHITE });
     return p;
   };
+  const front = cover && newPage();
+  const contents = []; // of the cover: { words, page, top } for each heading
   let page = newPage();
   let y = pageHeight - MARGIN;
   const headWidth = fullWidth - (header.length ? headerWidth + 20 : 0);
@@ -332,7 +263,7 @@ export async function createPdf({ paper, perPage, title, details, summary, date,
     });
     return {
       image: images[i], marks, words, shape: images[i].width / images[i].height,
-      heading: above ? makeHeading(above) : undefined, again, joined: pair,
+      heading: above ? { ...makeHeading(above), entries: above.split("\n") } : undefined, again, joined: pair,
       textHeight: (width) => PAD * 2 + words(width).caption.height + words(width).stamp.height,
     };
   });
@@ -347,7 +278,11 @@ export async function createPdf({ paper, perPage, title, details, summary, date,
     }
     for (const { above, headings, headingHeight, height, textHeight, boxes } of rows) {
       y -= above + headingHeight;
-      for (const { heading, x, width } of headings) await heading.block(width).draw(page, MARGIN + x, y + heading.height(width));
+      for (const { heading, x, width } of headings) {
+        const top = y + heading.height(width);
+        await heading.block(width).draw(page, MARGIN + x, top);
+        for (const words of heading.entries ?? []) contents.push({ words, page: pages.length, top });
+      }
       for (const { cell: { image, marks, words }, x: start, width, photoWidth, joined, second } of boxes) {
         const x = MARGIN + start;
         const beside = photoWidth !== undefined; // the words, and not below the photo
@@ -385,9 +320,20 @@ export async function createPdf({ paper, perPage, title, details, summary, date,
     await text(body, signature ? signed : labels.sign, { size: 7.5, width: SIGN_W, color: MUTED }).draw(page, x, line - 2);
   }
 
-  // At the bottom of every page: the date on the left, the page number on the right.
+  if (front) {
+    await drawCover(doc, { body, bold }, front, {
+      title, ...cover, photo: images[cover.photo], logos: header.map(({ image }) => image),
+      contents: {
+        label: labels.contents, number: labels.number, entries: contents,
+        link: (p, rect, entry) => addLink(doc, p, rect, { Dest: [pages[entry.page - 1].ref, "XYZ", null, entry.top + 6, null] }),
+      },
+    });
+  }
+
+  // At the bottom of every other page: the date on the left, the page number on the right.
   const footer = { size: 8, width: fullWidth / 2, color: MUTED };
   for (const [i, p] of pages.entries()) {
+    if (p === front) continue;
     await text(body, date, footer).draw(p, MARGIN, MARGIN + 4);
     await text(body, labels.page(i + 1, pages.length), { ...footer, right: true }).draw(p, MARGIN + fullWidth / 2, MARGIN + 4);
   }
