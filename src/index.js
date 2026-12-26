@@ -2,7 +2,7 @@ import { fileName } from "../shared/file-name.js";
 import { suggestCaption } from "./caption.js";
 import { askToSign, canReach, checkedReport, withdraw } from "./checks.js";
 import { directory } from "./directory.js";
-import { sendGuide } from "./guide.js";
+import { ALL, sendGuide, STEPS } from "./guide.js";
 import { collect, forget, imageIn, inbox } from "./inbox.js";
 import { botName, captionOf, fullName, pdfFile, post, storedPdf, telegram } from "./telegram.js";
 import { readUpload } from "./upload.js";
@@ -91,13 +91,18 @@ async function greet(env, message, origin) {
     await telegram(env, "sendMessage", { chat_id: chat.id, text: await askOwner(env, from) });
     return;
   }
-  // Someone who starts, or asks for help, sees the guide.
-  if (/^\/(start|help)\b/.test(text ?? "")) await sendGuide(env, chat.id, `${reply}\n\n${HELP}`, appButtons(origin), origin);
-  else await telegram(env, "sendMessage", { chat_id: chat.id, text: reply, reply_markup: appButtons(origin, true) });
+  // Someone who starts sees how to make a report in three steps, and someone who asks for help sees everything.
+  const [, command] = /^\/(start|help)\b/.exec(text ?? "") ?? [];
+  if (command === "start") await sendGuide(env, chat.id, STEPS, `${reply}\n\n${SEND_PHOTOS}`, appButtons(origin, true), origin);
+  else if (command === "help") {
+    await sendGuide(env, chat.id, STEPS, "A report in three steps\nរបាយការណ៍ក្នុង ៣ ជំហាន", null, origin);
+    await sendGuide(env, chat.id, ALL, EVERYTHING, appButtons(origin), origin);
+  } else await telegram(env, "sendMessage", { chat_id: chat.id, text: reply, reply_markup: appButtons(origin, true) });
 }
 
-const HELP = "You can also send your photos here, and the bot makes a report with them. /help shows this guide again.\n" +
-  "អ្នកក៏អាចផ្ញើរូបថតមកទីនេះ ហើយ bot នឹងបង្កើតរបាយការណ៍ជាមួយវា។ វាយ /help ដើម្បីមើលការណែនាំនេះម្តងទៀត។";
+const SEND_PHOTOS = "Or send your photos here, as in the picture. /help shows more.\n" +
+  "ឬផ្ញើរូបថតមកទីនេះ ដូចក្នុងរូបភាព។ វាយ /help ដើម្បីមើលបន្ថែម។";
+const EVERYTHING = "Everything that the app can do\nមុខងារទាំងអស់របស់កម្មវិធី";
 
 const appButtons = (origin, withGuide = false) => ({
   inline_keyboard: [
@@ -109,7 +114,7 @@ const appButtons = (origin, withGuide = false) => ({
 async function buttonTapped(env, query, origin) {
   if (!["guide", "forget"].includes(query.data)) return ownerDecides(env, query, origin);
   if (query.data === "forget") await forget(env, query);
-  else if (await mayUse(env, query.from)) await sendGuide(env, query.from.id, HELP, appButtons(origin), origin);
+  else if (await mayUse(env, query.from)) await sendGuide(env, query.from.id, ALL, EVERYTHING, appButtons(origin), origin);
   await telegram(env, "answerCallbackQuery", { callback_query_id: query.id });
 }
 
@@ -272,7 +277,7 @@ async function members(request, env, pathname) {
 // Telegram only allows this for someone who has already pressed Start.
 async function welcome(env, userId, origin) {
   const text = "You can now make photo reports. Tap the button to start.\nឥឡូវនេះអ្នកអាចបង្កើតរបាយការណ៍រូបថតបានហើយ។ សូមចុចប៊ូតុងដើម្បីចាប់ផ្តើម។";
-  await sendGuide(env, userId, `${text}\n\n${HELP}`, appButtons(origin), origin).catch(() => {});
+  await sendGuide(env, userId, STEPS, `${text}\n\n${SEND_PHOTOS}`, appButtons(origin, true), origin).catch(() => {});
 }
 
 // The team's saved projects: lists them, returns one to fill in a report with, saves or removes one.

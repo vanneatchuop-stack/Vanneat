@@ -1,4 +1,4 @@
-// Makes the guide: every screen of the app, cropped, on one page in Khmer, for A4 and for A3 paper.
+// Makes the full guide: every screen of the app, cropped, on one page in Khmer, for A4 and for A3 paper.
 //
 //   node guide/source/make.mjs <folder>
 //
@@ -10,7 +10,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { withPhone } from "../../poster/source/phone.mjs";
-import { canvasPage, logo, print, qrCode } from "../../poster/source/sheet.mjs";
+import { canvasPage, finger, logo, print, qrCode, saveForChat } from "../../poster/source/sheet.mjs";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const folder = process.argv[2];
@@ -220,8 +220,6 @@ await withPhone(async (open, browser) => {
   const isStep = (mark) => /[០-៩]/.test(mark);
   const step = (number, size = 26) => `<span style="flex: none; display: flex; align-items: center; justify-content: center; width: ${size}px; height: ${size}px; border-radius: 50%; background: #12140f; color: #c8f423; font-size: ${size * 0.62}px; line-height: 1; font-weight: 700">${number}</span>`;
   const label = ([mark, words]) => `<div style="display: flex; align-items: center; gap: 7px">${isStep(mark) ? step(mark) : icon(mark)}<p style="margin: 0; font-size: 16px; line-height: 1.6; font-weight: ${isStep(mark) ? 700 : 500}; white-space: nowrap">${words}</p></div>`;
-  // The tip of the finger is on the point.
-  const finger = ([x, y], height) => `<svg aria-hidden="true" width="30" height="30" viewBox="0 0 24 24" style="position: absolute; left: ${(x * WIDTH + EDGE - 12).toFixed(1)}px; top: ${(y * height).toFixed(1)}px"><path fill="#ffffff" stroke="#12140f" stroke-width="1.7" stroke-linejoin="round" d="M8 13.8V4.3a1.9 1.9 0 0 1 3.8 0V10l5.9 1.2a2.6 2.6 0 0 1 2.1 2.9l-.6 4.2A4.3 4.3 0 0 1 14.9 22h-3a4.3 4.3 0 0 1-3.3-1.5l-4.3-5a1.7 1.7 0 0 1 2.5-2.3z"></path></svg>`;
   const design = (src) => `<div style="position: relative; width: 794px; height: 1123px; box-sizing: border-box; overflow: hidden; background: #c8f423; color: #12140f; font-family: 'Kantumruy Pro', 'Noto Sans Khmer', Arial, sans-serif">
 <div style="position: absolute; left: ${LEFT}px; top: 24px; width: 300px">
 <div style="display: flex; align-items: center; gap: 10px">
@@ -246,7 +244,7 @@ ${cells.map((cell) => `<div style="flex: none; width: ${WIDTH + EDGE * 2}px; dis
 <div style="display: flex; gap: 8px">${cell.words.map(label).join("")}</div>
 <div style="position: relative; height: ${height}px; padding: ${EDGE}px; background: #12140f; border-radius: 16px">
 <img src="${src(`guide-${cell.name}`)}" alt="${cell.words.map(([, words]) => words).join(" ")}" style="display: block; width: ${WIDTH}px; height: ${height}px; border-radius: 13px">
-${taps[cell.name] ? finger(taps[cell.name], height) : ""}
+${taps[cell.name] ? finger(taps[cell.name][0] * WIDTH + EDGE, taps[cell.name][1] * height + EDGE, 30) : ""}
 </div>
 </div>`).join("\n")}
 </div>`).join("\n")}
@@ -260,16 +258,5 @@ ${taps[cell.name] ? finger(taps[cell.name], height) : ""}
     design: design((name) => `data:image/png;base64,${readFileSync(`${folder}/${name}.png`).toString("base64")}`),
   });
 
-  // The bot sends this picture to everyone who starts. Telegram shows at most 2560 pixels.
-  const viewer = await browser.newPage();
-  const jpeg = await viewer.evaluate(async (data) => {
-    const img = Object.assign(new Image(), { src: `data:image/png;base64,${data}` });
-    await img.decode();
-    const canvas = Object.assign(document.createElement("canvas"), { width: Math.round((img.width * 2560) / img.height), height: 2560 });
-    const ctx = canvas.getContext("2d");
-    ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL("image/jpeg", 0.9).split(",")[1];
-  }, readFileSync(new URL("../photo-report-guide-khmer.png", import.meta.url)).toString("base64"));
-  writeFileSync(new URL("../../public/guide.jpg", import.meta.url), Buffer.from(jpeg, "base64"));
+  await saveForChat(browser, "guide/photo-report-guide-khmer.png", "public/guide.jpg");
 });

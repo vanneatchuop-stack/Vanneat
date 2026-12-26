@@ -30,6 +30,9 @@ export const logo = (height) => readFileSync(`${PROJECT}logo/photo-report-logo.s
   .replace(/<(\w+)([^>]*)\/>/g, "<$1$2></$1>")
   .replace(/<svg.*\n<rect.*\n/, `<svg aria-hidden="true" viewBox="234 156 556 712" style="flex: none; width: ${Math.round((height * 556) / 712)}px; height: ${height}px">\n`);
 
+// A finger, with its tip on this point of what it stands in.
+export const finger = (x, y, size) => `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" style="position: absolute; left: ${(x - size * 0.4).toFixed(1)}px; top: ${(y - size * 0.1).toFixed(1)}px"><path fill="#ffffff" stroke="#12140f" stroke-width="1.7" stroke-linejoin="round" d="M8 13.8V4.3a1.9 1.9 0 0 1 3.8 0V10l5.9 1.2a2.6 2.6 0 0 1 2.1 2.9l-.6 4.2A4.3 4.3 0 0 1 14.9 22h-3a4.3 4.3 0 0 1-3.3-1.5l-4.3-5a1.7 1.7 0 0 1 2.5-2.3z"></path></svg>`;
+
 // A design as the design canvas on claude.ai stores it.
 export const canvasPage = (language, title, design) => `<!doctype html>
 <html lang="${language}">
@@ -108,4 +111,20 @@ async function printOn(browser, { language, title, design, file }, paper, ending
   await page.close();
   const problems = [!font && "font missing", ...wide.map((words) => `too wide: ${words}`), !found.every((text) => text === LINK) && `QR code: ${found}`].filter(Boolean);
   console.log(problems.length ? "FAIL" : "PASS", `${title}, ${paper}`, problems.join(", "));
+}
+
+// Saves a printed page as the picture that the bot sends. Telegram shows at most 2560 pixels.
+export async function saveForChat(browser, png, jpg) {
+  const page = await browser.newPage();
+  const jpeg = await page.evaluate(async (data) => {
+    const img = Object.assign(new Image(), { src: `data:image/png;base64,${data}` });
+    await img.decode();
+    const canvas = Object.assign(document.createElement("canvas"), { width: Math.round((img.width * 2560) / img.height), height: 2560 });
+    const ctx = canvas.getContext("2d");
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", 0.9).split(",")[1];
+  }, readFileSync(PROJECT + png).toString("base64"));
+  await page.close();
+  writeFileSync(PROJECT + jpg, Buffer.from(jpeg, "base64"));
 }

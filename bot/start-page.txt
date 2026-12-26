@@ -1,16 +1,16 @@
 Photos in, PDF report out.
 
 1. Press Start and wait for approval.
-2. Tap Report, next to the message box.
-3. Add photos and captions, then send.
+2. Send your photos to this chat.
+3. Tap the project, check the report and send it.
 
-The PDF comes to this chat and to your groups.
+You can also tap Report, next to the message box.
 
 
 ថតរូប ទទួល PDF។
 
 ១. ចុច Start រួចរង់ចាំការអនុម័ត។
-២. ចុច Report នៅជិតប្រអប់សារ។
-៣. បន្ថែមរូបថត និងការពិពណ៌នា រួចផ្ញើ។
+២. ផ្ញើរូបថតមកក្នុងការជជែកនេះ។
+៣. ចុចលើគម្រោង ពិនិត្យរបាយការណ៍ រួចផ្ញើ។
 
-ឯកសារ PDF នឹងផ្ញើមកការជជែកនេះ និងក្រុមរបស់អ្នក។
+អ្នកក៏អាចចុច Report នៅជិតប្រអប់សារ។

@@ -12,25 +12,27 @@ const write = (id, text) => hook({ message: { chat: { id, type: 'private' }, fro
 const tap = (id, data) => hook({ callback_query: { id: 'q1', from: { id }, data, message: { chat: { id }, message_id: 5 } } });
 
 // ---- The guide ----
-const isGuide = (m, id) => m.method === 'sendPhoto' && m.chat_id === id && m.buf.toString() === 'GUIDE' && m.text.includes('/help shows this guide again.') && m.reply_markup.inline_keyboard[0][0].web_app.url === 'https://bot.example/';
-let [, news] = await since(() => write(OWNER, '/help'));
-ok('/help brings the guide, with the button of the app', news.length === 1 && isGuide(news[0], OWNER), JSON.stringify(news.map((m) => [m.method, m.text])));
-[, news] = await since(() => write(OWNER, '/start'));
-ok('so does /start', news.length === 1 && isGuide(news[0], OWNER) && news[0].text.startsWith('Tap the button'));
+const picture = (m, name, id) => m?.method === 'sendPhoto' && m.chat_id === id && m.buf.toString() === name;
+const buttons = (m) => (m.reply_markup?.inline_keyboard ?? []).map(([b]) => b.web_app?.url ?? b.callback_data);
+const APP = 'https://bot.example/';
+let [, news] = await since(() => write(OWNER, '/start'));
+ok('/start brings the three steps, with a button for more', news.length === 1 && picture(news[0], 'STEPS', OWNER) && news[0].text.startsWith('Tap the button') && news[0].text.includes('Or send your photos here') && eq(buttons(news[0]), [APP, 'guide']), JSON.stringify([news[0].text, buttons(news[0])]));
+[, news] = await since(() => write(OWNER, '/help'));
+ok('/help brings both guides, the full one last', news.length === 2 && picture(news[0], 'STEPS', OWNER) && news[0].text.startsWith('A report in three steps') && !buttons(news[0]).length && picture(news[1], 'GUIDE', OWNER) && eq(buttons(news[1]), [APP]), JSON.stringify(news.map((m) => [m.method, m.text])));
 [, news] = await since(() => write(OWNER, 'hello'));
-ok('other words get a button for it', news.length === 1 && news[0].method === 'sendMessage' && news[0].reply_markup.inline_keyboard[1][0].callback_data === 'guide', JSON.stringify(news[0].reply_markup));
+ok('other words get a button for the guide', news.length === 1 && news[0].method === 'sendMessage' && eq(buttons(news[0]), [APP, 'guide']), JSON.stringify(news[0].reply_markup));
 [, news] = await since(() => tap(OWNER, 'guide'));
-ok('the button works', isGuide(news[0], OWNER) && news[1].method === 'answerCallbackQuery' && news.length === 2);
+ok('the button brings the full one', picture(news[0], 'GUIDE', OWNER) && news[1].method === 'answerCallbackQuery' && news.length === 2);
 [, news] = await since(() => tap(NEW, 'guide'));
 ok('not for strangers', eq(news.map((m) => m.method), ['answerCallbackQuery']));
 [, news] = await since(() => write(NEW, '/help'));
 ok('who can ask to be let in', news.length === 2 && news.every((m) => m.method === 'sendMessage') && news.some((m) => m.text.includes('request was sent')));
 [, news] = await since(() => tap(OWNER, `approve:${NEW}`));
-ok('someone who is let in gets it', isGuide(news[0], NEW) && news[0].text.startsWith('You can now make photo reports.'));
+ok('someone who is let in gets the three steps', picture(news[0], 'STEPS', NEW) && news[0].text.startsWith('You can now make photo reports.') && eq(buttons(news[0]), [APP, 'guide']));
 state.noGuide = true;
-[, news] = await since(() => write(OWNER, '/help'));
+[, news] = await since(() => write(OWNER, '/start'));
 state.noGuide = false;
-ok('without the picture there are still the words', news.length === 1 && news[0].method === 'sendMessage' && news[0].reply_markup.inline_keyboard.length === 1);
+ok('without the picture there are still the words', news.length === 1 && news[0].method === 'sendMessage' && eq(buttons(news[0]), [APP, 'guide']));
 
 // ---- The server: sent back ----
 state.members = { '-100': { [OWNER]: 'member' } };
