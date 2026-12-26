@@ -2,10 +2,13 @@
 //
 //   node guide/source/make.mjs <folder>
 //
+// The bot sends the same page as a picture, public/guide.jpg.
+//
 // It takes its pictures from the real app, with the made-up report of the posters. They go to <folder>.
 // <folder>/canvas/project gets the same page for the design canvas on claude.ai. There the pictures
 // are loaded from the addresses in poster/source/urls.json, so upload new ones first.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { withPhone } from "../../poster/source/phone.mjs";
 import { canvasPage, logo, print, qrCode } from "../../poster/source/sheet.mjs";
 
@@ -21,12 +24,12 @@ const ROWS = [
   { height: 113, cells: [
     { name: "form", words: [["២", "ចុច Report បញ្ចូលចំណងជើង"]] },
     { name: "projects", words: [["folder", "គម្រោងដែលបានរក្សាទុក"]] },
-    { name: "place", words: [["pin", "កាលបរិច្ឆេទ និងទីតាំង"]] },
+    { name: "drafts", words: [["drafts", "របាយការណ៍មិនទាន់រួច"]] },
   ] },
   { height: 100, cells: [
+    { name: "place", words: [["pin", "កាលបរិច្ឆេទ និងទីតាំង"]] },
     { name: "photos", words: [["៣", "ថតរូប ឬជ្រើសរើសរូបថត"]] },
-    { name: "ai", words: [["star", "AI សរសេរការពិពណ៌នា"]] },
-    { name: "phrases", words: [["quick", "ឃ្លាប្រើញឹកញាប់"]] },
+    { name: "ai", words: [["star", "AI"], ["quick", "ឃ្លាប្រើញឹកញាប់"]] },
   ] },
   { height: 168, cells: [
     { name: "pair", words: [["heading", "ចំណងជើង"], ["pair", "មុន និងក្រោយ"]] },
@@ -44,9 +47,9 @@ const ROWS = [
     { name: "check", words: [["៥", "បង្កើត PDF ពិនិត្យ រួចផ្ញើ"]] },
   ] },
   { height: 115, cells: [
-    { name: "done", words: [["check", "បានផ្ញើរបាយការណ៍"]] },
     { name: "history", words: [["clock", "របាយការណ៍ដែលបានផ្ញើ"]] },
-    { name: "request", words: [["phone", "អ្នកពិនិត្យចុះហត្ថលេខា"]] },
+    { name: "join", words: [["join", "បញ្ចូលគ្នាប្រចាំសប្តាហ៍"]] },
+    { name: "request", words: [["phone", "អ្នកពិនិត្យ"], ["return", "បញ្ជូនត្រឡប់"]] },
   ] },
 ];
 
@@ -59,6 +62,16 @@ async function report({ page, from, tall, shoot }) {
   await page.locator("#open-projects").click();
   await page.locator("#project-list li").nth(1).waitFor();
   await shoot("projects", from("#save-project", 3), "#project-list li:nth-child(1)", 0.62);
+  await page.locator("#projects-back").click();
+  await page.locator("#open-drafts").click();
+  await page.locator("#new-draft").click();
+  await page.locator("#project").fill("Market Street School");
+  await page.locator("#title").fill("គ្រឹះអគារ");
+  await page.setInputFiles("#picker", fileURLToPath(new URL("../../poster/source/site/foundation.jpg", import.meta.url)));
+  await page.locator(".thumb").waitFor();
+  await page.locator("#open-drafts").click();
+  await page.locator("#draft-list li").nth(1).waitFor();
+  await shoot("drafts", from("#draft-list", 6), "#draft-list li:nth-child(2)", 0.62);
 }
 
 async function photos({ page, topOf, from, scrollTo, tall, shoot }) {
@@ -73,8 +86,6 @@ async function photos({ page, topOf, from, scrollTo, tall, shoot }) {
   await page.locator("h2").first().click();
   await scrollTo("#describe", 100);
   await shoot("ai", from("#describe", 6), "#describe");
-  await page.locator("#photos .quick").first().click();
-  await shoot("phrases", from("#phrases-photo", 20), "#phrases .phrase >> nth=3", 0.93);
 }
 
 async function onePhoto({ page, topOf, tall, shoot }) {
@@ -119,11 +130,17 @@ async function sending({ page, topOf, from, tall, shoot }) {
   await tall(800);
   await page.locator("#send").click();
   await page.locator("#done").waitFor();
-  await shoot("done", from("#done h1", 88));
   await page.locator("#done-history").click();
   await page.locator("#reports li").nth(2).waitFor();
   await page.locator("#reports summary").nth(1).click();
   await shoot("history", async (height) => (await topOf("#reports li:nth-child(3)")) - 4 - height, "#reports li:nth-child(2) .edit", 0.7);
+  await page.locator("#join").click();
+  await page.locator(".tick-off").nth(1).click();
+  await page.locator(".tick-off").nth(2).click();
+  await tall(500);
+  await page.locator("#reports li").nth(1).evaluate((e) => scrollBy(0, e.getBoundingClientRect().top - 306)); // a ticked one right above the button
+  await shoot("join", (height) => 500 - height, "#make-one", 0.78);
+  await tall(800);
 
   // Their phone, on top of this one
   await page.evaluate(() => {
@@ -222,4 +239,17 @@ ${taps[cell.name] ? finger(taps[cell.name], height) : ""}
     language: "km", title: TITLE, file: "guide/photo-report-guide-khmer",
     design: design((name) => `data:image/png;base64,${readFileSync(`${folder}/${name}.png`).toString("base64")}`),
   });
+
+  // The bot sends this picture to everyone who starts. Telegram shows at most 2560 pixels.
+  const viewer = await browser.newPage();
+  const jpeg = await viewer.evaluate(async (data) => {
+    const img = Object.assign(new Image(), { src: `data:image/png;base64,${data}` });
+    await img.decode();
+    const canvas = Object.assign(document.createElement("canvas"), { width: Math.round((img.width * 2560) / img.height), height: 2560 });
+    const ctx = canvas.getContext("2d");
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", 0.9).split(",")[1];
+  }, readFileSync(new URL("../photo-report-guide-khmer.png", import.meta.url)).toString("base64"));
+  writeFileSync(new URL("../../public/guide.jpg", import.meta.url), Buffer.from(jpeg, "base64"));
 });

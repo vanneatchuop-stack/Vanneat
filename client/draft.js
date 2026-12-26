@@ -1,4 +1,4 @@
-// Keeps the unfinished report on the phone. Telegram can close a mini app at any
+// Keeps the unfinished reports on the phone: "current" is the one on the screen. Telegram can close a mini app at any
 // time, for example when the camera opens. Storage may be blocked, so every
 // failure here is ignored: the app still works, just without a saved draft.
 function open() {
@@ -26,6 +26,22 @@ async function run(mode, action) {
 
 export const loadDraft = () => run("readonly", (store) => store.get("current"));
 export const saveDraft = (draft) => run("readwrite", (store) => store.put(draft, "current"));
+
+// The other unfinished reports. "others" lists them, newest first, as { id, title, project, date, photos, picture }
+// with the number of photos and a small copy of the first one. The whole reports are under "other:<id>".
+export const listOthers = async () => (await run("readonly", (store) => store.get("others"))) ?? [];
+export const loadOther = (id) => run("readonly", (store) => store.get(`other:${id}`));
+
+// Changes the list and one of the reports together. Resolves to true once both are kept.
+async function changeOthers(id, change, entry) {
+  const others = (await listOthers()).filter((other) => other.id !== id);
+  return (await run("readwrite", (store) => {
+    change(store);
+    return store.put(entry ? [entry, ...others] : others, "others");
+  })) !== undefined;
+}
+export const keepOther = (entry, draft) => changeOthers(entry.id, (store) => store.put(draft, `other:${entry.id}`), entry);
+export const dropOther = (id) => changeOthers(id, (store) => store.delete(`other:${id}`));
 
 // The signature of someone who checks reports, for the next one they sign.
 export const loadSignature = (userId) => run("readonly", (store) => store.get(`signature:${userId}`));

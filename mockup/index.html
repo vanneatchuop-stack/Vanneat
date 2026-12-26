@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Photo Report live mock-up</title>
-<meta name="claude:search" content="Working mock-up of a phone app that turns photos into a PDF report. You fill in the report on a phone screen, with title, saved projects, report number, logos, photos, captions written by AI, and text, arrows and pictures on the photos. The finished PDF and the group chat message update beside it, and a second person checks and signs the report on their own phone. Lime, black and concrete grey. Also: photo report app prototype, site progress report demo, photo report preview.">
+<meta name="claude:search" content="Working mock-up of a phone app that turns photos into a PDF report. You fill in the report on a phone screen, with title, saved projects, report number, logos, photos, captions written by AI, and text, arrows and pictures on the photos. The finished PDF and the group chat message update beside it, and a second person checks the report on their own phone, and signs it or sends it back with a note. Several reports can be unfinished at once, and the reports of a week become one. Lime, black and concrete grey. Also: photo report app prototype, site progress report demo, photo report preview.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kantumruy+Pro:wght@400;600;700&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#c8f423,#12140f);--ink:light-dark(#12140f,#f1f4ea);--dim:light-dark(#3a4710,#b4bba6);--case:light-dark(#12140f,#2b2f25);--on-case:#f1f4ea;--card:light-dark(#fff,#23261e);--soft:light-dark(#e9ebe5,#34382d);--mark:light-dark(#12140f,#c8f423);--on-mark:light-dark(#c8f423,#12140f)}
@@ -71,6 +71,7 @@ section h2+p{margin:-6px 0 12px;color:var(--dim)}
         <b id="file"></b>
         <p id="caption"></p>
         <button id="sign" type="button" hidden>Check and sign</button>
+        <button id="correct" type="button" hidden>Correct it</button>
       </div>
     </section>
   </div>
@@ -136,7 +137,7 @@ section h2+p{margin:-6px 0 12px;color:var(--dim)}
     }
     if (data.kind === "report") {
       report = data;
-      $("sign").hidden = true;
+      $("sign").hidden = $("correct").hidden = true;
       $("file").textContent = data.file;
       showMessage({ ...data, to: data.checker }, data.checker
         && ["", "Site supervisor asks you to check and sign this report.", "Site supervisor សុំឱ្យអ្នកពិនិត្យ និងចុះហត្ថលេខាលើរបាយការណ៍នេះ។"]);
@@ -153,6 +154,13 @@ section h2+p{margin:-6px 0 12px;color:var(--dim)}
       showMessage(report, [`Checked by ${request.name} / ពិនិត្យដោយ ${request.name}`]);
       draw(data.pdf).catch(console.error);
     }
+    if (data.kind === "returned") {
+      tell(frame, { ...data, name: request.name });
+      $("sign").hidden = true;
+      $("correct").hidden = false;
+      $("where").textContent = "The message in your chat";
+      $("caption").textContent = `${report.title}\n${report.line}\n\n${request.name} sent this report back:\n“${data.note}”`;
+    }
     if (data.kind === "close") { // "Back to chat" shows the message that the report became
       show(frame);
       flash();
@@ -164,6 +172,11 @@ section h2+p{margin:-6px 0 12px;color:var(--dim)}
     other = fresh;
     show(other);
     other.src = `phone.html#${new URLSearchParams({ theme: theme(), check: request.details.id, name: request.name })}`;
+    $("app").scrollIntoView();
+  });
+  $("correct").addEventListener("click", () => {
+    show(frame);
+    tell(frame, { kind: "correct", id: request.details.id });
     $("app").scrollIntoView();
   });
   $("back").addEventListener("click", () => {

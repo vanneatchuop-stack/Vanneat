@@ -3,15 +3,16 @@ import { api, sendPdf } from "./api.js";
 import { showProgress } from "./busy.js";
 import { openCrop } from "./crop.js";
 import { describeAll } from "./describe.js";
-import { loadDraft, saveDraft } from "./draft.js";
+import { dropOther, keepOther, loadDraft, loadOther, saveDraft } from "./draft.js";
+import { loadDrafts, othersThan, setUpDrafts, showHowMany } from "./drafts.js";
 import { addPicture, addText, openDrawing } from "./draw.js";
 import { growAll } from "./grow.js";
-import { loadHistory, setUpHistory } from "./history.js";
+import { isPicking, loadHistory, pick, setUpHistory } from "./history.js";
 import { showMarks } from "./marks.js";
 import { loadMembers, setUpMembers } from "./members.js";
 import { showPlaces } from "./paper.js";
 import { openPhrases } from "./phrases.js";
-import { currentPlace, formatPlace, formatTaken, localTime, readStamp, toJpeg, toLogo } from "./photo.js";
+import { currentPlace, formatPlace, formatTaken, localTime, readStamp, toJpeg, toLogo, toThumb } from "./photo.js";
 import { clearPages, pageButton, showPages } from "./preview.js";
 import { loadProjects, setUpProjects } from "./projects.js";
 import { glide, makeSortable } from "./reorder.js";
@@ -19,6 +20,7 @@ import { makePdf } from "./report.js";
 import { openRequest } from "./request.js";
 import { canShare, shareReport } from "./share.js";
 import { openPad, showSignature } from "./sign.js";
+import { fetchReport } from "./stored.js";
 import { openTeam, setUpTeam } from "./team.js";
 import { getLanguage, hasText, setLanguage, setText, t, translate } from "./i18n.js";
 
@@ -46,6 +48,7 @@ let numberFixed = false; // the number was typed in or used for sending, so do n
 let logos = []; // PNGs
 let signatures = {}; // { author, checker }, each { strokes, words, at }: what was signed, and when
 let asked = null; // { id, name } of the person who signs as checker on their own phone, in Telegram's words
+let returned = null; // { name, note } of the person who sent the report back instead of signing it
 let coverCard = null; // the card of the photo chosen for the cover page; without one it is the first
 let phrases = []; // the user's own quick captions
 let groups = []; // { id, title } of each group that also gets the report, in the order they were ticked
@@ -90,9 +93,10 @@ $("undo").addEventListener("click", () => undo());
 const clearInvalid = () => form.querySelectorAll(".invalid").forEach((el) => el.classList.remove("invalid"));
 
 function show(screen) {
-  for (const el of [form, check, $("done"), $("history"), $("projects"), $("members"), $("request"), $("signed"), $("outside"), $("private")]) {
+  for (const el of [form, check, $("done"), $("history"), $("drafts"), $("projects"), $("members"), $("request"), $("signed"), $("outside"), $("private")]) {
     el.hidden = el !== screen;
   }
+  if (screen === form) showHowMany(reportId);
   growAll();
   scrollTo(0, 0);
   showBackButton();
@@ -125,17 +129,22 @@ function headingsNow() {
   }));
 }
 
+// Everything on the screen, for fillForm
+const draftNow = () => ({
+  language: getLanguage(),
+  sent, reportId, numberFixed, logos, signatures, asked, returned, groups, other: $("other").checked, cover: coverIndex(),
+  stamp: $("stamp").checked, sign: $("sign").checked,
+  paper: choice("paper"), perPage: choice("per-page"), suffix: $("suffix").value, phrases,
+  ...Object.fromEntries(Object.entries(fields).map(([k, el]) => [k, el.value])),
+  photos: cards().map(photoOf), headings: headingsNow(),
+});
+
+// Resolves to whether the phone has kept the report.
 async function save() {
   clearTimeout(saveTimer);
-  const saved = await saveDraft({
-    language: getLanguage(),
-    sent, reportId, numberFixed, logos, signatures, asked, groups, other: $("other").checked, cover: coverIndex(),
-    stamp: $("stamp").checked, sign: $("sign").checked,
-    paper: choice("paper"), perPage: choice("per-page"), suffix: $("suffix").value, phrases,
-    ...Object.fromEntries(Object.entries(fields).map(([k, el]) => [k, el.value])),
-    photos: cards().map(photoOf), headings: headingsNow(),
-  });
+  const saved = (await saveDraft(draftNow())) !== undefined;
   $("saved").hidden = !saved || $("restart").hidden;
+  return saved;
 }
 
 // Whether there is something that starting over would clear.
@@ -144,6 +153,7 @@ const started = () => Boolean(list.children.length || fields.title.value || fiel
 function refresh() {
   const count = cards().length;
   cards().forEach(refreshCard);
+  showReturned();
   showSignatures();
   showCover();
   showPlaces($("paper"), Number(choice("per-page")));
@@ -154,6 +164,12 @@ function refresh() {
   $("add").hidden = count >= MAX_PHOTOS;
   $("restart").hidden = !started();
   if ($("restart").hidden) $("saved").hidden = true;
+}
+
+// What the person who should sign wants changed
+function showReturned() {
+  $("returned").hidden = !returned;
+  if (returned) setText($("returned"), "returnedBy", returned.name, returned.note);
 }
 
 function changed() {
@@ -171,13 +187,18 @@ function today() {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 }
 
-// Everything else, such as the project, location and logos, usually stays the same from one report to the next.
-function startOver() {
+function clearList() {
   describing?.abort();
   coverCard = null;
   for (const img of list.querySelectorAll("img")) URL.revokeObjectURL(img.src);
   list.replaceChildren();
+}
+
+// Everything else, such as the project, location and logos, usually stays the same from one report to the next.
+function startOver() {
+  clearList();
   signatures.checker = undefined;
+  returned = null;
   fields.title.value = fields.summary.value = "";
   fields.date.value = today();
   reportId = crypto.randomUUID();
@@ -202,8 +223,13 @@ async function loadDirectory() {
     console.warn("groups not loaded", err); // the app still works without them
     return;
   }
+  checkGroups();
+}
+
+// The groups of a report that was kept on the phone may have another name now, or be gone.
+function checkGroups() {
   const gone = groups.filter(({ id }) => !directory.groups.some((g) => g.id === id));
-  groups = groupsWith(groups.map(({ id }) => id)); // with their latest names
+  groups = groupsWith(groups.map(({ id }) => id));
   if (gone.length) {
     sayError("groupGone", namesOf(gone));
     save();
@@ -269,7 +295,7 @@ $("add-group").addEventListener("click", () => {
 
 // Fills in the name of the place where the phone is now, or its position if the place has no name.
 $("locate").addEventListener("click", async () => {
-  const before = fields.location.value;
+  const [before, forReport] = [fields.location.value, reportId];
   $("locate").disabled = true;
   say("locating");
   const place = await currentPlace(tg, 30000);
@@ -283,8 +309,8 @@ $("locate").addEventListener("click", async () => {
     }
   }
   $("locate").disabled = false;
-  // Leave the report alone if its PDF was made, or the location was typed, in the meantime.
-  if (form.inert || made || sent || fields.location.value !== before) return;
+  // Leave the report alone if its PDF was made, the location was typed or another report was opened in the meantime.
+  if (form.inert || made || sent || reportId !== forReport || fields.location.value !== before) return;
   if (!place) return sayError("noLocation");
   fields.location.value = name || formatPlace(place);
   growAll();
@@ -618,9 +644,13 @@ function hold(change) {
   for (const el of [submit, $("picker"), $("camera")]) el.disabled = adding > 0;
 }
 
+// No other report can take the place of this one meanwhile, or the photos would end up there.
+const stay = (staying) => { for (const id of ["open-drafts", "open-history"]) $(id).disabled = staying; };
+
 async function importPhotos(files, fromCamera, use) {
   let failed = 0;
   hold(1);
+  stay(true);
   for (const [i, file] of files.entries()) {
     say("adding", i + 1, files.length);
     try {
@@ -634,6 +664,7 @@ async function importPhotos(files, fromCamera, use) {
     }
   }
   hold(-1);
+  stay(false);
   if (failed) sayError("badPhotos", failed);
   else clearStatus();
   return failed;
@@ -796,6 +827,7 @@ $("picture-open").addEventListener("change", (event) => {
   addPicture(file);
 });
 $("draw").addEventListener("close", showBackButton);
+$("return").addEventListener("close", showBackButton);
 
 $("crop-open").addEventListener("click", async () => {
   const card = selected;
@@ -814,13 +846,15 @@ $("crop").addEventListener("close", showBackButton);
 function topLayer() {
   if ($("pad").open) return () => $("pad").close();
   if ($("words").open) return () => $("words").close();
+  if ($("return").open) return () => $("return").close();
   if ($("draw").open) return () => $("draw").close();
   if ($("crop").open) return () => $("crop").close();
   if ($("phrases").open) return () => $("phrases").close();
   if ($("team").open) return () => $("team").close();
   if (sheet.open) return () => sheet.close();
+  if (!$("history").hidden && isPicking()) return () => pick(false);
   if (!$("history").hidden || !$("members").hidden) return leavePage;
-  if (!$("projects").hidden) return () => show(form);
+  if (!$("projects").hidden || !$("drafts").hidden) return () => show(form);
   if (!check.hidden && !check.inert) return leaveCheck;
   return null;
 }
@@ -829,6 +863,53 @@ function showBackButton() {
   if (topLayer()) tg?.BackButton?.show();
   else tg?.BackButton?.hide();
 }
+
+// ---- Several unfinished reports ----
+
+// The report on the screen, as the list of unfinished ones shows it
+async function entryNow() {
+  const [first] = cards();
+  return {
+    id: reportId, title: fields.title.value.trim(), project: fields.project.value.trim(), date: fields.date.value,
+    photos: cards().length, picture: first && (await toThumb(first.photo.jpeg)),
+  };
+}
+
+// Another report takes the place of the one on the screen, which is kept with the unfinished ones. Resolves to false
+// if the phone cannot do that and the user does not want to lose it, and else to whether there was one to keep.
+async function makeRoom() {
+  if (sent || !started()) return "nothing";
+  if (await keepOther(await entryNow(), draftNow())) return "kept";
+  return (await confirmed("confirmReplace")) && "lost";
+}
+
+async function openOther(id) {
+  const draft = await loadOther(id);
+  if (!draft) return setText($("drafts-status"), "didNotWork");
+  if (!(await makeRoom())) return;
+  setLanguage(draft.language);
+  // What belongs to the user, not to the report, stays as it is now.
+  fillForm({ ...draft, phrases, signatures: { ...draft.signatures, author: signatures.author ?? draft.signatures.author } });
+  if (directory) checkGroups();
+  if (await save()) await dropOther(id);
+  show(form);
+}
+
+setUpDrafts({
+  confirmed: (...question) => confirmed(...question),
+  current: async () => (sent || !started() ? null : entryNow()),
+  open: (id) => (id ? openOther(id) : show(form)),
+});
+$("open-drafts").addEventListener("click", () => {
+  show($("drafts"));
+  loadDrafts(reportId);
+});
+$("new-draft").addEventListener("click", async () => {
+  if (!(await makeRoom())) return;
+  await startOver();
+  show(form);
+});
+$("drafts-back").addEventListener("click", () => show(form));
 
 // ---- Sent reports ----
 
@@ -841,10 +922,20 @@ const leavePage = () => show(sent ? $("done") : form);
 
 const confirmed = (key, ...args) => new Promise((resolve) => tg.showConfirm(t(key, ...args), resolve));
 
-// Fills the form from a sent report, either to correct it or as the start of a new one.
-async function openReport(report, asNew) {
-  const busyWithAnother = !sent && report.id !== reportId && started();
-  if (busyWithAnother && !(await confirmed("confirmReplace"))) return;
+// Fills the form from a sent report, either to correct it or as the start of a new one. message says what to do next.
+async function openReport(report, asNew, message) {
+  // Changes to this report that were not sent yet are not lost.
+  const changedNow = report.id === reportId && !sent && started();
+  const changedBefore = !changedNow && (await othersThan(reportId)).some(({ id }) => id === report.id);
+  if (!asNew && (changedNow || changedBefore)) {
+    if (changedBefore) await openOther(report.id);
+    returned = report.returned ?? null;
+    refresh();
+    await save();
+    return show(form);
+  }
+  const room = await makeRoom();
+  if (!room) return;
   await startOver();
   fields.title.value = report.title;
   fields.project.value = report.project ?? "";
@@ -867,14 +958,36 @@ async function openReport(report, asNew) {
     fields.author.value = report.author;
     groups = groupsWith(report.groups);
     showGroups();
+    returned = report.returned ?? null;
   }
   changed();
   await save();
   show(form);
+  if (message) say(message);
+  else if (room === "kept") say("otherKept");
+}
+
+// Opens a report that was sent back, from the button in the chat.
+async function correct(id) {
+  if (id === reportId && !sent) return; // it is on the screen already
+  form.inert = true;
+  say("loading");
+  let problem;
+  try {
+    const report = await fetchReport("history", id);
+    clearStatus();
+    await openReport(report, false);
+  } catch (err) {
+    console.error(err);
+    problem = err;
+  }
+  form.inert = false;
+  if (problem?.status === 403) refused();
+  else if (problem) sayError("didNotWork");
 }
 
 const refused = () => show($("private"));
-setUpHistory({ open: openReport, refused });
+setUpHistory({ open: openReport, refused, onPick: () => showBackButton(), maxPhotos: MAX_PHOTOS });
 $("open-history").addEventListener("click", openHistory);
 $("done-history").addEventListener("click", openHistory);
 $("history-back").addEventListener("click", leavePage);
@@ -1059,6 +1172,8 @@ $("send").addEventListener("click", async () => {
     const result = await sendPdf("report", info, pdf, showProgress(button));
     tg.HapticFeedback?.notificationOccurred("success");
     sent = true;
+    returned = null;
+    showReturned();
     if (counter()) counter().last = result.last;
     await save(); // kept, so that a mistake can still be corrected
     made = null;
@@ -1144,6 +1259,7 @@ $("restart").addEventListener("click", () => {
 $("languages").addEventListener("change", (event) => {
   setLanguage(event.target.value); // the form's input event then saves it
   showDestination();
+  showReturned();
   showFileName();
   growAll();
 });
@@ -1193,18 +1309,28 @@ async function start() {
   const draft = await loadDraft();
   setLanguage(["en", "km"].includes(draft?.language) ? draft.language : usual);
   const name = [user?.first_name, user?.last_name].filter(Boolean).join(" ");
-  const toCheck = new URLSearchParams(location.search).get("check"); // opened with the button under a report to sign
+  // Opened with the button under a report to sign, or under one that was sent back
+  const [toCheck, toCorrect] = ["check", "edit"].map((key) => new URLSearchParams(location.search).get(key));
   if (toCheck) {
     const own = draft?.signatures?.author;
-    openRequest(toCheck, user, own?.words === name ? own.strokes : undefined, { show, refused, onPad: showBackButton });
+    openRequest(toCheck, user, own?.words === name ? own.strokes : undefined, { show, refused, onLayer: showBackButton });
     return;
   }
+  fillForm(draft, name);
+  if (sent && !toCorrect) showSent();
+  else show(form);
+  await loadDirectory(); // the groups of the report to correct are in it
+  if (toCorrect && !form.hidden) correct(toCorrect);
+}
+
+// Shows a report that was kept on this phone, or without one an empty form for the user with this name.
+function fillForm(draft, name) {
+  clearList();
   choose("languages", getLanguage());
   choose("paper", draft?.paper);
   choose("per-page", draft?.perPage);
   $("suffix").value = draft?.suffix ?? "";
   phrases = draft?.phrases ?? [];
-  showFileName();
   fields.title.value = draft?.title ?? "";
   fields.project.value = draft?.project ?? "";
   fields.location.value = draft?.location ?? "";
@@ -1218,6 +1344,7 @@ async function start() {
   numberFixed = draft?.numberFixed ?? false;
   signatures = draft?.signatures ?? {};
   asked = draft?.asked ?? null;
+  returned = draft?.returned ?? null;
   logos = draft?.logos ?? [draft?.logo].filter(Boolean); // older drafts had one
   groups = draft?.groups ?? [draft?.group].filter(Boolean); // older drafts had one
   $("other").checked = draft?.other ?? false;
@@ -1228,10 +1355,8 @@ async function start() {
   showGroups();
   if (draft) fillList(draft.photos, draft.headings);
   setCover(draft?.cover);
-  refresh();
   sent = Boolean(draft?.sent);
-  if (sent) showSent();
-  else show(form);
-  loadDirectory();
+  showFileName();
+  refresh();
 }
 start();

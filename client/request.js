@@ -1,4 +1,4 @@
-import { sendPdf } from "./api.js";
+import { api, sendPdf } from "./api.js";
 import { busyPage, showProgress } from "./busy.js";
 import { loadSignature, saveSignature } from "./draft.js";
 import { setText, t } from "./i18n.js";
@@ -13,7 +13,7 @@ import { fetchReport } from "./stored.js";
 const $ = (id) => document.getElementById(id);
 const page = $("request");
 const button = $("request-next");
-let handlers; // { show(screen), refused(), onPad() }
+let handlers; // { show(screen), refused(), onLayer() }, where a layer is something open above the page
 let busy;
 let id; // of the report
 let user; // the person who signs
@@ -26,7 +26,7 @@ export async function openRequest(reportId, person, kept, callbacks) {
   [id, user, handlers] = [reportId, person, callbacks];
   busy = busyPage(page, $("request-status"), {
     refused: callbacks.refused,
-    errors: { 401: "error401", 404: "requestGone", 409: "requestGone", 413: "error413", 502: "error502" },
+    errors: { 401: "error401", 404: "requestGone", 409: "requestGone", 413: "error413", 424: "authorGone", 502: "error502" },
   });
   handlers.show(page);
   strokes = (await loadSignature(user.id)) ?? kept;
@@ -41,19 +41,21 @@ function offer(key, action) {
 }
 button.addEventListener("click", () => next());
 
-// Does one step. After a problem, the button with this text tries once more, unless there is nothing left to sign.
-async function step(message, key, work) {
+// Does one step. After a problem, the button with this text tries once more, or does something else, unless there is
+// nothing left to sign.
+async function step(message, key, work, retry = () => step(message, key, work)) {
   await busy(message, async () => {
     try {
       await work();
     } catch (err) {
-      offer([404, 409].includes(err.status) ? null : key, () => step(message, key, work));
+      offer([404, 409].includes(err.status) ? null : key, retry);
       throw err;
     }
   });
-  // Where the report goes, and the pen to sign again
+  // Where the report goes, and the pen to sign again. Without a signature it can still be sent back.
   $("request-goes-to").hidden = button.hidden || !report;
   $("request-pen").hidden = button.hidden || !pdf;
+  $("request-return").hidden = button.hidden || !report || Boolean(pdf);
 }
 
 const load = () => step("loading", "tryAgain", async () => {
@@ -87,9 +89,30 @@ function sign() {
     });
     $("request-sheets").lastElementChild?.scrollIntoView({ block: "end" }); // where the signature is
   });
-  handlers.onPad();
+  handlers.onLayer();
 }
 $("request-pen").addEventListener("click", sign);
+
+// Back to the author, with a note on what to change
+$("request-return").addEventListener("click", () => {
+  $("return").showModal();
+  $("return-text").focus();
+  handlers.onLayer();
+});
+$("return-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const note = $("return-text").value.trim();
+  $("return-text").classList.toggle("invalid", !note);
+  if (!note) return $("return-text").focus();
+  $("return").close();
+  step("sending", "signIt", async () => {
+    await api("check/return", { id, version: report.version, note });
+    setText($("signed-title"), "returnedTitle");
+    setText($("signed-note"), "returnedNote", report.from);
+    handlers.show($("signed"));
+  }, sign);
+});
+$("return-text").addEventListener("input", () => $("return-text").classList.remove("invalid"));
 
 const send = () => step(null, "send", async () => {
   page.classList.add("sending");

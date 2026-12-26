@@ -1,7 +1,9 @@
 import { DurableObject } from "cloudflare:workers";
+import { remind } from "./reminders.js";
 
 const DAY = 24 * 60 * 60 * 1000;
 const MINUTE = 60 * 1000;
+const REMINDERS_AT_ONCE = 20; // Cloudflare's free plan allows 50 outgoing calls at a time
 
 // What a search looks through. A date can be typed as 2026-01-05, 05/01/2026 or 5/1/2026.
 // (This is instr and not LIKE because Cloudflare allows LIKE only 50 bytes, or 16 Khmer letters.)
@@ -55,6 +57,12 @@ export class Directory extends DurableObject {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS checks (
       report_id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, name TEXT NOT NULL, message_id INTEGER NOT NULL, group_id TEXT NOT NULL,
       asked_at INTEGER NOT NULL, held_at INTEGER NOT NULL DEFAULT 0, data TEXT NOT NULL
+    )`);
+    // When to remind that person, once. origin is the address of the app.
+    this.sql.exec("CREATE TABLE IF NOT EXISTS reminders (report_id TEXT PRIMARY KEY, due_at INTEGER NOT NULL, origin TEXT NOT NULL)");
+    // Reports that the person did not sign but sent back with a note, until there is a newer version.
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS returned (
+      report_id TEXT PRIMARY KEY, name TEXT NOT NULL, note TEXT NOT NULL, group_id TEXT NOT NULL
     )`);
   }
 
@@ -191,7 +199,7 @@ export class Directory extends DurableObject {
         await this.store.delete(key);
       }
     }
-    for (const table of ["reports", "projects", "checks"]) {
+    for (const table of ["reports", "projects", "checks", "returned"]) {
       this.sql.exec(
         `UPDATE ${table} SET group_id = trim(replace(',' || group_id || ',', ?, ?), ',') WHERE ${IN_GROUP}`,
         `,${from},`, `,${to},`, String(from),
@@ -267,6 +275,7 @@ export class Directory extends DurableObject {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       r.id, r.userId, r.groups.join(","), Date.now(), r.number, r.title, r.date, r.author, r.fileId, r.details,
     );
+    this.sql.exec("DELETE FROM returned WHERE report_id = ?", r.id);
   }
 
   async report(id) {
@@ -275,11 +284,29 @@ export class Directory extends DurableObject {
 
   // ---- Reports that wait for a signature ----
 
-  async askCheck({ id, userId, name, messageId, groups, data }) {
+  async askCheck({ id, userId, name, messageId, groups, data, origin }) {
     this.sql.exec(
       "INSERT OR REPLACE INTO checks (report_id, user_id, name, message_id, group_id, asked_at, data) VALUES (?, ?, ?, ?, ?, ?, ?)",
       id, userId, name, messageId, groups.join(","), Date.now(), data,
     );
+    this.sql.exec("INSERT OR REPLACE INTO reminders (report_id, due_at, origin) VALUES (?, ?, ?)", id, Date.now() + DAY, origin);
+    await this.setNextAlarm();
+  }
+
+  async setNextAlarm() {
+    const [{ next }] = this.sql.exec("SELECT min(due_at) AS next FROM reminders").toArray();
+    if (next) await this.store.setAlarm(next);
+  }
+
+  // Cloudflare calls this at the time of the alarm.
+  async alarm() {
+    const due = this.sql.exec("SELECT * FROM reminders WHERE due_at <= ? ORDER BY due_at LIMIT ?", Date.now(), REMINDERS_AT_ONCE).toArray();
+    for (const { report_id: id, origin } of due) {
+      this.sql.exec("DELETE FROM reminders WHERE report_id = ?", id); // before it is sent, so that nobody is reminded twice
+      const [check, report] = [await this.check(id), await this.report(id)];
+      if (check && report) await remind(this.env, check, report, origin);
+    }
+    await this.setNextAlarm();
   }
 
   async check(id) {
@@ -288,6 +315,18 @@ export class Directory extends DurableObject {
 
   async dropCheck(id) {
     this.sql.exec("DELETE FROM checks WHERE report_id = ?", id);
+    this.sql.exec("DELETE FROM reminders WHERE report_id = ?", id);
+  }
+
+  // The report was not signed: { name, note, groups } says who wants what changed, and where it was to go.
+  async returnCheck(id, note) {
+    const { name, groups } = await this.check(id);
+    this.sql.exec("INSERT OR REPLACE INTO returned (report_id, name, note, group_id) VALUES (?, ?, ?, ?)", id, name, note, groups.join(","));
+    await this.dropCheck(id);
+  }
+
+  async returned(id) {
+    return this.sql.exec("SELECT name, note, group_id FROM returned WHERE report_id = ?", id).toArray().map(withGroups)[0] ?? null;
   }
 
   // Keeps a check for the request that sends the signed report, so that it cannot be sent twice. Returns null if
@@ -314,7 +353,9 @@ export class Directory extends DurableObject {
   async reports(userId, groupIds, before, limit, words = []) {
     return this.sql.exec(
       `SELECT id, user_id, group_id, sent_at, number, title, date, author, details ->> 'project' AS project,
-         (SELECT name FROM checks WHERE report_id = reports.id) AS waiting FROM reports
+         coalesce(json_array_length(details, '$.photos'), 0) AS photos,
+         (SELECT name FROM checks WHERE report_id = reports.id) AS waiting,
+         (SELECT json_object('name', name, 'note', note) FROM returned WHERE report_id = reports.id) AS returned FROM reports
        WHERE (user_id = ? ${groupIds.map(() => `OR ${IN_GROUP}`).join(" ")}) AND sent_at < ?
        ${words.map(() => `AND instr(${SEARCHED}, lower(?)) > 0`).join(" ")} ORDER BY sent_at DESC LIMIT ?`,
       userId, ...groupIds, before, ...words, limit,

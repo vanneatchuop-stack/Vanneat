@@ -31,6 +31,10 @@ addEventListener("message", ({ source, data }) => {
   const report = source === parent && data?.kind === "signed" && reports.find((r) => r.id === data.id);
   if (report) Object.assign(report, { waiting: undefined, pdf: data.pdf });
 });
+addEventListener("message", ({ source, data }) => {
+  const report = source === parent && data?.kind === "returned" && reports.find((r) => r.id === data.id);
+  if (report) Object.assign(report, { waiting: undefined, returned: { name: data.name, note: data.note } });
+});
 
 const answers = {
   async caption({ photo, language }) {
@@ -41,6 +45,10 @@ const answers = {
   team: () => ({ team: members.filter((m) => m.name).map(({ id, username, name }) => ({ id, username, name })) }),
   "check/details": async () => (await asked()).details,
   "check/pdf": async () => (await asked()).pdf,
+  "check/return"({ id, note }) {
+    parent.postMessage({ kind: "returned", id, note }, "*");
+    return {};
+  },
   setup: () => ({ bot: "your_bot", owner: true, last: own, groups }),
   place: () => ({ name: "Street 12, Phnom Penh" }),
   members: () => ({ members }),
@@ -69,8 +77,8 @@ const answers = {
       const text = [r.number, r.title, r.project, r.location, r.author, r.date, r.date.split("-").reverse().join("/")].join("\n").toLowerCase();
       return search.toLowerCase().split(/\s+/).every((word) => text.includes(word));
     }).sort((a, b) => b.sentAt - a.sentAt)
-      .map(({ id, number, project, title, date, author, groups: ids, mine, sentAt, waiting }) =>
-        ({ id, number, project, title, date, author, groups: titles(ids), mine, sentAt, waiting })),
+      .map(({ id, number, project, title, date, author, groups: ids, mine, sentAt, waiting, returned, photos }) =>
+        ({ id, number, project, title, date, author, groups: titles(ids), mine, sentAt, waiting, returned, photos: photos.length })),
   }),
   "history/send": () => ({}),
   "history/share": ({ id }) => ({ id }),

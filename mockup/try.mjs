@@ -173,7 +173,6 @@ async function sending() {
   for (const [i, photos, headings] of [[0, 4, 2], [2, 2, 0]]) { // the one just sent, and a sample
     await phone.locator("#reports summary").nth(i).click();
     await phone.locator("#reports .copy").nth(i).click();
-    if (i) await phone.locator(".ask button").last().click();
     await phone.locator("#form").waitFor();
     const counts = await Promise.all(["li:not(.head)", ".head", ".before + .after", ".label"].map((part) => phone.locator(`#photos ${part}`).count()));
     ok(`copy as new ${i}`, counts.join() === [photos, headings, 1, 1].join(), counts.join());
@@ -261,6 +260,68 @@ async function helping() {
   ok("a copy asks the same person", (await phone.locator("#checker").inputValue()) === "Dara Sample" && (await phone.locator("#photos li:not(.head)").count()) === 4);
 }
 
+// The other person sends the report back, and the first one corrects it.
+async function returning() {
+  const { page, phone, picture } = await open(computer);
+  await phone.locator("#ask-checker").click();
+  await phone.locator("#team-list .use").nth(1).click();
+  const sendIt = async () => {
+    await phone.locator("#submit").click();
+    await phone.locator("#sheets img[src]").first().waitFor();
+    await phone.locator("#send").click();
+    await phone.locator("#done").waitFor();
+  };
+  await sendIt();
+  await page.click("#sign");
+  const second = page.frameLocator("#other");
+  await second.locator("#request-next").waitFor();
+  await second.locator("#request-return").click();
+  await second.locator("#return-text").fill("Photo 2 is not clear.");
+  await picture("return");
+  await second.locator("#return-form button").click();
+  await second.locator("#signed").waitFor();
+  await picture("returned");
+  ok("sent back, and in the author's chat", (await second.locator("#signed-title").textContent()) === "Sent back" && (await page.textContent("#caption")).includes("Dara Sample sent this report back:\n“Photo 2 is not clear.”") && (await page.isHidden("#sign")), await page.textContent("#caption"));
+  await page.click("#correct");
+  await phone.locator("#returned").waitFor();
+  await page.waitForTimeout(500);
+  await picture("correct");
+  ok("the button opens it with the note", (await phone.locator("#returned").textContent()) === "Dara Sample sent it back: “Photo 2 is not clear.”" && (await phone.locator("#photos li:not(.head)").count()) === 4);
+  await phone.locator("#summary").fill("Photo 2 is new.");
+  await sendIt();
+  await page.waitForSelector("#sign:visible");
+  ok("and asks again", (await phone.locator("#sent-note").textContent()).startsWith("Dara Sample got the report"));
+}
+
+// Several unfinished reports, and one report from several
+async function several() {
+  const { page, phone, picture } = await open(computer);
+  await phone.locator("#open-drafts").click();
+  await phone.locator("#new-draft").click();
+  await phone.locator("#form").waitFor();
+  await phone.locator("#title").fill("Site visit");
+  await phone.locator("#open-drafts").click();
+  await phone.locator("#draft-list li").nth(1).waitFor();
+  await picture("drafts");
+  ok("two unfinished reports", (await phone.locator("#draft-list .name").allTextContents()).join() === "Site visit,Weekly progress");
+  await phone.locator("#draft-list .use").nth(1).click();
+  await phone.locator("#photos li:not(.head)").nth(3).waitFor();
+  await phone.locator("#form").waitFor();
+  ok("the first one is back", (await phone.locator("#title").inputValue()) === "Weekly progress" && (await phone.locator("#other-count").textContent()) === "1");
+  await phone.locator("#open-history").click();
+  await phone.locator("#reports li").nth(2).waitFor();
+  await phone.locator("#join").click();
+  await phone.locator(".tick-off").nth(0).click();
+  await phone.locator(".tick-off").nth(1).click();
+  await picture("join");
+  ok("two are ticked", (await phone.locator("#join-status").textContent()) === "2 ticked, 3 of 40 photos", await phone.locator("#join-status").textContent());
+  await phone.locator("#make-one").click();
+  await phone.locator("#form").waitFor();
+  await page.waitForTimeout(900);
+  await picture("joined");
+  ok("one report with a heading for each day", (await phone.locator("#title").inputValue()) === "Weekly report" && (await phone.locator("#photos .head").count()) === 2 && (await phone.locator("#photos li:not(.head)").count()) === 3);
+}
+
 // Members, Telegram's back button and the location
 async function around() {
   const { page, phone, picture } = await open(computer);
@@ -295,7 +356,7 @@ async function dark() {
   await picture("dark");
 }
 
-const results = await Promise.allSettled([writing(), sending(), helping(), around(), small(), dark()]);
+const results = await Promise.allSettled([writing(), sending(), helping(), returning(), several(), around(), small(), dark()]);
 for (const { reason } of results) if (reason) console.log("FAIL stopped:", reason.message.split("\n").slice(0, 3).join(" "));
 await browser.close();
 server.close();

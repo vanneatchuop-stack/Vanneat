@@ -15,6 +15,7 @@ async function showLive() {
   } catch (err) { console.error(err); }
 }
 if (!addressed("check")) {
+  addEventListener("message", ({ source, data }) => source === parent && data?.kind === "correct" && correct(data.id)); // the button in the chat
   window.addEventListener("mock-change", () => { clearTimeout(liveTimer); liveTimer = setTimeout(showLive, 350); });
   setTimeout(showLive, 600);
 }

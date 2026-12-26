@@ -1,9 +1,11 @@
 import { fileName } from "../shared/file-name.js";
 import { directory } from "./directory.js";
+import { signButton } from "./reminders.js";
 import { captionOf, pdfFile, post, storedPdf, telegram } from "./telegram.js";
 import { readUpload } from "./upload.js";
 
 // Reports that someone else on the team checks and signs, on their own phone.
+const MAX_NOTE = 300;
 
 // Whether this person has started the bot and not blocked it. They notice nothing of this.
 export async function canReach(env, userId) {
@@ -21,9 +23,7 @@ export async function askToSign(env, userId, fileId, words, author, id, origin) 
   const { message_id } = await telegram(env, "sendDocument", {
     chat_id: userId, document: fileId,
     caption: `${words}\n\n${author} asks you to check and sign this report.\n${author} សុំឱ្យអ្នកពិនិត្យ និងចុះហត្ថលេខាលើរបាយការណ៍នេះ។`,
-    reply_markup: {
-      inline_keyboard: [[{ text: "Check and sign / ពិនិត្យ និងចុះហត្ថលេខា", web_app: { url: `${origin}/?check=${encodeURIComponent(id)}` } }]],
-    },
+    reply_markup: signButton(origin, id),
   });
   return message_id;
 }
@@ -39,7 +39,7 @@ export async function withdraw(env, id) {
   }).catch((err) => console.error("request not withdrawn", err));
 }
 
-// The person who was asked opens the report, and sends it back signed.
+// The person who was asked opens the report. They sign it and send it on, or send it back with a note.
 export async function checkedReport(request, env, ctx, user, pathname) {
   if (pathname === "/api/check/sign") {
     const { refused, info, pdf } = await readUpload(request);
@@ -48,7 +48,8 @@ export async function checkedReport(request, env, ctx, user, pathname) {
     ctx?.waitUntil(answer); // also if the app is closed meanwhile
     return answer;
   }
-  const { id } = await request.json().catch(() => ({}));
+  const { id, version, note } = await request.json().catch(() => ({}));
+  if (pathname === "/api/check/return") return sendBack(env, user, { id, version, note }, new URL(request.url).origin);
   const check = id ? await directory(env).check(String(id)) : null;
   const found = check?.user_id === user.id && (await directory(env).report(check.report_id));
   if (!found) return new Response("There is nothing to sign.", { status: 404 });
@@ -65,10 +66,41 @@ export async function checkedReport(request, env, ctx, user, pathname) {
   });
 }
 
+const ALREADY = "This is signed already, or there is a newer version.";
+
+// The author gets the note, with a button that opens the report. It is only sent back if they could be told.
+async function sendBack(env, user, { id, version, note }, origin) {
+  const wanted = String(note ?? "").trim().slice(0, MAX_NOTE);
+  if (!wanted) return new Response("The note says what to change.", { status: 400 });
+  const check = await directory(env).holdCheck(String(id), user.id, Number(version));
+  if (!check) return new Response(ALREADY, { status: 409 });
+  const { user_id, number, title, details } = await directory(env).report(check.report_id);
+  const words = captionOf(title, JSON.parse(details).project, number);
+  try {
+    await telegram(env, "sendMessage", {
+      chat_id: user_id,
+      text: `${words}\n\n${check.name} sent this report back:\n${check.name} បានបញ្ជូនរបាយការណ៍នេះត្រឡប់មកវិញ៖\n\n“${wanted}”`,
+      reply_markup: {
+        inline_keyboard: [[{ text: "Correct it / កែរបាយការណ៍", web_app: { url: `${origin}/?edit=${encodeURIComponent(check.report_id)}` } }]],
+      },
+    });
+  } catch (err) {
+    console.error("author not told", err);
+    await directory(env).releaseCheck(check.report_id);
+    return new Response("The bot cannot write to the person who made the report.", { status: 424 });
+  }
+  await directory(env).returnCheck(check.report_id, wanted);
+  await telegram(env, "editMessageCaption", {
+    chat_id: check.user_id, message_id: check.message_id,
+    caption: `${words}\n\nYou sent this report back:\nអ្នកបានបញ្ជូនរបាយការណ៍នេះត្រឡប់៖\n\n“${wanted}”`,
+  }).catch((err) => console.error("request not updated", err));
+  return Response.json({});
+}
+
 // The signed PDF takes the place of the request, and then goes to the groups and to the author.
 async function signed(env, user, { id, version }, pdf) {
   const check = await directory(env).holdCheck(String(id), user.id, Number(version));
-  if (!check) return new Response("This is signed already, or there is a newer version.", { status: 409 });
+  if (!check) return new Response(ALREADY, { status: 409 });
   const { user_id, number, title, date, details } = await directory(env).report(check.report_id);
   const { project, checker } = JSON.parse(details);
   const words = captionOf(title, project, number);

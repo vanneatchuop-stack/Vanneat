@@ -83,7 +83,7 @@ header { display: flex; justify-content: space-between; align-items: center; gap
 #form > header { min-height: 60px; margin-bottom: 14px; }
 
 .link {
-  min-height: 44px; padding: 4px 16px; border: 0; border-radius: 22px; background: var(--panel);
+  min-width: 44px; min-height: 44px; padding: 4px 16px; border: 0; border-radius: 22px; background: var(--panel);
   font-size: 15px; font-weight: 600; line-height: 1.2; text-align: center;
 }
 .link.danger { color: var(--danger); }
@@ -103,6 +103,15 @@ header { display: flex; justify-content: space-between; align-items: center; gap
 .pages > button, #add-logo {
   display: grid; place-items: center; flex: none; width: 52px; height: 52px; padding: 0; border: 0; border-radius: 26px; background: var(--panel);
 }
+#open-drafts { position: relative; }
+/* How many other reports are unfinished */
+#other-count {
+  position: absolute; top: 0; right: 0; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px;
+  background: var(--vest); color: var(--on-vest); font-size: 12px; line-height: 20px; font-weight: 700; text-align: center;
+}
+#other-count:empty { display: none; }
+/* What to change, from the person who sent the report back. */
+#returned { margin-bottom: 8px; padding: 14px 16px; border-radius: 22px; background: var(--vest); color: var(--on-vest); font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
 .logos { display: flex; flex: 1; flex-wrap: wrap; gap: 8px; }
 #logos { display: contents; }
 #add-logo { background: none; box-shadow: inset 0 0 0 2px var(--line); }
@@ -405,10 +414,10 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
 .blue i { background: #0a84ff; }
 
 /* At the top, where the keyboard does not cover it. */
-#words { margin: 0 auto auto; padding: calc(14px + var(--top)) var(--right) 14px var(--left); border-radius: 0 0 32px 32px; }
-#words header { padding-left: 4px; }
-#words .link { background: var(--vest); color: var(--on-vest); }
-#words-text { display: block; width: 100%; max-height: 30vh; margin-top: 10px; padding: 12px 16px; border: 0; border-radius: 22px; background: var(--panel); font-size: 17px; font-weight: 600; }
+#words, #return { margin: 0 auto auto; padding: calc(14px + var(--top)) var(--right) 14px var(--left); border-radius: 0 0 32px 32px; }
+#words header, #return header { padding-left: 4px; }
+#words .link, #return .link { background: var(--vest); color: var(--on-vest); }
+#words-text, #return-text { display: block; width: 100%; max-height: 30vh; margin-top: 10px; padding: 12px 16px; border: 0; border-radius: 22px; background: var(--panel); font-size: 17px; font-weight: 600; }
 
 /* ---- Sent reports, projects and members ---- */
 
@@ -418,6 +427,11 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
 .page-status:empty { min-height: 0; margin: 0 0 12px; }
 .page-status.error { color: var(--danger); }
 .page-note { margin: 0 4px 14px; color: var(--muted); font-size: 15px; }
+#search-row { display: flex; align-items: center; gap: 8px; }
+#search-box { flex: 1; min-width: 0; }
+#join { display: grid; place-items: center; flex: none; width: 52px; height: 52px; padding: 0; border: 0; border-radius: 26px; background: var(--panel); }
+#join[aria-pressed="true"] { background: var(--chosen); color: var(--on-chosen); }
+#join-note { margin-top: 12px; }
 #reports, .entries { list-style: none; margin: 0 0 12px; padding: 0; }
 #reports li, .entries li { margin-bottom: 8px; border-radius: 24px; background: var(--panel); }
 #reports summary span { display: block; overflow-wrap: anywhere; }
@@ -429,16 +443,28 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
 #reports .actions button { background: var(--soft); }
 #reports .actions .send { background: var(--vest); color: var(--on-vest); }
 #reports .actions .send:has(+ [hidden]) { grid-column: 1 / -1; }
+/* Ticking reports instead of opening them: the whole card is the box. */
+#reports li { position: relative; }
+.tick-off { position: absolute; inset: 0; display: none; align-items: center; justify-content: flex-end; padding-right: 14px; border-radius: 24px; }
+.tick-off input { width: 28px; height: 28px; margin: 0; accent-color: var(--chosen); }
+.tick-off:has(:checked) { box-shadow: inset 0 0 0 2.5px var(--text); }
+.tick-off:has(:focus-visible) { outline: 3px solid var(--text); outline-offset: 2px; }
+.picking .tick-off { display: flex; }
+.picking summary::after { visibility: hidden; }
+.picking { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; padding-bottom: 0; }
 .add-row { display: flex; gap: 8px; }
 .add-row .field { flex: 1; }
 .add-row .primary { width: auto; min-width: 88px; border-radius: 22px; }
 .entries li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; }
 .entries .avatar { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--vest); color: var(--on-vest); font-size: 18px; font-weight: 700; }
+.entries .avatar:has(img) { width: 56px; height: 56px; border-radius: 16px; overflow: hidden; }
+.entries .avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .entries .waiting .avatar { background: var(--soft); color: var(--muted); }
 .entries div { flex: 1; min-width: 0; }
 .entries div span { display: block; overflow-wrap: anywhere; line-height: 1.35; }
 .entries .name { font-weight: 700; }
 .entries .remove { flex: none; background: var(--soft); }
+.entries .drop { width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; color: var(--muted); font-size: 24px; line-height: 1; }
 /* The whole project is a button, up to the one that removes it. */
 .entries li:has(.use) { padding: 0 12px 0 0; }
 .use { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; padding: 10px 0 10px 12px; border: 0; border-radius: 24px; background: none; text-align: left; }
@@ -454,7 +480,7 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
 #team .page-note { margin: 8px 4px 4px; }
 .use .chosen { flex: none; }
 .use:not([aria-pressed="true"]) .chosen { visibility: hidden; }
-#save-project { margin-bottom: 14px; overflow-wrap: anywhere; }
+#save-project, #new-draft { margin-bottom: 14px; overflow-wrap: anywhere; }
 
 /* ---- The PDF, before it is sent or signed ---- */
 
@@ -514,6 +540,12 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
 
 /* ---- Every size of screen ---- */
 
+@media (max-width: 430px) { /* so that two logos fit beside the buttons */
+  .pages { gap: 6px; }
+  .pages > button, #add-logo { width: 46px; height: 46px; }
+  .pages > button { margin-top: 3px; }
+  #add-logo { align-self: center; }
+}
 @media (max-width: 359px) {
   h1 { font-size: 24px; }
   .segments label > span { min-width: 40px; padding: 0 7px; }
@@ -522,18 +554,20 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
   .thumb .badge { right: 4px; bottom: 4px; width: 26px; height: 26px; padding: 6px; } /* leaves room for .side */
   .link { padding: 4px 12px; }
   .bar .primary { padding-left: 16px; }
+  #search-row { flex-wrap: wrap; justify-content: flex-end; }
+  #search-box { flex-basis: 100%; }
 }
 @media (max-width: 300px) { #date, #number { font-size: 16px; } .tools { gap: 2px; } .tools > div { padding: 4px 1px; } }
 
 /* Tablets, computers and phones held sideways: the details on the left, the photos on the right. */
 @media (min-width: 800px) {
   #form {
-    display: grid; grid-template-columns: minmax(300px, 2fr) 3fr; grid-template-rows: repeat(7, auto) 1fr auto; column-gap: 24px;
+    display: grid; grid-template-columns: minmax(300px, 2fr) 3fr; grid-template-rows: repeat(8, auto) 1fr auto; column-gap: 24px;
     max-width: 1120px; align-items: start;
   }
   #form > * { grid-column: 1; }
   #form > header, #form > .bar { grid-column: 1 / -1; }
-  #form > .photos { grid-column: 2; grid-row: 2 / 9; }
+  #form > .photos { grid-column: 2; grid-row: 2 / 10; }
   .photos .heading { margin-top: 0; }
   #form > .bar { align-self: end; }
 }

@@ -2,6 +2,7 @@ import { fileName } from "../shared/file-name.js";
 import { suggestCaption } from "./caption.js";
 import { askToSign, canReach, checkedReport, withdraw } from "./checks.js";
 import { directory } from "./directory.js";
+import { sendGuide } from "./guide.js";
 import { botName, captionOf, fullName, pdfFile, post, storedPdf, telegram } from "./telegram.js";
 import { readUpload } from "./upload.js";
 
@@ -52,7 +53,7 @@ async function webhook(request, env, origin) {
   }
   const update = await request.json();
   try {
-    if (update.callback_query) await ownerDecides(env, update.callback_query, origin);
+    if (update.callback_query) await buttonTapped(env, update.callback_query, origin);
     else if (update.my_chat_member) await membershipChanged(env, update.my_chat_member);
     else if (update.message?.chat.type === "private") await greet(env, update.message, origin);
     else if (update.message) await groupMessage(env, update.message);
@@ -86,16 +87,25 @@ async function greet(env, message, origin) {
     await telegram(env, "sendMessage", { chat_id: chat.id, text: await askOwner(env, from) });
     return;
   }
-  await telegram(env, "sendMessage", withAppButton(chat.id, reply, origin));
+  // Someone who starts, or asks for help, sees the guide.
+  if (/^\/(start|help)\b/.test(text ?? "")) await sendGuide(env, chat.id, `${reply}\n\n${HELP}`, appButtons(origin), origin);
+  else await telegram(env, "sendMessage", { chat_id: chat.id, text: reply, reply_markup: appButtons(origin, true) });
 }
 
-const withAppButton = (chat_id, text, origin) => ({
-  chat_id,
-  text,
-  reply_markup: {
-    inline_keyboard: [[{ text: "Create report / បង្កើតរបាយការណ៍", web_app: { url: `${origin}/` } }]],
-  },
+const HELP = "/help shows this guide again.\nវាយ /help ដើម្បីមើលការណែនាំនេះម្តងទៀត។";
+
+const appButtons = (origin, withGuide = false) => ({
+  inline_keyboard: [
+    [{ text: "Create report / បង្កើតរបាយការណ៍", web_app: { url: `${origin}/` } }],
+    ...(withGuide ? [[{ text: "Guide / របៀបប្រើ", callback_data: "guide" }]] : []),
+  ],
 });
+
+async function buttonTapped(env, query, origin) {
+  if (query.data !== "guide") return ownerDecides(env, query, origin);
+  if (await mayUse(env, query.from)) await sendGuide(env, query.from.id, HELP, appButtons(origin), origin);
+  await telegram(env, "answerCallbackQuery", { callback_query_id: query.id });
+}
 
 const TEAM_ONLY = "This bot is for team members only.\nbot នេះសម្រាប់តែក្រុមការងារប៉ុណ្ណោះ។";
 
@@ -256,7 +266,7 @@ async function members(request, env, pathname) {
 // Telegram only allows this for someone who has already pressed Start.
 async function welcome(env, userId, origin) {
   const text = "You can now make photo reports. Tap the button to start.\nឥឡូវនេះអ្នកអាចបង្កើតរបាយការណ៍រូបថតបានហើយ។ សូមចុចប៊ូតុងដើម្បីចាប់ផ្តើម។";
-  await telegram(env, "sendMessage", withAppButton(userId, text, origin)).catch(() => {});
+  await sendGuide(env, userId, `${text}\n\n${HELP}`, appButtons(origin), origin).catch(() => {});
 }
 
 // The team's saved projects: lists them, returns one to fill in a report with, saves or removes one.
@@ -372,8 +382,9 @@ async function report(request, env, user, access) {
   let posted = [];
   if (checker) {
     try {
-      const messageId = await askToSign(env, checker.userId, fileId, words, fullName(user), id, new URL(request.url).origin);
-      asked = { id, userId: checker.userId, name: checker.name, messageId, groups, data: JSON.stringify({ ...check.data, suffix }) };
+      const { origin } = new URL(request.url);
+      const messageId = await askToSign(env, checker.userId, fileId, words, fullName(user), id, origin);
+      asked = { id, userId: checker.userId, name: checker.name, messageId, groups, data: JSON.stringify({ ...check.data, suffix }), origin };
     } catch (err) {
       console.error("checker not asked", err);
       return new Response("The bot cannot write to the person who checks the report.", { status: 424 });
@@ -419,7 +430,8 @@ async function history(request, env, user, { groups }) {
     more: found.length > HISTORY_PAGE,
     reports: found.slice(0, HISTORY_PAGE).map((r) => ({
       id: r.id, project: r.project ?? "", number: r.number, title: r.title, date: r.date, author: r.author, sentAt: r.sent_at,
-      groups: r.groups.map((id) => titles.get(id)).filter(Boolean), mine: r.user_id === user.id, waiting: r.waiting ?? "",
+      groups: r.groups.map((id) => titles.get(id)).filter(Boolean), mine: r.user_id === user.id, photos: r.photos,
+      waiting: r.waiting ?? "", returned: r.returned ? JSON.parse(r.returned) : undefined, // { name, note }
     })),
   });
 }
@@ -437,9 +449,13 @@ async function pastReport(request, env, user, access, pathname) {
   const details = JSON.parse(found.details);
   const message = captionOf(title, details.project, number);
   if (pathname === "/api/history/details") {
-    // While it waits for a signature, it is in no group yet.
-    const chosen = (await directory(env).check(found.id))?.groups.filter((group) => access.groups.some((g) => g.id === group));
-    return Response.json({ ...details, id: found.id, number, title, date, author, groups: chosen ?? groups });
+    // While it waits for a signature, or was sent back without one, it is in no group yet.
+    const returned = await directory(env).returned(found.id);
+    const chosen = ((await directory(env).check(found.id)) ?? returned)?.groups.filter((group) => access.groups.some((g) => g.id === group));
+    return Response.json({
+      ...details, id: found.id, number, title, date, author, groups: chosen ?? groups,
+      returned: returned ? { name: returned.name, note: returned.note } : undefined,
+    });
   }
   if (pathname === "/api/history/pdf") return storedPdf(env, file_id);
   try {

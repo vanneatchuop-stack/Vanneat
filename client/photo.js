@@ -5,6 +5,7 @@ const PHOTO_SIDE = 1280;
 const LOGO_SIDE = 600;
 const PICTURE_SIDE = 800;
 const GLANCE_SIDE = 640;
+const THUMB_SIDE = 200;
 const LARGEST = 400 * 1024; // bytes of a photo, so that a report with 40 of them can be sent
 const MINUTE = 60 * 1000;
 
@@ -55,6 +56,7 @@ async function asJpeg(file, maxSide, frame) {
 }
 
 export const toLogo = async (file) => (await redraw(file, LOGO_SIDE, "image/png")).bytes;
+export const toThumb = async (jpeg) => (await asJpeg(new Blob([jpeg], { type: "image/jpeg" }), THUMB_SIDE)).jpeg; // for a list
 export const toPicture = (file) => asJpeg(file, PICTURE_SIDE); // to put on a photo
 
 export async function toJpeg(file) {
