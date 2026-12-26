@@ -8,7 +8,7 @@ const failure = (status, message) => Object.assign(new Error(message), { status 
 const { groups, reports, photos: samplePhotos } = samples;
 let own = "003";
 const member = (id, username, name, userId) => ({ id, username, name, userId });
-let members = [member(3, "dara_sample", "Dara Sample", 700000001), member(2, "sokha_sample", "", null), member(1, null, "សុខា", 700000003)];
+let members = samples.members.map((m) => member(...m));
 const taken = new Map(reports.map((r) => [`${r.groups[0] ?? ""} ${r.number}`, r.id]));
 const titles = (ids) => groups.filter((g) => ids.includes(g.id)).map((g) => g.title);
 const { first_name, last_name } = window.Telegram.WebApp.initDataUnsafe.user;

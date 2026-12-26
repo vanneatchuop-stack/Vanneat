@@ -31,6 +31,9 @@ export const photos = [
 
 export const groups = [{ id: "-1", title: "Riverside site team", last: "RT-006" }, { id: "-2", title: "ក្រុមការងារ", last: "012" }];
 
+// id, username, name and Telegram's number. Without a name, that person has not opened the bot yet.
+export const members = [[3, "dara_sample", "Dara Sample", 700000001], [2, "sokha_sample", "", null], [1, null, "សុខា", 700000003]];
+
 export const projects = [
   { id: 1, name: "Market Street School", location: "Market Street", groups: ["-2"], logos: [north] },
   { id: 2, name: "Riverside Tower", location: "Street 12, Phnom Penh", groups: ["-1", "-2"], logos: [tower, north] },

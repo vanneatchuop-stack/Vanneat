@@ -27,8 +27,15 @@ export const photos = [
 ];
 
 export const groups = [{ id: "-1", title: say("Site team", "ក្រុមការងារ"), last: "000" }];
-export const projects = [];
-export const reports = [];
+export const members = [[2, "dara_sample", say("Dara", "ដារ៉ា"), 700000001], [1, null, say("Sophea", "សុភា"), 700000003]];
+export const projects = [
+  { id: 1, name: "Riverside Tower", location: say("Phnom Penh", "ភ្នំពេញ"), groups: ["-1"], logos: [tower, north] },
+  { id: 2, name: "Market Street School", location: say("Phnom Penh", "ភ្នំពេញ"), groups: ["-1"], logos: [north] },
+];
+export const reports = [ // sent earlier. photos are positions in the list above.
+  { id: "s1", number: "", project: "Market Street School", title: say("Brickwork", "រៀបឥដ្ឋ"), date: "2026-12-24", photos: [1], mine: true, groups: [] },
+  { id: "s2", number: "011", project: "Market Street School", title: say("Foundation", "គ្រឹះអគារ"), date: "2026-12-22", photos: [2], mine: false },
+].map((r) => ({ groups: ["-1"], location: "", author: r.mine ? say("Sokha", "សុខា") : say("Dara", "ដារ៉ា"), sentAt: Date.parse(`${r.date}T16:00`), ...r }));
 
 const author = say("Sokha", "សុខា");
 export const keepsChanges = false;
