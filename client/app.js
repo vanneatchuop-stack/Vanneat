@@ -6,6 +6,8 @@ import { describeAll } from "./describe.js";
 import { dropOther, keepOther, loadDraft, loadOther, saveDraft } from "./draft.js";
 import { loadDrafts, othersThan, setUpDrafts, showHowMany } from "./drafts.js";
 import { addPicture, addText, openDrawing } from "./draw.js";
+import { leaveEarlier, openEarlier, setUpEarlier } from "./earlier.js";
+import { setUpFolds, showLine } from "./fold.js";
 import { growAll } from "./grow.js";
 import { isPicking, loadHistory, pick, setUpHistory } from "./history.js";
 import { showMarks } from "./marks.js";
@@ -154,6 +156,7 @@ function refresh() {
   const count = cards().length;
   cards().forEach(refreshCard);
   showReturned();
+  showFolds();
   showSignatures();
   showCover();
   showPlaces($("paper"), Number(choice("per-page")));
@@ -164,6 +167,17 @@ function refresh() {
   $("add").hidden = count >= MAX_PHOTOS;
   $("restart").hidden = !started();
   if ($("restart").hidden) $("saved").hidden = true;
+}
+
+// What is in the folded parts of the form
+function showFolds() {
+  const { number, date, location, author } = Object.fromEntries(Object.entries(fields).map(([name, el]) => [name, el.value.trim()]));
+  showLine($("facts"), [number, date.split("-").reverse().join("/"), location, author]);
+  const again = $("sign").checked && checkedBefore();
+  showLine($("more"), again ? [t("signAgain")] : [
+    `${t(choice("paper"))}, ${t("perPageShort", choice("per-page"))}`, $("cover").checked && t("cover"),
+    fields.summary.value.trim() && t("summary"), $("sign").checked && t("signature"),
+  ], again);
 }
 
 // What the person who should sign wants changed
@@ -284,6 +298,7 @@ const counter = () => (groups.length ? groupsWith([groups[0].id])[0] : directory
 
 function suggestNumber() {
   if (!numberFixed && !made && counter()) fields.number.value = nextNumber(counter().last);
+  showFolds();
 }
 
 fields.number.addEventListener("input", () => { numberFixed = true; });
@@ -766,6 +781,7 @@ function openSheet(card) {
   else setText($("sheet-stamp"), "noStamp");
   showMarks($("preview-marks"), card.photo);
   $("sheet-caption").value = wordsOf(card).value;
+  $("earlier-open").hidden = Boolean(card.partner) || cards().length >= MAX_PHOTOS;
   $("previous").disabled = !neighbour(-1);
   $("next").disabled = !neighbour(1);
   if (!sheet.open) {
@@ -829,6 +845,38 @@ $("picture-open").addEventListener("change", (event) => {
 $("draw").addEventListener("close", showBackButton);
 $("return").addEventListener("close", showBackButton);
 
+// A photo from a report that was sent becomes the "before" of this one.
+setUpEarlier({
+  refused() {
+    sheet.close();
+    refused();
+  },
+  choose(photo) {
+    const after = selected;
+    const before = addCard({ ...photo, pair: false });
+    after.before(before);
+    join(before, after);
+    const isUntitled = !wordsOf(after).value.trim();
+    if (isUntitled) wordsOf(after).value = photo.caption ?? ""; // the same place
+    sheet.close();
+    growAll();
+    changed();
+    before.scrollIntoView({ block: "center" });
+    say("earlierAdded");
+    offerUndo(() => {
+      separate(after);
+      before.remove();
+      if (isUntitled && wordsOf(after).value === photo.caption) wordsOf(after).value = "";
+      changed();
+    });
+  },
+});
+$("earlier-open").addEventListener("click", () => {
+  openEarlier(fields.project.value.trim(), reportId);
+  showBackButton();
+});
+$("earlier").addEventListener("close", showBackButton);
+
 $("crop-open").addEventListener("click", async () => {
   const card = selected;
   await openCrop(card.photo, (photo) => {
@@ -849,6 +897,7 @@ function topLayer() {
   if ($("return").open) return () => $("return").close();
   if ($("draw").open) return () => $("draw").close();
   if ($("crop").open) return () => $("crop").close();
+  if ($("earlier").open) return leaveEarlier;
   if ($("phrases").open) return () => $("phrases").close();
   if ($("team").open) return () => $("team").close();
   if (sheet.open) return () => sheet.close();
@@ -1204,6 +1253,7 @@ function explainNotSent({ status, message }, number) {
     const { last } = JSON.parse(message);
     if (counter()) counter().last = last;
     fields.number.value = nextNumber(last);
+    showFolds();
     sayError("numberUsed", number, fields.number.value);
     save();
   } else if (hasText(`error${status}`)) sayError(`error${status}`);
@@ -1260,6 +1310,7 @@ $("languages").addEventListener("change", (event) => {
   setLanguage(event.target.value); // the form's input event then saves it
   showDestination();
   showReturned();
+  showFolds();
   showFileName();
   growAll();
 });
@@ -1288,6 +1339,7 @@ function applyTheme() {
 }
 
 async function start() {
+  setUpFolds([$("facts"), $("more")]);
   const user = tg?.initDataUnsafe?.user;
   const usual = (user?.language_code ?? navigator.language).startsWith("km") ? "km" : "en";
   setLanguage(usual);

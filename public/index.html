@@ -31,6 +31,7 @@
   <symbol id="i-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></symbol>
   <symbol id="i-rectangle" viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="1"/></symbol>
   <symbol id="i-pen" viewBox="0 0 24 24"><path d="M3 16c3-9 6-11 7-8s-3 9 0 9 4-7 7-7 1 5 4 5"/></symbol>
+  <symbol id="i-earlier" viewBox="0 0 24 24"><path d="M10.5 19H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v4"/><path d="M3 15l4.5-4.5 3 3"/><circle cx="17" cy="17" r="4.8"/><path d="M17 14.5V17l1.8 1.2"/></symbol>
   <symbol id="i-text" viewBox="0 0 24 24"><path d="M5 8V5h14v3M12 5v14M9 19h6"/></symbol>
   <symbol id="i-crop" viewBox="0 0 24 24"><path d="M7 2.5V17h14.5M2.5 7H17v14.5"/></symbol>
   <symbol id="i-turn" viewBox="0 0 24 24"><rect x="3" y="11" width="11" height="10" rx="1.5"/><path d="M8 6h6a5 5 0 0 1 5 5v3M16 11.5l3 3 3-3"/></symbol>
@@ -71,17 +72,22 @@
         <textarea id="project" rows="1" maxlength="100" autocomplete="off" enterkeyhint="done" data-placeholder="optional"></textarea></label>
       <button id="open-projects" class="round" type="button" data-label="projects"><svg><use href="#i-folder"/></svg></button>
     </div>
-    <label class="field"><span data-t="number"></span>
-      <input id="number" type="text" maxlength="40" autocomplete="off" enterkeyhint="done" data-placeholder="optional"></label>
-    <label class="field"><span data-t="date"></span>
-      <input id="date" type="date"></label>
-    <div class="wide locatable">
-      <label class="field"><span data-t="location"></span>
-        <textarea id="location" rows="1" maxlength="200" autocomplete="off" enterkeyhint="done" data-placeholder="optional"></textarea></label>
-      <button id="locate" class="round" type="button" data-label="useLocation"><svg><use href="#i-pin"/></svg></button>
-    </div>
-    <label class="field wide"><span data-t="author"></span>
-      <input id="author" type="text" maxlength="80" autocomplete="off" enterkeyhint="done" data-placeholder="optional"></label>
+    <details id="facts" class="fold wide">
+      <summary><span data-t="facts"></span><span class="line"></span></summary>
+      <div class="fields">
+        <label class="field"><span data-t="number"></span>
+          <input id="number" type="text" maxlength="40" autocomplete="off" enterkeyhint="done" data-placeholder="optional"></label>
+        <label class="field"><span data-t="date"></span>
+          <input id="date" type="date"></label>
+        <div class="wide locatable">
+          <label class="field"><span data-t="location"></span>
+            <textarea id="location" rows="1" maxlength="200" autocomplete="off" enterkeyhint="done" data-placeholder="optional"></textarea></label>
+          <button id="locate" class="round" type="button" data-label="useLocation"><svg><use href="#i-pin"/></svg></button>
+        </div>
+        <label class="field wide"><span data-t="author"></span>
+          <input id="author" type="text" maxlength="80" autocomplete="off" enterkeyhint="done" data-placeholder="optional"></label>
+      </div>
+    </details>
   </div>
 
   <section class="photos">
@@ -102,43 +108,6 @@
   </div>
   </section>
 
-  <div class="panel">
-    <label class="field"><span data-t="summary"></span>
-      <textarea id="summary" rows="2" maxlength="1000" autocomplete="off" data-placeholder="optional"></textarea></label>
-    <label class="row"><span data-t="sign"></span><input id="sign" type="checkbox"></label>
-    <div id="checked-by" class="locatable" hidden>
-      <label class="field more"><span data-t="checkedBy"></span>
-        <input id="checker" type="text" maxlength="80" autocomplete="off" enterkeyhint="done" data-placeholder="optional"></label>
-      <button id="ask-checker" class="round" type="button" data-label="askChecker"><svg><use href="#i-checker"/></svg></button>
-    </div>
-    <div id="signatures" hidden>
-      <button type="button" data-signer="author"><span data-t="author"></span><svg class="ink"></svg><svg class="unsigned"><use href="#i-pen"/></svg></button>
-      <button type="button" data-signer="checker"><span data-t="checkedBy"></span><svg class="ink"></svg><svg class="unsigned"><use href="#i-pen"/></svg>
-        <span class="elsewhere"><svg><use href="#i-phone"/></svg><span data-t="signsOwnPhone"></span></span></button>
-      <p id="sign-again" data-t="signAgain" hidden></p>
-    </div>
-  </div>
-
-  <div class="panel">
-    <div class="look">
-    <div><span data-t="paper"></span>
-      <div id="paper" class="segments" role="radiogroup" data-label="paper">
-        <label><input type="radio" name="paper" value="portrait" data-label="portrait"><span><svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="1.5"/><path class="places"/></svg></span></label>
-        <label><input type="radio" name="paper" value="landscape" data-label="landscape" checked><span><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="1.5"/><path class="places"/></svg></span></label>
-      </div></div>
-    <div><span data-t="perPage"></span>
-      <div id="per-page" class="segments" role="radiogroup" data-label="perPage">
-        <label><input type="radio" name="per-page" value="2"><span>2</span></label>
-        <label><input type="radio" name="per-page" value="3"><span>3</span></label>
-        <label><input type="radio" name="per-page" value="4"><span>4</span></label>
-        <label><input type="radio" name="per-page" value="6" checked><span>6</span></label>
-        <label><input type="radio" name="per-page" value="8"><span>8</span></label>
-      </div></div>
-    </div>
-    <label class="row"><span data-t="cover"></span><input id="cover" type="checkbox"></label>
-    <div id="cover-photos" role="radiogroup" data-label="coverPhoto" hidden></div>
-  </div>
-
   <div id="send-to" class="panel" role="group" data-label="sendTo">
     <p class="panel-title" data-t="sendTo"></p>
     <p class="row"><span data-t="myChat"></span><svg><use href="#i-check"/></svg></p>
@@ -147,12 +116,49 @@
     <button id="add-group" class="row link" type="button" data-t="addGroup" hidden></button>
   </div>
 
-  <details class="panel">
-    <summary data-t="settings"></summary>
-    <label class="field more"><span data-t="suffix"></span>
-      <input id="suffix" type="text" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" placeholder="_CVN">
-      <span id="file-name"></span></label>
-    <label class="row"><span data-t="stamp"></span><input id="stamp" type="checkbox" checked></label>
+  <details id="more" class="fold">
+    <summary><span data-t="settings"></span><span class="line"></span></summary>
+    <div class="panel">
+      <div class="look">
+      <div><span data-t="paper"></span>
+        <div id="paper" class="segments" role="radiogroup" data-label="paper">
+          <label><input type="radio" name="paper" value="portrait" data-label="portrait"><span><svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="1.5"/><path class="places"/></svg></span></label>
+          <label><input type="radio" name="paper" value="landscape" data-label="landscape" checked><span><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="1.5"/><path class="places"/></svg></span></label>
+        </div></div>
+      <div><span data-t="perPage"></span>
+        <div id="per-page" class="segments" role="radiogroup" data-label="perPage">
+          <label><input type="radio" name="per-page" value="2"><span>2</span></label>
+          <label><input type="radio" name="per-page" value="3"><span>3</span></label>
+          <label><input type="radio" name="per-page" value="4"><span>4</span></label>
+          <label><input type="radio" name="per-page" value="6" checked><span>6</span></label>
+          <label><input type="radio" name="per-page" value="8"><span>8</span></label>
+        </div></div>
+      </div>
+      <label class="row"><span data-t="cover"></span><input id="cover" type="checkbox"></label>
+      <div id="cover-photos" role="radiogroup" data-label="coverPhoto" hidden></div>
+    </div>
+    <div class="panel">
+      <label class="field"><span data-t="summary"></span>
+        <textarea id="summary" rows="2" maxlength="1000" autocomplete="off" data-placeholder="optional"></textarea></label>
+      <label class="row"><span data-t="sign"></span><input id="sign" type="checkbox"></label>
+      <div id="checked-by" class="locatable" hidden>
+        <label class="field more"><span data-t="checkedBy"></span>
+          <input id="checker" type="text" maxlength="80" autocomplete="off" enterkeyhint="done" data-placeholder="optional"></label>
+        <button id="ask-checker" class="round" type="button" data-label="askChecker"><svg><use href="#i-checker"/></svg></button>
+      </div>
+      <div id="signatures" hidden>
+        <button type="button" data-signer="author"><span data-t="author"></span><svg class="ink"></svg><svg class="unsigned"><use href="#i-pen"/></svg></button>
+        <button type="button" data-signer="checker"><span data-t="checkedBy"></span><svg class="ink"></svg><svg class="unsigned"><use href="#i-pen"/></svg>
+          <span class="elsewhere"><svg><use href="#i-phone"/></svg><span data-t="signsOwnPhone"></span></span></button>
+        <p id="sign-again" data-t="signAgain" hidden></p>
+      </div>
+    </div>
+    <div class="panel">
+      <label class="field"><span data-t="suffix"></span>
+        <input id="suffix" type="text" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" placeholder="_CVN">
+        <span id="file-name"></span></label>
+      <label class="row"><span data-t="stamp"></span><input id="stamp" type="checkbox" checked></label>
+    </div>
   </details>
 
   <footer>
@@ -180,6 +186,7 @@
     <svg id="preview-marks" class="marks"></svg>
     <b id="sheet-side" class="side" hidden></b>
     <div class="photo-tools">
+      <button id="earlier-open" type="button" data-label="earlier"><svg><use href="#i-earlier"/></svg></button>
       <button id="crop-open" type="button" data-label="crop"><svg><use href="#i-crop"/></svg></button>
       <button id="text-open" type="button" data-label="addText"><svg><use href="#i-text"/></svg></button>
       <label class="pick"><input id="picture-open" type="file" accept="image/*" data-label="addPicture"><svg><use href="#i-image"/></svg></label>
@@ -197,6 +204,25 @@
     <label><input id="replace" type="file" accept="image/*"><span data-t="replace"></span></label>
     <button id="remove" class="danger" type="button" data-t="remove"></button>
   </div>
+</dialog>
+
+<dialog id="earlier" aria-labelledby="earlier-title">
+  <header>
+    <h2 id="earlier-title" data-t="earlierTitle"></h2>
+    <button id="earlier-back" class="link" type="button" data-t="goBack"></button>
+  </header>
+  <p class="page-note" data-t="earlierNote"></p>
+  <div id="earlier-box" class="locatable">
+    <label class="field"><span data-t="search"></span>
+      <input id="earlier-search" type="search" maxlength="80" autocomplete="off" enterkeyhint="search" data-placeholder="searchFor"></label>
+    <button id="earlier-clear" class="round" type="button" data-label="clearSearch" hidden>×</button>
+  </div>
+  <div class="choices">
+    <ul id="earlier-reports" class="entries"></ul>
+    <button id="earlier-older" class="secondary" type="button" data-t="older" hidden></button>
+    <div id="earlier-photos"></div>
+  </div>
+  <p id="earlier-status" class="page-status" role="status"></p>
 </dialog>
 
 <dialog id="phrases" aria-labelledby="phrases-title">
@@ -471,6 +497,14 @@
 
 <template id="sheet-page">
   <button type="button"><img alt=""></button>
+</template>
+
+<template id="earlier-row">
+  <li><button class="use" type="button"><span><span class="name"></span><span class="about"></span></span></button></li>
+</template>
+
+<template id="earlier-photo">
+  <button type="button"><span class="shot"><img alt=""><svg class="marks"></svg></span><span class="name"></span></button>
 </template>
 
 <template id="project-row">

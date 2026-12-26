@@ -94,7 +94,7 @@ const fresh=()=>({name:'c.jpg',mimeType:'image/jpeg',buffer:readFileSync('plain.
 ok('camera photo gets time and place',/^\d\d\/\d\d\/\d{4} \d\d:\d\d {3}11\.56210, 104\.91600$/.test(await cam(fresh())));
 ok('old photo through camera button',(await cam('dateonly.jpg'))==='01/06/2025 12:00');
 await page.evaluate(()=>window.deny=true);ok('location refused',/^\S+ \d\d:\d\d$/.test(await cam(fresh())));
-await page.evaluate(()=>{window.asked=0;window.deny=false});await page.click('details summary');await page.uncheck('#stamp');await cam(fresh());ok('switched off: does not ask',await page.evaluate(()=>window.asked)===0);await page.check('#stamp');
+await page.evaluate(()=>{window.asked=0;window.deny=false});await page.uncheck('#stamp');await cam(fresh());ok('switched off: does not ask',await page.evaluate(()=>window.asked)===0);await page.check('#stamp');
 await page.setInputFiles('#logo-file','logo.png');await page.waitForSelector('#logos .logo');
 ok('own number first',(await page.inputValue('#number'))==='003',await page.inputValue('#number'));
 await tick(page,'Site team');ok('group counts from 001',(await page.inputValue('#number'))==='001');
@@ -110,7 +110,7 @@ state.fail=x=>x.chat_id==='-100';await page.click('#submit');await page.click('#
 await page.reload();await page.waitForSelector('#done:visible');await page.click('#edit-report');ok('settings remembered',await page.evaluate(()=>document.querySelectorAll('#logos .logo').length===1&&document.querySelector('#stamp').checked)&&(await ticked(page)).join()==='Site team'&&(await page.inputValue('#number'))==='A12-011');
 await page.waitForFunction(()=>!document.querySelector('#add-group').hidden);await page.click('#add-group');ok('add to group link',(await page.evaluate(()=>opened))==='https://t.me/Test_bot?startgroup=true');
 state.members['-100'][42]='left';await page.waitForTimeout(500);await page.reload();await page.waitForSelector('#done:visible');await page.click('#edit-report');await page.waitForFunction(()=>document.querySelectorAll('#groups label').length===1);ok('left group is dropped',!(await ticked(page)).length&&(await page.textContent('#status')).startsWith('Not available any more: Site team.'));
-await page.click('details summary');await page.click('#logos .logo');ok('logo removed',await page.locator('#logos .logo').count()===0);await page.waitForTimeout(600);
+await page.click('#logos .logo');ok('logo removed',await page.locator('#logos .logo').count()===0);await page.waitForTimeout(600);
 await page.route('**/api/setup',r=>r.abort());await page.reload();await page.waitForSelector('#form:visible, #done:visible');ok('works without group list',await page.locator('#groups label').count()===0&&await page.isHidden('#add-group'));await page.unroute('**/api/setup');if(await page.isVisible('#done'))await page.click('#again');await page.waitForSelector('#form:visible');await page.waitForTimeout(600);
 ok('no page errors',!errs.length,errs.join());
 await b.close();srv.close();summary();

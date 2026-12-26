@@ -87,7 +87,6 @@ ok('the same picture of the name and the date on every page', pictures[0].filter
 // Long names: two lines, smaller letters, and at last without some letters in the middle
 await page.check('[value=en]');
 await page.check('[value=portrait]');
-await page.click('details.panel summary');
 const long = async (project, title, number, suffix) => {
   for (const [field, value] of Object.entries({ project, title, number, suffix })) await page.fill(`#${field}`, value);
   const [{ words, drawn }] = await send3();

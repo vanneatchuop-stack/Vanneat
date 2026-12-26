@@ -138,7 +138,7 @@ header { display: flex; justify-content: space-between; align-items: center; gap
 .field #summary { min-height: 62px; font-size: 16px; font-weight: 500; }
 .field #title { padding: 6px 0 10px; font-size: 22px; line-height: 28px; font-weight: 700; }
 .field input::-webkit-search-cancel-button { display: none; }
-#search::placeholder { font-size: 15px; }
+#search::placeholder, #earlier-search::placeholder { font-size: 15px; }
 .locatable:has(> [hidden]) input { padding-right: 0; }
 #search-clear { font-size: 26px; line-height: 1; }
 .field input::-webkit-date-and-time-value { text-align: left; }
@@ -155,6 +155,16 @@ header { display: flex; justify-content: space-between; align-items: center; gap
 #locate:disabled { animation: search 1s infinite alternate; }
 @keyframes search { to { background: var(--vest); color: var(--on-vest); } }
 .invalid, .field.invalid:focus-within { box-shadow: inset 0 0 0 2.5px var(--danger); }
+
+/* A part of the form that can be folded. Closed, a line says what is in it. */
+.fold > summary { min-height: 48px; padding: 12px 48px 12px 16px; background: var(--panel); line-height: 1.4; }
+.fold > summary > :first-child { display: block; color: var(--muted); font-size: 13px; line-height: 1.35; font-weight: 400; }
+.fold .line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; margin-top: 4px; font-size: 16px; overflow: hidden; overflow-wrap: anywhere; }
+.fold .line:empty, .fold[open] .line { display: none; }
+.fold .line.error { color: var(--danger); }
+.fold[open] > summary { display: grid; align-content: center; margin-bottom: 8px; }
+#more { margin-top: 8px; }
+#more > .panel { margin-top: 8px; }
 
 .panel { margin-top: 20px; border-radius: 22px; background: var(--panel); }
 .panel + .panel { margin-top: 8px; }
@@ -502,6 +512,22 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
 .steps > :not(.primary) { display: grid; place-items: center; flex: none; width: 56px; height: 56px; padding: 0; border: 0; border-radius: 50%; background: var(--soft); }
 .steps:not(:has(> :not([hidden]))) { display: none; }
 
+/* ---- A photo from an earlier report ---- */
+
+#earlier[open] { display: flex; flex-direction: column; height: 100%; }
+#earlier > * { flex: none; }
+#earlier header { padding-left: 4px; }
+#earlier .page-note { margin: 6px 4px 10px; }
+#earlier .field { box-shadow: none; }
+#earlier .choices { flex: 0 1 auto; min-height: 0; margin: 10px -14px 0; padding: 0 14px; overflow: auto; }
+#earlier .page-status { margin: 4px; }
+#earlier .use { padding-right: 12px; }
+#earlier-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 8px; }
+#earlier-photos button { display: block; padding: 0; border: 0; border-radius: 18px; background: var(--panel); overflow: hidden; text-align: left; }
+#earlier-photos .shot { position: relative; display: block; aspect-ratio: 4 / 3; }
+#earlier-photos img { display: block; width: 100%; height: 100%; object-fit: cover; }
+#earlier-photos .name { display: block; min-height: 40px; padding: 8px 12px; font-size: 14px; line-height: 1.4; font-weight: 600; overflow-wrap: anywhere; }
+
 /* ---- Quick captions ---- */
 
 #phrases[open] { display: flex; flex-direction: column; }
@@ -557,17 +583,18 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
   #search-row { flex-wrap: wrap; justify-content: flex-end; }
   #search-box { flex-basis: 100%; }
 }
-@media (max-width: 300px) { #date, #number { font-size: 16px; } .tools { gap: 2px; } .tools > div { padding: 4px 1px; } }
+@media (max-width: 359px) { .photo-tools { right: 8px; gap: 5px; } .photo-tools > * { width: 46px; height: 46px; } }
+@media (max-width: 300px) { .photo-tools > * { width: 42px; height: 42px; } #date, #number { font-size: 16px; } .tools { gap: 2px; } .tools > div { padding: 4px 1px; } }
 
 /* Tablets, computers and phones held sideways: the details on the left, the photos on the right. */
 @media (min-width: 800px) {
   #form {
-    display: grid; grid-template-columns: minmax(300px, 2fr) 3fr; grid-template-rows: repeat(8, auto) 1fr auto; column-gap: 24px;
+    display: grid; grid-template-columns: minmax(300px, 2fr) 3fr; grid-template-rows: repeat(7, auto) 1fr auto; column-gap: 24px;
     max-width: 1120px; align-items: start;
   }
   #form > * { grid-column: 1; }
   #form > header, #form > .bar { grid-column: 1 / -1; }
-  #form > .photos { grid-column: 2; grid-row: 2 / 10; }
+  #form > .photos { grid-column: 2; grid-row: 2 / 9; }
   .photos .heading { margin-top: 0; }
   #form > .bar { align-self: end; }
 }

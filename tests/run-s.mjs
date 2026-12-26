@@ -97,7 +97,6 @@ const changes = {
   'a heading': [() => page.locator('.title').first().click(), () => page.locator('.drop').first().click()],
   'a missing photo': [async () => { await page.locator('.thumb').first().click(); await page.click('#remove'); }, () => page.click('#undo')],
 };
-await page.locator('details.panel summary').click();
 for (const [name, [change, back]] of Object.entries(changes)) {
   await change();
   const without = await signed();

@@ -27,7 +27,7 @@ const ROWS = [
     { name: "drafts", words: [["drafts", "របាយការណ៍មិនទាន់រួច"]] },
   ] },
   { height: 100, cells: [
-    { name: "place", words: [["pin", "កាលបរិច្ឆេទ និងទីតាំង"]] },
+    { name: "place", words: [["pin", "លេខ កាលបរិច្ឆេទ និងទីតាំង"]] },
     { name: "photos", words: [["៣", "ថតរូប ឬជ្រើសរើសរូបថត"]] },
     { name: "ai", words: [["star", "AI"], ["quick", "ឃ្លាប្រើញឹកញាប់"]] },
   ] },
@@ -38,8 +38,8 @@ const ROWS = [
   ] },
   { height: 104, cells: [
     { name: "draw", words: [["arrow", "គូរ និងបន្ថែមអក្សរ"]] },
-    { name: "pad", words: [["pen", "ចុះហត្ថលេខា"]] },
-    { name: "team", words: [["checker", "ជ្រើសរើសអ្នកពិនិត្យ"]] },
+    { name: "earlier", words: [["earlier", "រូបថតមុន ពីរបាយការណ៍ចាស់"]] },
+    { name: "sign", words: [["pen", "ហត្ថលេខា"], ["checker", "អ្នកពិនិត្យ"]] },
   ] },
   { height: 104, cells: [
     { name: "paper", words: [["paper", "ក្រដាស និងទំព័រក្រប"]] },
@@ -57,6 +57,7 @@ async function report({ page, from, tall, shoot }) {
   await tall(800, 365);
   await shoot("form", from(".pages", 6), "#title", 0.93);
   await tall(800, NEAR);
+  await page.locator("#facts summary").click();
   await shoot("place", from("#number", 36), "#locate");
   await tall(800);
   await page.locator("#open-projects").click();
@@ -88,7 +89,7 @@ async function photos({ page, topOf, from, scrollTo, tall, shoot }) {
   await shoot("ai", from("#describe", 6), "#describe");
 }
 
-async function onePhoto({ page, topOf, tall, shoot }) {
+async function onePhoto({ page, topOf, from, tall, shoot }) {
   await tall(800, NEAR);
   await page.locator("#photos .thumb").nth(1).click(); // the one with an arrow and a text
   await shoot("photo", async (height) => (await topOf(".photo-tools")) + 62 - height, "#draw-open");
@@ -99,27 +100,29 @@ async function onePhoto({ page, topOf, tall, shoot }) {
   await page.locator("#draw-open").click();
   await tall(300, 410);
   await shoot("draw", (height) => 300 - height);
+  await page.locator("#draw-done").click();
+  await tall(800);
+  await page.locator("#earlier-open").click();
+  await page.locator("#earlier-reports .use").nth(1).click();
+  await page.locator("#earlier-photos button").nth(1).waitFor();
+  await shoot("earlier", from("#earlier-photos", 5), "#earlier-photos button:first-child", 0.7);
 }
 
 async function signatures({ page, from, scrollTo, tall, shoot }) {
-  await page.locator("#cover").check();
-  await scrollTo("#paper", 100);
-  await shoot("paper", from("#paper", 36), "#per-page label:nth-child(3)");
+  await page.locator("#more summary").click();
+  await scrollTo("#more", 100);
+  await shoot("paper", from("#more", 0), "#per-page label:nth-child(3)");
+  await scrollTo("#checked-by", 100);
+  await shoot("sign", from("#checked-by", 0), "#ask-checker");
   await tall(800, NEAR);
   await scrollTo("#send-to", 100);
   await shoot("groups", from("#send-to", -36), "#groups input");
-  await page.locator("#ask-checker").click();
-  await page.locator("#team-list .use").nth(2).waitFor();
-  await shoot("team", from("#team-list", 4), "#team-list li:nth-child(2)", 0.6);
-  await page.locator("#team-close").click();
-  await page.locator("[data-signer=author]").click();
-  await tall(330);
-  await shoot("pad", (height) => 322 - height);
 }
 
 // With someone who signs on their own phone.
 async function sending({ page, topOf, from, tall, shoot }) {
   await page.evaluate(() => addEventListener("message", (e) => { if (e.data?.kind === "asked") window.asked = e.data; }));
+  await page.locator("#more summary").click();
   await page.locator("#ask-checker").click();
   await page.locator("#team-list .use").nth(1).click();
   await page.locator("#submit").click();

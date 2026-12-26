@@ -26,8 +26,10 @@ const server = http.createServer((req, res) => {
 
 const browser = await chromium.launch({ channel: "chrome" });
 const ok = (name, passed, more = "") => console.log(passed ? "PASS" : "FAIL", name, passed ? "" : more);
-async function open(options) {
-  const page = await (await browser.newContext(options)).newPage();
+async function open(options, folded = false) {
+  const context = await browser.newContext(options);
+  if (!folded) await context.addInitScript(() => { try { localStorage.setItem("open-parts", '["facts","more"]'); } catch {} }); // as if they were left open
+  const page = await context.newPage();
   page.setDefaultTimeout(9000);
   page.on("pageerror", (err) => console.log("FAIL error", err.message));
   page.on("console", (msg) => msg.type() === "error" && console.log("FAIL console", msg.text().slice(0, 200)));
@@ -322,6 +324,25 @@ async function several() {
   ok("one report with a heading for each day", (await phone.locator("#title").inputValue()) === "Weekly report" && (await phone.locator("#photos .head").count()) === 2 && (await phone.locator("#photos li:not(.head)").count()) === 3);
 }
 
+// The short form, and a photo from an earlier report
+async function comparing() {
+  const { page, phone, picture } = await open(computer, true);
+  await picture("short");
+  ok("the short form", (await phone.locator("#summary").isHidden()) && (await phone.locator("#facts .line").textContent()).startsWith("RT-007  |  ") && (await phone.locator("#more .line").textContent()) === "Landscape, 6 photos per page  |  Summary  |  Signature", await phone.locator("#more .line").textContent());
+  await phone.locator("#photos .thumb").nth(0).click();
+  await phone.locator("#earlier-open").click();
+  await phone.locator("#earlier-reports li").nth(1).waitFor();
+  await picture("earlier");
+  await phone.locator("#earlier-reports .use").nth(1).click();
+  await phone.locator("#earlier-photos button").nth(1).waitFor();
+  await page.waitForTimeout(300);
+  await picture("earlier-photos");
+  await phone.locator("#earlier-photos button").nth(0).click();
+  await page.waitForTimeout(900);
+  await picture("compared");
+  ok("the earlier photo is the before", (await phone.locator("#photos .before + .after").count()) === 2 && (await phone.locator("#photos li:not(.head)").count()) === 5);
+}
+
 // Members, Telegram's back button and the location
 async function around() {
   const { page, phone, picture } = await open(computer);
@@ -343,7 +364,7 @@ async function around() {
 }
 
 async function small() {
-  const { page, picture } = await open({ viewport: { width: 390, height: 800 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const { page, picture } = await open({ viewport: { width: 390, height: 800 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }, true);
   await picture("phone");
   ok("fits a phone", (await page.evaluate(() => document.documentElement.scrollWidth)) <= 390);
   await page.click("nav a:nth-child(2)");
@@ -352,11 +373,11 @@ async function small() {
 }
 
 async function dark() {
-  const { picture } = await open({ viewport: { width: 720, height: 800 }, colorScheme: "dark" });
+  const { picture } = await open({ viewport: { width: 720, height: 800 }, colorScheme: "dark" }, true);
   await picture("dark");
 }
 
-const results = await Promise.allSettled([writing(), sending(), helping(), returning(), several(), around(), small(), dark()]);
+const results = await Promise.allSettled([writing(), sending(), helping(), returning(), several(), comparing(), around(), small(), dark()]);
 for (const { reason } of results) if (reason) console.log("FAIL stopped:", reason.message.split("\n").slice(0, 3).join(" "));
 await browser.close();
 server.close();

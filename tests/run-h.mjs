@@ -20,7 +20,7 @@ await page.goto(url);await page.waitForSelector('#form:visible');
 const last=()=>sent.filter(x=>x.buf).at(-1),ready=n=>page.waitForFunction(n=>document.querySelectorAll('#photos li').length===n&&!document.querySelector('#submit').disabled,n);
 const box=s=>page.locator(s).boundingBox(),send=async()=>{await page.click('#submit');await page.click('#send');await page.waitForSelector('#done:visible')};
 const history=async()=>{await page.click('#open-history');await page.waitForFunction(()=>document.querySelectorAll('#reports li').length>0&&!document.querySelector('#history').inert);return page.locator('#reports li')};
-{const p=await box('#project'),n=await box('#number'),t=await box('#title');ok('sits right above the report number',p.y>t.y&&n.y>p.y&&n.y-p.y<100,[t.y,p.y,n.y].join())}
+{const p=await box('#project'),n=await box('#number'),t=await box('#title');ok('sits right above the report number',p.y>t.y&&n.y>p.y&&n.y-p.y<180,[t.y,p.y,n.y].join())}
 ok('labels',await page.locator('label:has(#project) span').textContent()==='Project name'&&await page.getAttribute('#project','placeholder')==='Optional');
 // Without a project nothing changes
 await page.fill('#title','No project');await page.fill('#number','N-1');await page.setInputFiles('#picker',['dated.jpg']);await ready(1);await tick(page,'Site team');await page.fill('#number','N-1');await send();writeFileSync('proj-none.pdf',last().buf);ok('group message without a project',sent.at(-1).caption==='No project\nN-1',JSON.stringify(sent.at(-1).caption));
