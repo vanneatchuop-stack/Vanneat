@@ -15,10 +15,10 @@ const urls = JSON.parse(readFileSync(new URL("urls.json", import.meta.url)));
 const LANGS = {
   en: { file: "Main", title: "Photo Report poster, English", kind: "New bot for Telegram", one: "Photos<br>in.", two: "PDF<br>out.", head: "92px; line-height: 0.96; letter-spacing: -0.035em", lh: 1.4,
     a: "Take them or choose them from your phone, and give each one a caption.", b: "With your logos, project name and date. Sent to you and your Telegram groups.", scan: "Scan, press Start and wait for approval.",
-    phone: "The Photo Report app with a list of photos and the Create PDF button", sheet: "The finished PDF: Weekly progress at Riverside Tower, with six photos", qr: "QR code that opens the Photo Report bot in Telegram" },
+    phone: "The Photo Report app with a list of photos and the Create PDF button", sheet: "The finished PDF: Weekly progress at Riverside Tower, with headings, before and after, and a signature", qr: "QR code that opens the Photo Report bot in Telegram" },
   km: { file: "Khmer", title: "Photo Report poster, Khmer", kind: "Bot ថ្មីសម្រាប់ Telegram", one: "ថតរូប", two: "ទទួល<br>PDF", head: "88px; line-height: 1.26; letter-spacing: 0", lh: 1.65,
     a: "ថតរូប ឬជ្រើសរើសពីទូរសព្ទ រួចសរសេរ<span style=\"white-space: nowrap\">ការពិពណ៌នា</span>សម្រាប់រូបនីមួយៗ។", b: "មានឡូហ្គោ ឈ្មោះគម្រោង និងកាលបរិច្ឆេទ។ ផ្ញើទៅអ្នក និងក្រុម Telegram របស់អ្នក។", scan: "ស្កេន ចុច Start រួចរង់ចាំការអនុម័ត។",
-    phone: "កម្មវិធី Photo Report មានបញ្ជីរូបថត និងប៊ូតុងបង្កើត PDF", sheet: "ឯកសារ PDF ដែលរួចរាល់ មានរូបថតប្រាំមួយ", qr: "កូដ QR សម្រាប់បើក Photo Report ក្នុង Telegram" },
+    phone: "កម្មវិធី Photo Report មានបញ្ជីរូបថត និងប៊ូតុងបង្កើត PDF", sheet: "ឯកសារ PDF ដែលរួចរាល់ មានចំណងជើង រូបថតមុន និងក្រោយ និងហត្ថលេខា", qr: "កូដ QR សម្រាប់បើក Photo Report ក្នុង Telegram" },
 };
 const design = (l, c, src) => `<div style="position: relative; width: 794px; height: 1123px; box-sizing: border-box; overflow: hidden; background: #c8f423; color: #12140f; font-family: 'Kantumruy Pro', 'Noto Sans Khmer', Arial, sans-serif">
 <img src="${src("sheet-" + l)}" alt="${c.sheet}" style="position: absolute; left: 388px; top: 574px; width: 352px; height: 498px; display: block; box-shadow: 10px 10px 0 #98bb14">

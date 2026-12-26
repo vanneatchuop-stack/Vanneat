@@ -382,7 +382,7 @@ ok('nor in the PDF', printed[0] === 0 && Math.abs(printed[1] / shown.count[1] - 
 
 // ---- From the list of sent reports ----
 const details = JSON.parse((await env.dir.report((await env.dir.reports(42, [], Date.now() + 1e4, 1))[0].id)).details);
-ok('the server gets the marks and nothing about cropping', eq(Object.keys(details.photos[0]).sort(), ['caption', 'marks', 'place', 'taken']) && details.photos[0].marks.length === after.length);
+ok('the server gets the marks and nothing about cropping', eq(Object.keys(details.photos[0]).sort(), ['caption', 'marks', 'pair', 'place', 'taken']) && details.photos[0].marks.length === after.length);
 await page.click('#done-history');
 await page.waitForFunction(() => document.querySelectorAll('#reports li').length && !document.querySelector('#history').inert);
 await page.locator('#reports summary').first().click();

@@ -61,11 +61,12 @@ const answers = {
   async "history/pdf"({ id }) {
     const report = reports.find((r) => r.id === id);
     if (report.pdf) return report.pdf;
-    const photos = report.photos.map((i) => samplePhotos[i]).map((p) => ({ ...p, taken: formatTaken(p.taken), place: formatPlace(p.place) }));
+    const photos = report.photos.map((i) => samplePhotos[i])
+      .map((p) => ({ ...p, pair: false, taken: formatTaken(p.taken), place: formatPlace(p.place) }));
     // Only its photos matter: they come back out when the report is opened.
-    const labels = { number: String, page: () => "", summary: "", sign: "" };
+    const labels = { number: String, page: () => "", continued: String, summary: "", sign: "" };
     return (await createPdf({
-      paper: "landscape", perPage: 6, title: report.title, details: "", summary: "", date: "", logos: [], photos, signers: [], labels,
+      paper: "landscape", perPage: 6, title: report.title, details: "", summary: "", date: "", logos: [], photos, headings: [], signers: [], labels,
     })).pdf;
   },
 };

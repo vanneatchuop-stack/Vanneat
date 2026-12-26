@@ -15,15 +15,15 @@ const TITLE = "Photo Report guide, Khmer";
 
 // Each step is as high as the piece of the app next to it. The words of an icon: [icon, words].
 const STEPS = [
-  { height: 262, words: "ស្កេន ចុច Start<br>រួចរង់ចាំការអនុម័ត" },
+  { height: 256, words: "ស្កេន ចុច Start<br>រួចរង់ចាំការអនុម័ត" },
   { height: 204, piece: "form", words: "ចុច Report<br>រួចបញ្ចូលចំណងជើង", about: "ឡូហ្គោ គម្រោង និងទីតាំង",
     rows: [[["logo", "ឡូហ្គោ"], ["pin", "ទីតាំង"]], [["folder", "គម្រោងដែលបានរក្សាទុក"]]] },
-  { height: 184, piece: "photos", words: "បន្ថែមរូបថត", about: "រូបថត និងប៊ូតុងកាមេរ៉ា",
-    rows: [[["camera", "ថតរូប"], ["image", "ជ្រើសរើស"]], [["quick", "ការពិពណ៌នាដែលមានស្រាប់"]], [["drag", "អូសដើម្បីប្តូរលំដាប់"]]] },
-  { height: 218, piece: "photo", words: "ចុចលើរូបថត<br>ដើម្បីកែ ឬគូរ", about: "រូបថតមានអក្សរ និងព្រួញ",
+  { height: 214, piece: "photos", words: "បន្ថែមរូបថត", about: "រូបថតមុន និងក្រោយ និងប៊ូតុងកាមេរ៉ា",
+    rows: [[["camera", "ថតរូប"], ["image", "ជ្រើសរើស"]], [["quick", "ការពិពណ៌នាដែលមានស្រាប់"]], [["heading", "ចំណងជើង"], ["drag", "ប្តូរលំដាប់"]], [["pair", "មុន និងក្រោយ"]]] },
+  { height: 202, piece: "photo", words: "ចុចលើរូបថត<br>ដើម្បីកែ ឬគូរ", about: "រូបថតមានអក្សរ និងព្រួញ",
     rows: [[["crop", "បង្វិល និងច្រឹប"]], [["text", "អក្សរ"], ["image", "រូបភាព"]], [["edit", "ព្រួញ រង្វង់ និងចតុកោណ"]]] },
-  { height: 167, piece: "send", words: "ចុច បង្កើត PDF<br>ពិនិត្យ រួចចុច ផ្ញើ", about: "ទំព័រ PDF និងប៊ូតុងផ្ញើ",
-    rows: [[["clock", "របាយការណ៍ដែលបានផ្ញើ"]]] },
+  { height: 167, piece: "send", words: "ចុច បង្កើត PDF<br>ពិនិត្យ រួចចុច ផ្ញើ", about: "ហត្ថលេខាក្នុង PDF និងប៊ូតុងផ្ញើ",
+    rows: [[["pen", "ចុះហត្ថលេខា"]], [["clock", "របាយការណ៍ដែលបានផ្ញើ"]]] },
 ];
 const GAP = 12, WIDTH = 356; // of the pieces on the page
 const PHONE = 390; // the app is this wide in the pictures
@@ -42,13 +42,13 @@ await withPhone(async (open, browser) => {
   await shoot("form", () => 78);
   await page.locator("#photos li").last().evaluate((e) => scrollBy(0, e.getBoundingClientRect().top - 100));
   const card = await topOf("#photos li:last-child");
-  await shoot("photos", () => card - 7);
-  await page.locator("#photos .thumb").first().click();
+  await shoot("photos", () => card - 58); // with the buttons of the photo before, which is joined to this one
+  await page.locator("#photos .thumb").nth(1).click(); // the one with an arrow and a text
   await page.waitForTimeout(500);
   const tools = await topOf(".photo-tools");
   await shoot("photo", (height) => tools + 62 - height); // down to the end of the photo
   await page.locator("#sheet-close").click();
-  await page.setViewportSize({ width: PHONE, height: 640 });
+  await page.setViewportSize({ width: PHONE, height: 722 }); // the signature is right above the button then
   await page.locator("#submit").click();
   await page.waitForFunction(() => [...document.querySelectorAll("#sheets img")].some((img) => img.naturalWidth));
   await shoot("send", (height) => page.viewportSize().height - height);
@@ -80,7 +80,7 @@ ${logo(32)}
 </div>
 ${STEPS.map((step, i) => `<div style="position: absolute; left: 44px; top: ${i ? places[i] : 184}px; width: 318px; display: flex; gap: 12px">
 <p style="margin: -11px 0 0; flex: none; width: 50px; font-size: 54px; line-height: 1.3; font-weight: 700">${"១២៣៤៥"[i]}</p>
-<div style="flex: 1; display: flex; flex-direction: column; gap: 10px">
+<div style="flex: 1; display: flex; flex-direction: column; gap: 8px">
 <h2 style="margin: 0; font-size: 22px; line-height: 1.55; font-weight: 700">${step.words}</h2>
 ${(step.rows ?? []).map(row).join("\n")}
 </div>

@@ -10,7 +10,8 @@ const PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174";
 
 await withPhone((open, browser) => Promise.all(["en", "km"].map(async (language) => {
   const page = await open(language);
-  await page.locator(".photos .heading").evaluate((e) => scrollTo(0, e.getBoundingClientRect().top + scrollY - 16));
+  // The upper 177 pixels are outside the poster. The second photo comes right below them.
+  await page.locator("#photos li:not(.head)").nth(1).evaluate((e) => scrollTo(0, e.getBoundingClientRect().top + scrollY - 183));
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${folder}/phone-${language}.png` });
 

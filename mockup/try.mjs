@@ -39,8 +39,10 @@ async function open(options) {
   return { page, phone, picture: (name) => page.screenshot({ path: `${pictures}/${name}.png` }) };
 }
 
-async function computer() {
-  const { page, phone, picture } = await open({ viewport: { width: 1280, height: 860 } });
+const computer = { viewport: { width: 1280, height: 860 } };
+
+async function writing() {
+  const { page, phone, picture } = await open(computer);
   const message = () => page.textContent("#caption");
   const pdf = () => page.evaluate(() => document.querySelector("#pages canvas").toDataURL());
   const pdfChanges = async (action) => {
@@ -54,14 +56,39 @@ async function computer() {
 
   await pdfChanges(() => phone.locator("#project").fill("Harbour Hall"));
   ok("typing changes the PDF and the message", (await message()).includes("Harbour Hall  |  RT-007"), await message());
-  await phone.locator("#photos .quick").nth(2).click();
+  const cards = phone.locator("#photos li:not(.head)");
+  await cards.nth(1).locator(".quick").click();
   await phone.locator("#phrases .phrase button").filter({ hasText: /^General view$/ }).click();
   await picture("quick");
   await phone.locator("#phrases-close").click();
-  ok("quick captions", (await phone.locator("#photos textarea").nth(2).inputValue()).endsWith("OK. General view"));
+  ok("quick captions", (await cards.nth(1).locator("textarea").inputValue()).endsWith("OK. General view"));
 
-  // Summary, signatures and photos per page
+  // Headings, and before and after
+  await pdfChanges(() => phone.locator("#photos .head textarea").first().fill("Level 5"));
+  await cards.nth(2).locator(".join").scrollIntoViewIfNeeded();
+  await picture("list");
+  await pdfChanges(() => cards.nth(2).locator(".join").click());
+  const separated = (await phone.locator("#photos .before").count()) === 0;
+  await pdfChanges(() => cards.nth(2).locator(".join").click());
+  ok("headings, and before and after change the PDF", separated && (await phone.locator("#photos .before + .after").count()) === 1);
+
+  // Signing with a finger. A change afterwards takes the signature away.
+  const signed = () => phone.locator("[data-signer=checker] .ink path").count();
+  await phone.locator("[data-signer=checker]").click();
+  const pad = await phone.locator("#pad-ink").boundingBox();
+  const at = (x, y) => [pad.x + pad.width * x, pad.y + pad.height * y];
+  await page.mouse.move(...at(0.2, 0.5));
+  await page.mouse.down();
+  for (let i = 1; i <= 24; i++) await page.mouse.move(...at(0.2 + i / 40, 0.45 + Math.sin(i) / 9));
+  await page.mouse.up();
+  await picture("signing");
+  await pdfChanges(() => phone.locator("#pad-done").click());
+  const isSigned = await signed();
+  await picture("signed");
+
+  // Summary, signature lines and photos per page
   await pdfChanges(() => phone.locator("#summary").fill("All fine this week."));
+  ok("a signature, until something changes", isSigned === 1 && (await signed()) === 0 && (await phone.locator("#sign-again").isVisible()));
   await pdfChanges(() => phone.locator("#per-page label").nth(0).click());
   await picture("two");
   await pdfChanges(() => phone.locator("#per-page label").nth(3).click());
@@ -88,9 +115,13 @@ async function computer() {
   await phone.locator("#crop-reset").click();
   await pdfChanges(() => phone.locator("#crop-done").click());
   ok("turning a photo changes the PDF", turned && !(await upright()));
-  await phone.locator("#sheet-close").click();
+}
+
+async function sending() {
+  const { page, phone, picture } = await open(computer);
 
   // Saved projects
+  await phone.locator("#project").fill("Harbour Hall");
   await phone.locator("#open-projects").click();
   await phone.locator("#save-project").click();
   await phone.locator("#project-list li").nth(2).waitFor();
@@ -137,18 +168,22 @@ async function computer() {
   await phone.locator("#search-clear").click();
   await phone.locator("#reports li").nth(3).waitFor();
   await picture("history");
-  for (const [i, photos] of [[0, 3], [2, 1]]) { // the one just sent, and a sample with a text and an arrow
+  for (const [i, photos, headings] of [[0, 4, 2], [2, 2, 0]]) { // the one just sent, and a sample
     await phone.locator("#reports summary").nth(i).click();
     await phone.locator("#reports .copy").nth(i).click();
     if (i) await phone.locator(".ask button").last().click();
     await phone.locator("#form").waitFor();
-    ok(`copy as new ${i}`, (await phone.locator("#photos li").count()) === photos && (await phone.locator("#photos .label").count()) === (i ? 1 : 2), await phone.locator("#photos .label").count());
+    const counts = await Promise.all(["li:not(.head)", ".head", ".before + .after", ".label"].map((part) => phone.locator(`#photos ${part}`).count()));
+    ok(`copy as new ${i}`, counts.join() === [photos, headings, 1, 1].join(), counts.join());
     if (i) continue;
     await phone.locator("#open-history").click();
     await phone.locator("#reports li").nth(3).waitFor();
   }
+}
 
-  // Members, Telegram's back button and the location
+// Members, Telegram's back button and the location
+async function around() {
+  const { page, phone, picture } = await open(computer);
   await phone.locator("#open-members").click();
   await phone.locator("#member-list li").nth(2).waitFor();
   await phone.locator("#who").fill("@new_person");
@@ -180,7 +215,7 @@ async function dark() {
   await picture("dark");
 }
 
-const results = await Promise.allSettled([computer(), small(), dark()]);
+const results = await Promise.allSettled([writing(), sending(), around(), small(), dark()]);
 for (const { reason } of results) if (reason) console.log("FAIL stopped:", reason.message.split("\n").slice(0, 3).join(" "));
 await browser.close();
 server.close();

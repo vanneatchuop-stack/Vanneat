@@ -9,19 +9,20 @@ import { loadHistory, setUpHistory } from "./history.js";
 import { showMarks } from "./marks.js";
 import { loadMembers, setUpMembers } from "./members.js";
 import { openPhrases } from "./phrases.js";
-import { currentPlace, formatPlace, formatTaken, readStamp, toJpeg, toLogo } from "./photo.js";
+import { currentPlace, formatPlace, formatTaken, localTime, readStamp, toJpeg, toLogo } from "./photo.js";
 import { clearPages, showPages } from "./preview.js";
 import { loadProjects, setUpProjects } from "./projects.js";
-import { makeSortable } from "./reorder.js";
+import { glide, makeSortable } from "./reorder.js";
 import { canShare, shareReport } from "./share.js";
+import { openPad, showSignature } from "./sign.js";
 import { getLanguage, hasText, setLanguage, setText, t, translate } from "./i18n.js";
 
-const MAX_PHOTOS = 20;
+const MAX_PHOTOS = 40;
 const MAX_LOGOS = 3;
 const tg = window.Telegram?.WebApp;
 const $ = (id) => document.getElementById(id);
 const form = $("form");
-const list = $("photos");
+const list = $("photos"); // a card for each photo, and the headings between them
 const submit = $("submit");
 const check = $("check");
 const sheet = $("sheet");
@@ -32,12 +33,13 @@ const fields = {
 };
 
 let selected = null; // the photo card open in the sheet
-let removed = null; // { card, index } of the photo that Undo brings back
+let removed = null; // { row, index, partner } of the photo or heading that Undo brings back
 let made = null; // { info, pdf, scrolled } of the report on the check page, which can be sent
 let sent = false; // the report has not changed since it was last sent
 let reportId = crypto.randomUUID(); // lets a corrected report keep its number
 let numberFixed = false; // the number was typed in or used for sending, so do not suggest another
 let logos = []; // PNGs
+let signatures = {}; // { author, checker }, each { strokes, words, at }: what was signed, and when
 let phrases = []; // the user's own quick captions
 let groups = []; // { id, title } of each group that also gets the report, in the order they were ticked
 let directory = null; // { bot, owner, last, groups: [{ id, title, last }] }, once the server has answered
@@ -91,19 +93,31 @@ function choose(id, value) {
 // ---- Draft ----
 
 let saveTimer;
-const captionBox = (card) => card.querySelector("textarea");
+const cards = () => [...list.children].filter((row) => row.photo);
+const wordsOf = (row) => row.querySelector("textarea"); // the caption of a photo, or the heading itself
 
-const photoOf = (card) => ({ ...card.photo, caption: captionBox(card).value });
+// A photo with a pair stands beside the next one, as before and after.
+const photoOf = (card) => ({
+  ...card.photo, caption: wordsOf(card).value, pair: Boolean(card.partner) && card.partner === card.nextElementSibling,
+});
+
+// Each heading, with the number of photos before it: [{ at, text }]
+function headingsNow() {
+  const rows = [...list.children];
+  return rows.filter((row) => !row.photo).map((row) => ({
+    at: rows.slice(0, rows.indexOf(row)).filter((other) => other.photo).length, text: wordsOf(row).value,
+  }));
+}
 
 async function save() {
   clearTimeout(saveTimer);
   const saved = await saveDraft({
     language: getLanguage(),
-    sent, reportId, numberFixed, logos, groups, other: $("other").checked,
+    sent, reportId, numberFixed, logos, signatures, groups, other: $("other").checked,
     stamp: $("stamp").checked, sign: $("sign").checked,
     paper: choice("paper"), perPage: choice("per-page"), suffix: $("suffix").value, phrases,
     ...Object.fromEntries(Object.entries(fields).map(([k, el]) => [k, el.value])),
-    photos: [...list.children].map(photoOf),
+    photos: cards().map(photoOf), headings: headingsNow(),
   });
   $("saved").hidden = !saved || $("restart").hidden;
 }
@@ -112,7 +126,9 @@ async function save() {
 const started = () => Boolean(list.children.length || fields.title.value || fields.summary.value);
 
 function refresh() {
-  const count = list.children.length;
+  const count = cards().length;
+  cards().forEach(refreshCard);
+  showSignatures();
   $("count").textContent = count ? `${count} / ${MAX_PHOTOS}` : "";
   $("hint").hidden = count > 0;
   $("add").hidden = count >= MAX_PHOTOS;
@@ -139,6 +155,7 @@ function today() {
 function startOver() {
   for (const img of list.querySelectorAll("img")) URL.revokeObjectURL(img.src);
   list.replaceChildren();
+  signatures.checker = undefined;
   fields.title.value = fields.summary.value = "";
   fields.date.value = today();
   reportId = crypto.randomUUID();
@@ -260,9 +277,52 @@ function showFileName() {
 
 // ---- Signatures ----
 
+const ROLES = { author: "author", checker: "checkedBy" };
+
 // Who checks the report only matters with signature lines.
-const showChecker = () => { $("checked-by").hidden = !$("sign").checked; };
+const showChecker = () => { $("checked-by").hidden = $("signatures").hidden = !$("sign").checked; };
 $("sign").addEventListener("change", showChecker);
+
+// What a signature stands for. The author has one for all reports, under the same name. The checker
+// signs this report as it is now.
+function wordsToSign(signer) {
+  if (signer === "author") return fields.author.value.trim();
+  const { number, ...signed } = fields;
+  return JSON.stringify([
+    Object.values(signed).map((el) => el.value.trim()), $("stamp").checked, headingsNow(),
+    cards().map(photoOf).map(({ jpeg, caption, taken, place, pair, marks = [] }) =>
+      [jpeg.byteLength, caption, taken, place, pair, marks.map((mark) => ({ ...mark, jpeg: mark.jpeg?.byteLength }))]),
+  ]);
+}
+
+// The signature, or undefined if there is none for what the report says now.
+function signatureOf(signer) {
+  const signature = signatures[signer];
+  return signature && signature.words === wordsToSign(signer) ? signature : undefined;
+}
+
+const checkedBefore = () => Boolean(signatures.checker && !signatureOf("checker"));
+
+function showSignatures() {
+  for (const button of $("signatures").querySelectorAll("button")) {
+    showSignature(button.querySelector(".ink"), signatureOf(button.dataset.signer)?.strokes ?? []);
+  }
+  $("sign-again").hidden = !checkedBefore();
+}
+
+$("signatures").addEventListener("click", ({ target }) => {
+  const signer = target.closest("button")?.dataset.signer;
+  if (!signer) return;
+  openPad({
+    role: t(ROLES[signer]), name: fields[signer].value.trim(), signature: signatureOf(signer)?.strokes,
+    note: t(signer === "author" ? "keptSignature" : "thisReportOnly"),
+  }, (strokes) => {
+    signatures[signer] = strokes.length ? { strokes, words: wordsToSign(signer), at: localTime(new Date()) } : undefined;
+    changed();
+  });
+  showBackButton();
+});
+$("pad").addEventListener("close", showBackButton);
 
 // ---- Logos ----
 
@@ -323,35 +383,141 @@ function refreshMarks(card) {
   if (card === selected) showMarks($("preview-marks"), card.photo);
 }
 
-function addCard({ caption = "", ...photo }) {
-  const card = $("card").content.firstElementChild.cloneNode(true);
-  translate(card);
+function makeRow(template, words) {
+  const row = $(template).content.firstElementChild.cloneNode(true);
+  translate(row);
+  wordsOf(row).value = words;
+  makeSortable(row, row.querySelector(".handle"), {
+    bottomBar: bar,
+    onStart: () => row.partner?.classList.add("following"),
+    onStep: () => tg.HapticFeedback?.selectionChanged(),
+    onDone(steps) {
+      row.partner?.classList.remove("following");
+      if (steps) glide([...list.children], () => settle(row, steps));
+    },
+  });
+  return row;
+}
+
+function addCard({ caption = "", pair, ...photo }) {
+  const card = makeRow("card", caption);
   setPhoto(card, photo);
-  captionBox(card).value = caption;
   card.querySelector(".quick").addEventListener("click", () => pickPhrases(card));
+  card.querySelector(".join").addEventListener("click", () => {
+    if (card.partner) separate(card);
+    else join(card, card.nextElementSibling);
+    tg.HapticFeedback?.selectionChanged();
+    changed();
+  });
+  card.querySelector(".title").addEventListener("click", () => {
+    const row = makeHeading("");
+    card.before(row);
+    changed();
+    wordsOf(row).focus({ preventScroll: true });
+    row.scrollIntoView({ block: "center" });
+  });
   card.querySelector("img").addEventListener("load", ({ target }) => {
     card.photo.width = target.naturalWidth;
     card.photo.height = target.naturalHeight;
     refreshMarks(card);
   });
   card.querySelector(".thumb").addEventListener("click", () => openSheet(card));
-  makeSortable(card, card.querySelector(".handle"), {
-    bottomBar: bar,
-    onStep: () => tg.HapticFeedback?.selectionChanged(),
-    onDone: changed,
-  });
   list.append(card);
   growAll();
   return card;
 }
 
+function makeHeading(text) {
+  const row = makeRow("photo-heading", text);
+  keepOneLine(wordsOf(row));
+  row.querySelector(".drop").addEventListener("click", () => removeRow(row, "headingRemoved"));
+  return row;
+}
+
+// Fills the empty list from a draft or a sent report.
+function fillList(photos, headings = []) {
+  const added = photos.map(addCard);
+  for (const { at, text } of headings) list.insertBefore(makeHeading(text), added[at] ?? null);
+  photos.forEach(({ pair }, i) => pair && added[i + 1] && join(added[i], added[i + 1]));
+  growAll();
+}
+
+function removeRow(row, message) {
+  removed = { row, index: [...list.children].indexOf(row), partner: row.partner };
+  separate(row);
+  row.remove();
+  changed();
+  say(message);
+  $("undo").hidden = false;
+}
+$("undo").addEventListener("click", () => {
+  const { row, index, partner } = removed;
+  list.insertBefore(row, list.children[index] ?? null);
+  translate(row); // the language may have changed since
+  if (partner && !partner.partner && isBeside(row, partner)) join(row, partner);
+  changed();
+  row.scrollIntoView({ block: "center" });
+});
+
+// ---- Before and after: two joined photos ----
+
+const isBeside = (row, other) => row.previousElementSibling === other || row.nextElementSibling === other;
+
+function join(card, other) {
+  card.partner = other;
+  other.partner = card;
+}
+
+function separate(row) {
+  if (row.partner) row.partner = row.partner.partner = null;
+}
+
+// After a row was moved by some steps: joined photos stay together, with nothing between them.
+function settle(row, steps) {
+  const [above, below] = [row.previousElementSibling, row.nextElementSibling];
+  if (above?.partner && above.partner === below) {
+    // The others move, because the row itself would lose the keyboard's focus.
+    if (steps < 0) row.after(above);
+    else row.before(below);
+  }
+  const { partner } = row;
+  if (partner && !isBeside(row, partner)) {
+    if (row.classList.contains("before")) row.after(partner);
+    else row.before(partner);
+  }
+  changed();
+}
+
+// Shows whether a photo is before or after, and only the buttons that make sense.
+function refreshCard(card) {
+  const { partner, previousElementSibling: above, nextElementSibling: below } = card;
+  if (partner && !isBeside(card, partner)) return; // being moved
+  const side = partner && (partner === below ? "before" : "after");
+  card.classList.toggle("before", side === "before");
+  card.classList.toggle("after", side === "after");
+  showSide(card.querySelector(".side"), side);
+  const button = card.querySelector(".join");
+  button.hidden = !partner && !(below?.photo && !below.partner);
+  button.setAttribute("aria-pressed", Boolean(partner));
+  card.querySelector(".title").hidden = side === "after" || Boolean(above && !above.photo);
+}
+
+function showSide(label, side) {
+  label.hidden = !side;
+  if (!side || label.dataset.t === side) return;
+  label.dataset.t = side;
+  setText(label, side);
+}
+
+// ---- Captions and new photos ----
+
 function pickPhrases(card) {
   openPhrases({
-    number: [...list.children].indexOf(card) + 1,
-    text: captionBox(card).value,
+    number: cards().indexOf(card) + 1,
+    text: wordsOf(card).value,
     own: phrases,
     onText(text) {
-      captionBox(card).value = text;
+      wordsOf(card).value = text;
       if (card === selected) $("sheet-caption").value = text;
       growAll();
       changed();
@@ -390,7 +556,7 @@ async function importPhotos(files, fromCamera, use) {
 async function addPhotos(event) {
   const files = [...event.target.files];
   event.target.value = ""; // so the same photo can be picked again
-  const room = MAX_PHOTOS - list.children.length;
+  const room = MAX_PHOTOS - cards().length;
   let first;
   const failed = await importPhotos(files.slice(0, room), event.target.id === "camera", (photo) => {
     const card = addCard(photo);
@@ -406,15 +572,16 @@ $("camera").addEventListener("change", addPhotos);
 
 function openSheet(card) {
   selected = card;
-  setText($("sheet-title"), "photoNumber", [...list.children].indexOf(card) + 1);
+  setText($("sheet-title"), "photoNumber", cards().indexOf(card) + 1);
   $("preview").src = card.querySelector("img").src;
+  showSide($("sheet-side"), card.querySelector(".side:not([hidden])")?.dataset.t);
   const { taken, place } = card.photo;
   if (taken || place) $("sheet-stamp").textContent = [formatTaken(taken), formatPlace(place)].filter(Boolean).join("   ");
   else setText($("sheet-stamp"), "noStamp");
   showMarks($("preview-marks"), card.photo);
-  $("sheet-caption").value = captionBox(card).value;
-  $("previous").disabled = !card.previousElementSibling;
-  $("next").disabled = !card.nextElementSibling;
+  $("sheet-caption").value = wordsOf(card).value;
+  $("previous").disabled = !neighbour(-1);
+  $("next").disabled = !neighbour(1);
   if (!sheet.open) {
     sheet.showModal();
     showBackButton();
@@ -422,13 +589,16 @@ function openSheet(card) {
   growAll();
 }
 
+// The photo so many places after the one in the sheet
+const neighbour = (steps) => cards()[cards().indexOf(selected) + steps];
+
 $("sheet-caption").addEventListener("input", (event) => {
-  captionBox(selected).value = event.target.value;
+  wordsOf(selected).value = event.target.value;
   changed();
 });
 $("sheet-quick").addEventListener("click", () => pickPhrases(selected));
-$("previous").addEventListener("click", () => openSheet(selected.previousElementSibling));
-$("next").addEventListener("click", () => openSheet(selected.nextElementSibling));
+$("previous").addEventListener("click", () => openSheet(neighbour(-1)));
+$("next").addEventListener("click", () => openSheet(neighbour(1)));
 $("replace").addEventListener("change", async (event) => {
   const files = [...event.target.files];
   event.target.value = "";
@@ -437,18 +607,8 @@ $("replace").addEventListener("change", async (event) => {
   await importPhotos(files, false, (photo) => setPhoto(card, photo));
 });
 $("remove").addEventListener("click", () => {
-  removed = { card: selected, index: [...list.children].indexOf(selected) };
-  selected.remove();
+  removeRow(selected, "removed");
   sheet.close();
-  changed();
-  say("removed");
-  $("undo").hidden = false;
-});
-$("undo").addEventListener("click", () => {
-  list.insertBefore(removed.card, list.children[removed.index] ?? null);
-  translate(removed.card); // the language may have changed since
-  changed();
-  removed.card.scrollIntoView({ block: "center" });
 });
 $("sheet-close").addEventListener("click", () => sheet.close());
 sheet.addEventListener("click", (event) => {
@@ -497,6 +657,7 @@ $("crop").addEventListener("close", showBackButton);
 // ---- Telegram's back button closes whatever is on top ----
 
 function topLayer() {
+  if ($("pad").open) return () => $("pad").close();
   if ($("words").open) return () => $("words").close();
   if ($("draw").open) return () => $("draw").close();
   if ($("crop").open) return () => $("crop").close();
@@ -539,7 +700,7 @@ async function openReport(report, asNew) {
   showChecker();
   choose("paper", report.paper ?? "landscape");
   choose("per-page", report.perPage ?? "6");
-  report.photos.forEach(addCard);
+  fillList(report.photos, report.headings);
   if (!asNew) {
     reportId = report.id;
     numberFixed = true;
@@ -612,14 +773,15 @@ function details() {
 
 form.addEventListener("input", changed);
 // These can take up several lines, but a pasted line break has no place in them.
-for (const box of [fields.title, fields.project, fields.location]) {
+function keepOneLine(box) {
   box.addEventListener("input", () => {
     if (box.value.includes("\n")) box.value = box.value.replace(/\s*\n\s*/g, " ");
   });
 }
+[fields.title, fields.project, fields.location].forEach(keepOneLine);
 form.addEventListener("keydown", (event) => {
   // The keyboard's Done key should close the keyboard, not send the report. A summary can have several lines.
-  if (event.key === "Enter" && event.target.matches(".field input, .field textarea:not(#summary)")) {
+  if (event.key === "Enter" && event.target.matches(".field input, .field textarea:not(#summary), .head textarea")) {
     event.preventDefault();
     event.target.blur();
   }
@@ -634,7 +796,7 @@ form.addEventListener("submit", async (event) => {
     fields.title.focus({ preventScroll: true });
     return;
   }
-  if (!list.children.length) {
+  if (!cards().length) {
     markInvalid($("add"), "needPhoto");
     return;
   }
@@ -655,17 +817,27 @@ form.addEventListener("submit", async (event) => {
   setText(submit, "create");
 });
 
+// For the PDF. The author signs every report anew by making it.
+function signerOf(signer) {
+  const signature = signatureOf(signer);
+  const time = signer === "author" ? localTime(new Date()) : signature?.at;
+  return {
+    role: t(ROLES[signer]), name: fields[signer].value.trim(), signature: signature?.strokes, signed: t("signed", formatTaken(time)),
+  };
+}
+
 async function makeReport(title) {
   const stamp = $("stamp").checked;
   const sign = $("sign").checked;
   const [paper, perPage] = [choice("paper"), choice("per-page")];
   const [author, checker] = [fields.author, fields.checker].map((el) => el.value.trim());
-  const photos = [...list.children].map(photoOf);
+  const [photos, headings] = [cards().map(photoOf), headingsNow()];
   const { pdf, pages } = await createPdf({
-    paper, perPage: Number(perPage), title, details: details(), summary: fields.summary.value, date: reportDate(), logos,
-    signers: sign ? [{ role: t("author"), name: author }, { role: t("checkedBy"), name: checker }] : [],
+    paper, perPage: Number(perPage), title, details: details(), summary: fields.summary.value, date: reportDate(), logos, headings,
+    signers: sign ? Object.keys(ROLES).map(signerOf) : [],
     labels: {
       number: (n) => t("digits", n), page: (i, n) => t("pageNumber", i, n), summary: t("summary"), sign: t("signHere"),
+      continued: (heading) => t("continued", heading), before: t("before"), after: t("after"),
     },
     photos: photos.map(({ taken, place, ...photo }) =>
       (stamp ? { ...photo, taken: formatTaken(taken), place: formatPlace(place) } : photo)),
@@ -676,9 +848,9 @@ async function makeReport(title) {
     // What the history needs to open this report again; the photos are in the PDF.
     // The summary is saved as overview, because older reports have another kind of summary.
     details: {
-      location: fields.location.value, overview: fields.summary.value, checker, sign, stamp, paper, perPage,
-      photos: photos.map(({ caption, taken, place, marks = [] }) => {
-        const words = { caption, marks: marks.map(({ jpeg, ...mark }) => mark) };
+      location: fields.location.value, overview: fields.summary.value, checker, sign, stamp, paper, perPage, headings,
+      photos: photos.map(({ caption, taken, place, pair, marks = [] }) => {
+        const words = { caption, pair, marks: marks.map(({ jpeg, ...mark }) => mark) };
         return stamp ? { ...words, taken, place } : words;
       }),
     },
@@ -701,6 +873,7 @@ function openCheck({ info, pdf, pages }) {
   made = { info, pdf, scrolled: scrollY };
   clearStatus();
   showCheck();
+  if ($("sign").checked && checkedBefore()) say("signAgain"); // that signature is not in the PDF
   showPages($("sheets"), pages, (i, n) => {
     const button = $("sheet-page").content.firstElementChild.cloneNode(true);
     button.setAttribute("aria-label", t("pageNumber", i, n));
@@ -894,6 +1067,7 @@ async function start() {
   fields.number.value = draft?.number ?? "";
   reportId = draft?.reportId ?? reportId;
   numberFixed = draft?.numberFixed ?? false;
+  signatures = draft?.signatures ?? {};
   logos = draft?.logos ?? [draft?.logo].filter(Boolean); // older drafts had one
   groups = draft?.groups ?? [draft?.group].filter(Boolean); // older drafts had one
   $("other").checked = draft?.other ?? false;
@@ -903,7 +1077,7 @@ async function start() {
   showChecker();
   showLogos();
   showGroups();
-  draft?.photos.forEach(addCard);
+  if (draft) fillList(draft.photos, draft.headings);
   refresh();
   sent = Boolean(draft?.sent);
   if (sent) showSent();

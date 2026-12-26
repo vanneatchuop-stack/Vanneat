@@ -4,6 +4,7 @@ import { WHOLE, partOf, placing } from "./frame.js";
 const PHOTO_SIDE = 1280;
 const LOGO_SIDE = 600;
 const PICTURE_SIDE = 800;
+const LARGEST = 400 * 1024; // bytes of a photo, so that a report with 40 of them can be sent
 const MINUTE = 60 * 1000;
 
 const files = new WeakMap(); // the file that a photo came from, while the app stays open
@@ -39,7 +40,11 @@ export function paint(canvas, img, maxSide, { background, frame = WHOLE } = {}) 
 async function redraw(file, maxSide, type, options) {
   const canvas = document.createElement("canvas");
   paint(canvas, await loadImage(file), maxSide, options);
-  const blob = await new Promise((resolve) => canvas.toBlob(resolve, type, 0.82));
+  let blob;
+  for (const quality of [0.82, 0.7, 0.55, 0.4]) {
+    blob = await new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+    if (blob.size <= LARGEST || type !== "image/jpeg") break; // only photos with many small details are larger
+  }
   return { bytes: await blob.arrayBuffer(), width: canvas.width, height: canvas.height };
 }
 
@@ -72,7 +77,7 @@ export async function cut(jpeg, frame) {
 }
 
 const pad = (n) => String(n).padStart(2, "0");
-const localTime = (d) =>
+export const localTime = (d) =>
   `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 
 // When and where a photo was taken: { taken: "2026-12-25T14:05" | null, place: { lat, lon } | null }.

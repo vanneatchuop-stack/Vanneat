@@ -1,9 +1,13 @@
-// Draws the three sample "photos" and two made-up logos into site-photos/.
+// Draws the four sample "photos" and two made-up logos into site-photos/.
 //
 //   cd mockup && node draw-photos.mjs
 import { chromium } from "playwright-core";
 const tex = (id, f, dark, seed) => `<filter id="${id}" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="${f}" numOctaves="5" seed="${seed}"/><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  ${dark} 0 0 0 -${dark * 0.42}"/><feComposite in2="SourceGraphic" operator="in"/><feBlend in2="SourceGraphic" mode="multiply"/></filter>`;
 const rough = `<filter id="rough"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="4" seed="8"/><feDisplacementMap in="SourceGraphic" scale="26"/></filter><filter id="soft"><feGaussianBlur stdDeviation="22"/></filter><filter id="soft2"><feGaussianBlur stdDeviation="7"/></filter>`;
+const wall = `<defs><linearGradient id="wall" x2="1" y2=".3"><stop stop-color="#d9d3c3"/><stop offset="1" stop-color="#bdb5a2"/></linearGradient><linearGradient id="pipe2"><stop stop-color="#eef0ee"/><stop offset=".5" stop-color="#c3c8c6"/><stop offset="1" stop-color="#7f8583"/></linearGradient><linearGradient id="pipe" x2="0" y2="1"><stop stop-color="#eef0ee"/><stop offset=".5" stop-color="#c3c8c6"/><stop offset="1" stop-color="#7f8583"/></linearGradient></defs>
+    <g filter="url(#c)"><rect width="1280" height="960" fill="url(#wall)"/><path d="M0 0h1280v150H0z" fill="#a09a8c"/><path d="M0 846h1280v114H0z" fill="#8c8577"/></g><path d="M0 150h1280v40H0z" fill="#5b5548" opacity=".35" filter="url(#soft2)"/>
+    <path d="M0 226h1280v14H0z" fill="#3c382f" opacity=".35" filter="url(#soft2)"/><rect y="168" width="1280" height="58" fill="url(#pipe)"/>
+    <g fill="#77736a"><rect x="240" y="150" width="26" height="92" rx="4"/><rect x="1040" y="150" width="26" height="92" rx="4"/></g>`;
 const scenes = {
   column: `<defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#a9c6dc"/><stop offset="1" stop-color="#e9e6dc"/></linearGradient><linearGradient id="col"><stop stop-color="#7f7d77"/><stop offset=".18" stop-color="#b9b6ad"/><stop offset=".62" stop-color="#cbc8bf"/><stop offset="1" stop-color="#8f8c84"/></linearGradient></defs>
     <rect width="1280" height="960" fill="url(#sky)"/><path d="M0 420h330v-90h210v60h260v-140h190v170h290v540H0z" fill="#93a09f" opacity=".55" filter="url(#soft2)"/>
@@ -13,10 +17,10 @@ const scenes = {
     <g stroke="#7b776d" stroke-width="3" opacity=".55"><path d="M440 330h400M440 560h400M440 762h400"/></g>
     <g fill="#77736a"><circle cx="500" cy="400" r="8"/><circle cx="780" cy="400" r="8"/><circle cx="500" cy="640" r="8"/><circle cx="780" cy="640" r="8"/></g>
     <g transform="translate(120 610)"><path d="M0 250h190M95 250V60" stroke="#d8d4c8" stroke-width="0"/><path d="M60 250L88 30h22l28 220z" fill="#e2581f"/><path d="M74 150h50l5 38H69zM82 82h34l3 28H79z" fill="#f3efe6"/><rect x="34" y="244" width="130" height="20" rx="6" fill="#b84413"/></g>`,
-  pipe: `<defs><linearGradient id="wall" x2="1" y2=".3"><stop stop-color="#d9d3c3"/><stop offset="1" stop-color="#bdb5a2"/></linearGradient><linearGradient id="pipe2"><stop stop-color="#eef0ee"/><stop offset=".5" stop-color="#c3c8c6"/><stop offset="1" stop-color="#7f8583"/></linearGradient><linearGradient id="pipe" x2="0" y2="1"><stop stop-color="#eef0ee"/><stop offset=".5" stop-color="#c3c8c6"/><stop offset="1" stop-color="#7f8583"/></linearGradient></defs>
-    <g filter="url(#c)"><rect width="1280" height="960" fill="url(#wall)"/><path d="M0 0h1280v150H0z" fill="#a09a8c"/><path d="M0 846h1280v114H0z" fill="#8c8577"/></g><path d="M0 150h1280v40H0z" fill="#5b5548" opacity=".35" filter="url(#soft2)"/>
-    <path d="M0 226h1280v14H0z" fill="#3c382f" opacity=".35" filter="url(#soft2)"/><rect y="168" width="1280" height="58" fill="url(#pipe)"/><rect x="640" y="154" width="150" height="86" rx="10" fill="url(#pipe)"/><path d="M640 170h150M640 224h150" stroke="#8d9391" stroke-width="4"/>
-    <g fill="#77736a"><rect x="240" y="150" width="26" height="92" rx="4"/><rect x="1040" y="150" width="26" height="92" rx="4"/></g><path d="M690 240h50v606h-50z" fill="url(#pipe2)"/><rect x="676" y="470" width="78" height="60" rx="8" fill="url(#pipe2)"/><rect x="664" y="640" width="102" height="22" rx="4" fill="#77736a"/><circle cx="715" cy="560" r="34" fill="none" stroke="#c22a1c" stroke-width="12"/><path d="M715 526v68M681 560h68" stroke="#c22a1c" stroke-width="9"/>`,
+  wall,
+  pipe: `${wall}
+    <rect x="640" y="154" width="150" height="86" rx="10" fill="url(#pipe)"/><path d="M640 170h150M640 224h150" stroke="#8d9391" stroke-width="4"/>
+    <path d="M690 240h50v606h-50z" fill="url(#pipe2)"/><rect x="676" y="470" width="78" height="60" rx="8" fill="url(#pipe2)"/><rect x="664" y="640" width="102" height="22" rx="4" fill="#77736a"/><circle cx="715" cy="560" r="34" fill="none" stroke="#c22a1c" stroke-width="12"/><path d="M715 526v68M681 560h68" stroke="#c22a1c" stroke-width="9"/>`,
   rebar: `<defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="#b8a98c"/><stop offset="1" stop-color="#8f7d5e"/></linearGradient><linearGradient id="bar" x2="0" y2="1"><stop stop-color="#c07a4c"/><stop offset=".5" stop-color="#8d4a28"/><stop offset="1" stop-color="#4c2513"/></linearGradient></defs>
     <g filter="url(#c)"><rect width="1280" height="960" fill="url(#g)"/><path d="M0 0h1280v120L0 180z" fill="#cda56a"/><path d="M0 180L1280 120v30L0 214z" fill="#8a6a3b"/></g>
     ${[0,1,2,3,4,5,6].map(i=>{const x=-60+i*220;return `<path d="M${x+18} 214L${x+18+(x-640)*.32} 960" stroke="#2e2212" stroke-width="26" opacity=".35" filter="url(#soft2)"/><path d="M${x} 200L${x+(x-640)*.34} 960" stroke="#7d4124" stroke-width="24"/><path d="M${x-5} 200L${x-5+(x-640)*.34} 960" stroke="#c98455" stroke-width="6" stroke-dasharray="9 8"/>`}).join('')}
@@ -25,9 +29,9 @@ const scenes = {
     <g transform="translate(560 640) rotate(-9)"><rect width="430" height="42" rx="4" fill="#f0c21b"/><path d="${Array.from({length:21},(_,i)=>`M${10+i*20} 0v${i%5?14:26}`).join('')}" stroke="#2a2410" stroke-width="3"/></g>`,
 };
 const b = await chromium.launch({ channel: "chrome" }), p = await b.newPage({ viewport: { width: 1280, height: 960 } });
-let seed = 2;
+const seeds = { column: 3, wall: 4, pipe: 4, rebar: 5 }; // the same wall before and after the work
 for (const [name, body] of Object.entries(scenes)) {
-  await p.setContent(`<style>body{margin:0}svg{display:block}</style><svg width="1280" height="960" viewBox="0 0 1280 960"><filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="3"/><feColorMatrix values="0 0 0 0 .5  0 0 0 0 .5  0 0 0 0 .5  .5 0 0 0 -.12"/></filter>${tex("c", ".022 .034", 0.95, ++seed)}${rough}${body}<radialGradient id="v" r=".78"><stop offset=".55" stop-opacity="0"/><stop offset="1" stop-opacity=".42"/></radialGradient><rect width="1280" height="960" filter="url(#grain)" opacity=".3"/><rect width="1280" height="960" fill="url(#v)"/></svg>`);
+  await p.setContent(`<style>body{margin:0}svg{display:block}</style><svg width="1280" height="960" viewBox="0 0 1280 960"><filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="3"/><feColorMatrix values="0 0 0 0 .5  0 0 0 0 .5  0 0 0 0 .5  .5 0 0 0 -.12"/></filter>${tex("c", ".022 .034", 0.95, seeds[name])}${rough}${body}<radialGradient id="v" r=".78"><stop offset=".55" stop-opacity="0"/><stop offset="1" stop-opacity=".42"/></radialGradient><rect width="1280" height="960" filter="url(#grain)" opacity=".3"/><rect width="1280" height="960" fill="url(#v)"/></svg>`);
   await p.screenshot({ path: `site-photos/${name}.jpg`, type: "jpeg", quality: 82 });
 }
 // Two made-up company logos.

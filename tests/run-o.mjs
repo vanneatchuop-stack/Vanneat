@@ -1,5 +1,6 @@
 import http from 'node:http';import {readFileSync,writeFileSync,existsSync} from 'node:fs';import {chromium} from 'playwright-core';
 import {pack,call,hook,login,sent,state,env,ok,summary,pdfReader} from './common.mjs';
+import {readPdf} from './app.mjs';
 const P='./project',good=login(42),user=JSON.stringify({id:42,first_name:'Test',last_name:'User'});
 state.members={'-100':{42:'member'},'-200':{42:'member'}};
 await hook({message:{chat:{id:42,type:'private'},from:{id:42},text:'/start own-code1'}});
@@ -40,17 +41,8 @@ const history = async () => {
 };
 const details = async () => JSON.parse((await env.dir.report((await env.dir.reports(42, [], Date.now() + 1e4, 1))[0].id)).details);
 
-// Every text in a PDF, with its page and place on it
 const reader = await pdfReader(b);
-const read = (buf) => reader.evaluate(async (s) => {
-  const doc = await pdfjsLib.getDocument({ data: Uint8Array.from(atob(s), (c) => c.charCodeAt(0)) }).promise;
-  const out = [];
-  for (let n = 1; n <= doc.numPages; n++) {
-    const { items } = await (await doc.getPage(n)).getTextContent();
-    out.push(items.filter((i) => i.str.trim()).map((i) => ({ text: i.str, x: Math.round(i.transform[4]), y: Math.round(i.transform[5]) })));
-  }
-  return out;
-}, buf.toString('base64'));
+const read = (buf) => readPdf(reader, buf);
 const find = (pages, text) => pages.flatMap((items, n) => items.filter((i) => i.text === text).map((i) => ({ ...i, n })))[0];
 
 // ---- Summary, signatures and photos per page ----

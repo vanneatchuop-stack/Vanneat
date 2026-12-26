@@ -29,6 +29,7 @@ export async function withPhone(use) {
       page.setDefaultTimeout(15000);
       page.on("pageerror", (err) => console.log("FAIL", language, err.message));
       await page.addInitScript(() => addEventListener("message", (e) => { if (e.data?.kind === "report") window.report = e.data; }));
+      await page.clock.setFixedTime("2026-12-25T16:10:00"); // when the sample report was signed
       await page.goto(`http://localhost:${server.address().port}/phone.html?${language}`);
       await page.waitForFunction(() => window.report); // the first PDF is ready
       await page.waitForTimeout(500);

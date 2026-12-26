@@ -16,6 +16,8 @@
   <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M4 18l5-5 3 3 4-5 5 6"/></symbol>
   <symbol id="i-drag" viewBox="0 0 24 24"><path d="M5 9h14M5 15h14"/></symbol>
   <symbol id="i-quick" viewBox="0 0 24 24"><path d="M13 3L5 13.5h6L10 21l9-11h-6z"/></symbol>
+  <symbol id="i-pair" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path fill="currentColor" d="M12 5h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-7z"/></symbol>
+  <symbol id="i-heading" viewBox="0 0 24 24"><path stroke-width="3" d="M4 5h11"/><rect x="4" y="11" width="16" height="9.5" rx="1.5"/></symbol>
   <symbol id="i-logo" viewBox="0 0 24 24"><path d="M14 4.6A8 8 0 1 0 19.4 10"/><path d="M11 8.2l1.2 2.5 2.8.4-2 1.9.5 2.8-2.5-1.3-2.5 1.3.5-2.8-2-1.9 2.8-.4zM19 2v6M16 5h6"/></symbol>
   <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20l1-4L16.5 4.5l3 3L8 19z"/></symbol>
   <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
@@ -95,6 +97,11 @@
     <label class="row"><span data-t="sign"></span><input id="sign" type="checkbox"></label>
     <label id="checked-by" class="field more" hidden><span data-t="checkedBy"></span>
       <input id="checker" type="text" maxlength="80" autocomplete="off" enterkeyhint="done" data-placeholder="optional"></label>
+    <div id="signatures" hidden>
+      <button type="button" data-signer="author"><span data-t="author"></span><svg class="ink"></svg><svg class="unsigned"><use href="#i-pen"/></svg></button>
+      <button type="button" data-signer="checker"><span data-t="checkedBy"></span><svg class="ink"></svg><svg class="unsigned"><use href="#i-pen"/></svg></button>
+      <p id="sign-again" data-t="signAgain" hidden></p>
+    </div>
   </div>
 
   <div class="panel look">
@@ -152,6 +159,7 @@
   <div class="preview">
     <img id="preview" alt="">
     <svg id="preview-marks" class="marks"></svg>
+    <b id="sheet-side" class="side" hidden></b>
     <div class="photo-tools">
       <button id="crop-open" type="button" data-label="crop"><svg><use href="#i-crop"/></svg></button>
       <button id="text-open" type="button" data-label="addText"><svg><use href="#i-text"/></svg></button>
@@ -232,6 +240,17 @@
       <button id="draw-text" type="button" data-label="addText"><svg><use href="#i-text"/></svg></button>
       <label class="pick"><input id="draw-picture" type="file" accept="image/*" data-label="addPicture"><svg><use href="#i-image"/></svg></label>
     </div>
+  </div>
+</dialog>
+
+<dialog id="pad" class="editor" data-label="signature">
+  <header>
+    <button id="pad-clear" class="link" type="button" data-t="drawClear"></button>
+    <button id="pad-done" class="link" type="button" data-t="done"></button>
+  </header>
+  <div class="board">
+    <svg id="pad-ink" class="ink" viewBox="0 0 1000 600"></svg>
+    <p><b id="pad-role"></b><span id="pad-name"></span><small id="pad-note"></small></p>
   </div>
 </dialog>
 
@@ -327,14 +346,24 @@
 
 <template id="card">
   <li>
-    <button class="thumb" type="button" data-label="editPhoto"><img alt=""><svg class="marks"></svg><svg class="badge"><use href="#i-edit"/></svg></button>
+    <button class="thumb" type="button" data-label="editPhoto"><img alt=""><svg class="marks"></svg><b class="side" hidden></b><svg class="badge"><use href="#i-edit"/></svg></button>
     <div class="words">
       <textarea rows="2" maxlength="500" data-placeholder="caption" data-label="caption"></textarea>
       <div class="tags">
         <button class="quick" type="button" data-label="phrases"><svg><use href="#i-quick"/></svg></button>
+        <button class="join" type="button" data-label="pair"><svg><use href="#i-pair"/></svg></button>
+        <button class="title" type="button" data-label="addHeading"><svg><use href="#i-heading"/></svg></button>
       </div>
     </div>
     <button class="handle" type="button" data-label="movePhoto"><svg><use href="#i-drag"/></svg></button>
+  </li>
+</template>
+
+<template id="photo-heading">
+  <li class="head">
+    <textarea rows="1" maxlength="100" autocomplete="off" enterkeyhint="done" data-placeholder="subheading" data-label="subheading"></textarea>
+    <button class="drop" type="button" data-label="removeHeading">×</button>
+    <button class="handle" type="button" data-label="moveHeading"><svg><use href="#i-drag"/></svg></button>
   </li>
 </template>
 

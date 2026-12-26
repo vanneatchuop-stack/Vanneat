@@ -336,10 +336,10 @@ async function report(request, env, user, access) {
     return tooLarge();
   }
   const body = await request.arrayBuffer();
-  const pdf = body.slice(infoSize);
+  const pdf = new Uint8Array(body).subarray(infoSize); // not a copy, because a report can have 20 MB
   if (pdf.byteLength > MAX_PDF_BYTES) return tooLarge();
   const info = readInfo(body.slice(0, infoSize));
-  if (!info || new TextDecoder().decode(pdf.slice(0, 5)) !== "%PDF-") {
+  if (!info || new TextDecoder().decode(pdf.subarray(0, 5)) !== "%PDF-") {
     return new Response("That is not a report.", { status: 400 });
   }
   const { id, project, number, title, date, author, groups, suffix, details } = info;

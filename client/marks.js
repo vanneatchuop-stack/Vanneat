@@ -6,7 +6,7 @@
 // drawing the same on the thumbnail, the large photo and the PDF.
 export const LINE_WIDTH = 9;
 export const FRAME_WIDTH = 6; // the white edge of a picture
-export const COLORS = { red: "#e5281e", yellow: "#ffd60a", blue: "#0a84ff" };
+export const COLORS = { red: "#e5281e", yellow: "#ffd60a", blue: "#0a84ff", ink: "#12140f" };
 export const lettersOn = (color) => (color === "yellow" ? "#12140f" : "#fff");
 
 // Texts and pictures can be moved and resized.
@@ -56,6 +56,13 @@ export function markPath({ tool, points: p }) {
     path += ` Q ${p[i]} ${p[i + 1]} ${(p[i] + p[i + 2]) / 2} ${(p[i + 1] + p[i + 3]) / 2}`;
   }
   return `${path} L ${x2 + (p.length === 2 ? 0.1 : 0)} ${y2}`; // a single tap leaves a dot
+}
+
+// A signature is a list of strokes with the pen: the path of all of them, and its [left, top, right, bottom].
+export const strokesPath = (strokes) => strokes.map((points) => markPath({ tool: "pen", points })).join(" ");
+export function edgesOf(strokes) {
+  const [across, down] = [0, 1].map((axis) => strokes.flat().filter((_, i) => i % 2 === axis));
+  return [Math.min(...across), Math.min(...down), Math.max(...across), Math.max(...down)];
 }
 
 export function svgElement(name, attributes = {}) {

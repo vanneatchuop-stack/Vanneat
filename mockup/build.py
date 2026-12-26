@@ -7,7 +7,7 @@
 <folder> gets index.html (the page around the phone), phone.html (the app) and their files.
 Use a folder outside this project, for example in /tmp.
 """
-import base64, os, re, shutil, subprocess, sys, tempfile
+import base64, hashlib, os, re, shutil, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT = os.path.dirname(HERE)
@@ -40,7 +40,10 @@ with tempfile.TemporaryDirectory() as work:
     shutil.copytree(f"{PROJECT}/shared", f"{work}/shared")
     shutil.copy(f"{HERE}/api.js", app)
     write(f"{app}/samples.js", f'export * from "{SAMPLES}";\n')
-    write(f"{app}/draft.js", once(read(f"{app}/draft.js"), "export const loadDraft", "const savedDraft")
+    # With new samples, a browser that has kept changes to the earlier ones starts afresh.
+    edition = hashlib.sha256(read(SAMPLES).encode()).hexdigest()[:8]
+    draft = once(read(f"{app}/draft.js"), '"site-report"', f'"mock-up {edition}"')
+    write(f"{app}/draft.js", once(draft, "export const loadDraft", "const savedDraft")
           + 'import { keepsChanges, report } from "./samples.js";\n'
           + "export const loadDraft = async () => (keepsChanges && (await savedDraft())) || report;\n")
     write(f"{app}/app.js", once(read(f"{app}/app.js"), "function changed() {\n",

@@ -70,16 +70,16 @@ await page.click('#edit-report');ok('sent report can be edited',await page.isVis
 await page.fill('#title','Warehouse B, corrected');await page.click('#submit');await page.click('#send');await page.waitForSelector('#done:visible');ok('corrected report sent',sent.at(-1).name.endsWith(' Warehouse B, corrected 001.pdf'));
 await page.reload();await page.waitForSelector('#done:visible');ok('reopening after sending',await page.isHidden('#close')&&await page.isVisible('#again'));await page.screenshot({path:'4b-reopen.png'});
 await page.click('#again');ok('next number',(await page.inputValue('#number'))==='002',await page.inputValue('#number'));ok('form cleared, location kept',await page.locator('#photos li').count()===0&&(await page.inputValue('#location'))==='Phnom Penh');
-// Khmer title, 20-photo cap, replace, remove, long captions
+// Khmer title, 40-photo cap, replace, remove, long captions
 await page.fill('#title','របាយការណ៍ការដ្ឋាន');
-await page.setInputFiles('#picker',Array(22).fill('wide.jpg'));
-await page.waitForFunction(()=>!document.querySelector('#submit').disabled&&document.querySelectorAll('#photos li').length===20);
-ok('cap at 20',await page.isHidden('#add'));
+await page.setInputFiles('#picker',Array(42).fill('wide.jpg'));
+await page.waitForFunction(()=>!document.querySelector('#submit').disabled&&document.querySelectorAll('#photos li').length===40);
+ok('cap at 40',await page.isHidden('#add')&&(await page.textContent('#status')).includes('up to 40 photos')&&(await page.textContent('#count'))==='40 / 40');
 await page.locator('.thumb').nth(0).click();await page.setInputFiles('#replace','tall.jpg');await page.waitForFunction(()=>!document.querySelector('#submit').disabled);
 ok('replace',await page.evaluate(()=>{const i=document.querySelector('#photos img');return i.naturalHeight>i.naturalWidth}));
-await page.locator('.thumb').nth(19).click();await page.click('#remove');ok('remove',await page.locator('#photos li').count()===19);
+await page.locator('.thumb').nth(39).click();await page.click('#remove');ok('remove',await page.locator('#photos li').count()===39);
 for(const i of [0,3])await page.locator('#photos textarea').nth(i).fill('word '.repeat(100).slice(0,500));
-const t=Date.now();await page.click('#submit');await page.click('#send');await page.waitForSelector('#done:visible');console.log('19 photos took',Date.now()-t,'ms');
+const t=Date.now();await page.click('#submit');await page.click('#send');await page.waitForSelector('#done:visible');console.log('39 photos took',Date.now()-t,'ms');
 writeFileSync('many.pdf',sent.at(-1).buf);
 await page.click('#again');await page.fill('#title','x');await page.click('#restart');ok('start over',(await page.inputValue('#title'))==='');
 // Date, place, logo, group, number
