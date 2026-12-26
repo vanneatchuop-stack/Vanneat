@@ -24,6 +24,12 @@ const toBase64 = (png) => new Promise((resolve, reject) => {
 });
 const fromBase64 = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0)).buffer;
 
+// A saved project, to fill in a report with
+export async function openProject(id) {
+  const project = await (await api("projects/open", { id })).json();
+  return { ...project, logos: project.logos.map(fromBase64) };
+}
+
 const short = (name) => ([...name].length > 30 ? `${[...name].slice(0, 30).join("")}…` : name);
 
 async function change(path, body) {
@@ -62,10 +68,7 @@ function row({ id, name, location, groups, mine }) {
   part("avatar").textContent = [...name][0].toUpperCase();
   part("name").textContent = name;
   part("about").textContent = [location, ...groups].filter(Boolean).join("  |  ");
-  part("use").addEventListener("click", () => busy("loading", async () => {
-    const project = await (await api("projects/open", { id })).json();
-    handlers.use({ ...project, logos: project.logos.map(fromBase64) });
-  }));
+  part("use").addEventListener("click", () => busy("loading", async () => handlers.use(await openProject(id))));
   part("remove").hidden = !mine;
   setText(part("remove"), "remove");
   part("remove").addEventListener("click", async () => {

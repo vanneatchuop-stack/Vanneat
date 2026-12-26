@@ -24,7 +24,8 @@ globalThis.fetch=async(u,o)=>{state.calls=(state.calls??0)+1;if(String(u).starts
 export const call=(path,headers,body)=>worker.fetch(new Request('https://bot.example'+path,{method:'POST',headers,body}),env);
 export const hook=(u,secret='s')=>call('/webhook',{'X-Telegram-Bot-Api-Secret-Token':secret},JSON.stringify(u));
 // In these checks the folded parts of the form are open from the start, except after state.folded = true.
-const launch=chromium.launch.bind(chromium);chromium.launch=async(...a)=>{const b=await launch(...a),make=b.newContext.bind(b);b.newContext=async o=>{const c=await make(o);if(!state.folded)await c.addInitScript(()=>{try{localStorage.setItem('open-parts','["facts","more"]')}catch{}});return c};return b};
+// Chrome sometimes does not start at all when many start together, so it gets a second try.
+const start=chromium.launch.bind(chromium),launch=o=>start({timeout:20000,...o}).catch(()=>start({timeout:20000,...o}));chromium.launch=async o=>{const b=await launch(o),make=b.newContext.bind(b);b.newContext=async o=>{const c=await make(o);if(!state.folded)await c.addInitScript(()=>{try{localStorage.setItem('open-parts','["facts","more"]')}catch{}});return c};return b};
 const checks=[];export const ok=(n,c,x='')=>{checks.push(c);console.log(c?'PASS':'FAIL',n,x)};
 export const summary=()=>console.log(`${checks.filter(Boolean).length}/${checks.length}`);
 // On the page: ticks only these groups, by name and in this order. And the names of the ticked ones, as listed.

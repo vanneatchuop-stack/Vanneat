@@ -16,7 +16,7 @@ import { showPlaces } from "./paper.js";
 import { openPhrases } from "./phrases.js";
 import { currentPlace, formatPlace, formatTaken, localTime, readStamp, toJpeg, toLogo, toThumb } from "./photo.js";
 import { clearPages, pageButton, showPages } from "./preview.js";
-import { loadProjects, setUpProjects } from "./projects.js";
+import { loadProjects, openProject, setUpProjects } from "./projects.js";
 import { glide, makeSortable } from "./reorder.js";
 import { makePdf } from "./report.js";
 import { openRequest } from "./request.js";
@@ -662,16 +662,18 @@ function hold(change) {
 // No other report can take the place of this one meanwhile, or the photos would end up there.
 const stay = (staying) => { for (const id of ["open-drafts", "open-history"]) $(id).disabled = staying; };
 
+// files can also have functions that fetch a file. use(photo, i) gets each photo that could be opened.
 async function importPhotos(files, fromCamera, use) {
   let failed = 0;
   hold(1);
   stay(true);
-  for (const [i, file] of files.entries()) {
+  for (const [i, source] of files.entries()) {
     say("adding", i + 1, files.length);
     try {
+      const file = typeof source === "function" ? await source() : source;
       const jpeg = await toJpeg(file);
       const locate = () => ($("stamp").checked ? currentPlace(tg) : null);
-      use({ jpeg, ...(await readStamp(file, { fromCamera, locate })) });
+      use({ jpeg, ...(await readStamp(file, { fromCamera, locate })) }, i);
       changed();
     } catch (err) {
       console.error(err);
@@ -715,8 +717,7 @@ function fillIn(card, jpeg, text) {
   return true;
 }
 
-async function describe() {
-  const wanted = withoutCaption();
+async function describe(wanted = withoutCaption()) {
   const jpegs = wanted.map((card) => card.photo.jpeg);
   const written = new Map(); // the caption for each card that got one
   const stop = new AbortController();
@@ -1043,18 +1044,22 @@ $("history-back").addEventListener("click", leavePage);
 
 // ---- Saved projects ----
 
+function useProject(project) {
+  fields.project.value = project.name;
+  fields.location.value = project.location;
+  groups = groupsWith(project.groups);
+  showGroups();
+  suggestNumber();
+  setLogos(project.logos);
+}
+
 setUpProjects({
   confirmed, refused,
   current: () => ({
     name: fields.project.value.trim(), location: fields.location.value.trim(), groups: groups.map(({ id }) => id), logos,
   }),
   use(project) {
-    fields.project.value = project.name;
-    fields.location.value = project.location;
-    groups = groupsWith(project.groups);
-    showGroups();
-    suggestNumber();
-    setLogos(project.logos);
+    useProject(project);
     show(form);
     say("projectUsed");
   },
@@ -1064,6 +1069,69 @@ $("open-projects").addEventListener("click", () => {
   loadProjects();
 });
 $("projects-back").addEventListener("click", () => show(form));
+
+// ---- Photos from the chat ----
+
+// Whether to add them to the report on the screen, instead of starting another one
+const addToThis = () => new Promise((resolve) => {
+  const question = t("addToThis", [...(fields.title.value.trim() || t("noTitle"))].slice(0, 60).join("")); // Telegram shows 256 letters
+  if (!tg.showPopup) return tg.showConfirm(question, resolve);
+  tg.showPopup({ message: question, buttons: [{ id: "add", type: "default", text: t("addToIt") }, { id: "new", type: "default", text: t("another") }] }, (id) => resolve(id === "add"));
+});
+
+// Opened with a button under photos that were sent to the bot: makes a report with them, for the project of the button.
+// That is 0 for a project that is not among the saved ones, and undefined if there are none.
+async function fromChat(projectId) {
+  let problem;
+  form.inert = true;
+  say("loading");
+  try {
+    const [{ photos, title }, project] = await Promise.all([
+      api("inbox", { project: projectId }).then((res) => res.json()),
+      projectId ? openProject(projectId).catch((err) => console.warn("project not opened", err)) : null, // it can be gone meanwhile
+    ]);
+    clearStatus();
+    if (!photos.length) {
+      if (!started()) say("noneWaiting");
+      return;
+    }
+    const isSame = projectId === undefined || fields.project.value.trim().toLowerCase() === project?.name.toLowerCase();
+    if (sent || !started() || !isSame || !(await addToThis())) {
+      if (!(await makeRoom())) return;
+      await startOver();
+      if (project) useProject(project);
+      else if (projectId === 0) fields.project.value = fields.location.value = "";
+      fields.title.value = title || t("heading");
+      changed();
+      show(form);
+    }
+    form.inert = false;
+    await takePhotos(photos);
+  } catch (err) {
+    console.error(err);
+    problem = err;
+  } finally {
+    form.inert = false;
+  }
+  if (problem?.status === 403) refused();
+  else if (problem) sayError(navigator.onLine ? "didNotWork" : "offline");
+}
+
+async function takePhotos(photos) {
+  const wanted = photos.slice(0, MAX_PHOTOS - cards().length); // the bot asks again about the rest
+  if (!wanted.length) return sayError("tooMany", MAX_PHOTOS);
+  const added = new Map(); // the id of each photo that is in the report now, and its card
+  const failed = await importPhotos(
+    wanted.map(({ id }) => async () => (await api("inbox/photo", { id })).blob()), false,
+    (photo, i) => added.set(wanted[i].id, addCard({ ...photo, caption: wanted[i].caption.slice(0, 500) })),
+  );
+  // Only once the phone has them, the bot forgets them.
+  if (added.size && (await save())) await api("inbox/done", { ids: [...added.keys()] }).catch((err) => console.warn("photos not ticked off", err));
+  const untitled = [...added.values()].filter((card) => !wordsOf(card).value.trim());
+  if (failed) return;
+  if (untitled.length) describe(untitled);
+  else say("fromChat");
+}
 
 // ---- The team, and its members ----
 
@@ -1361,18 +1429,20 @@ async function start() {
   const draft = await loadDraft();
   setLanguage(["en", "km"].includes(draft?.language) ? draft.language : usual);
   const name = [user?.first_name, user?.last_name].filter(Boolean).join(" ");
-  // Opened with the button under a report to sign, or under one that was sent back
-  const [toCheck, toCorrect] = ["check", "edit"].map((key) => new URLSearchParams(location.search).get(key));
+  // Opened with the button under a report to sign, under one that was sent back, or under photos in the chat
+  const [toCheck, toCorrect, withPhotos, project] = ["check", "edit", "photos", "project"].map((key) => new URLSearchParams(location.search).get(key));
   if (toCheck) {
     const own = draft?.signatures?.author;
     openRequest(toCheck, user, own?.words === name ? own.strokes : undefined, { show, refused, onLayer: showBackButton });
     return;
   }
   fillForm(draft, name);
-  if (sent && !toCorrect) showSent();
+  if (sent && !toCorrect && !withPhotos) showSent();
   else show(form);
-  await loadDirectory(); // the groups of the report to correct are in it
-  if (toCorrect && !form.hidden) correct(toCorrect);
+  await loadDirectory(); // it has the groups that a report can go to
+  if (form.hidden) return;
+  if (toCorrect) correct(toCorrect);
+  if (withPhotos) fromChat(project ? Number(project) : undefined);
 }
 
 // Shows a report that was kept on this phone, or without one an empty form for the user with this name.

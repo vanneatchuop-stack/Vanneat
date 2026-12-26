@@ -1,9 +1,14 @@
 import { DurableObject } from "cloudflare:workers";
-import { remind } from "./reminders.js";
+import { askForProject, remind } from "./reminders.js";
 
 const DAY = 24 * 60 * 60 * 1000;
 const MINUTE = 60 * 1000;
-const REMINDERS_AT_ONCE = 20; // Cloudflare's free plan allows 50 outgoing calls at a time
+// Cloudflare's free plan allows 50 outgoing calls at a time. A question takes two of them.
+const REMINDERS_AT_ONCE = 20;
+const QUESTIONS_AT_ONCE = 10;
+const QUIET = 2500; // milliseconds without another photo before the bot asks what to do with them
+const PHOTOS_KEPT = 30 * DAY;
+const MAX_PHOTOS = 40; // in a report
 
 // What a search looks through. A date can be typed as 2026-01-05, 05/01/2026 or 5/1/2026.
 // (This is instr and not LIKE because Cloudflare allows LIKE only 50 bytes, or 16 Khmer letters.)
@@ -60,6 +65,13 @@ export class Directory extends DurableObject {
     )`);
     // When to remind that person, once. origin is the address of the app.
     this.sql.exec("CREATE TABLE IF NOT EXISTS reminders (report_id TEXT PRIMARY KEY, due_at INTEGER NOT NULL, origin TEXT NOT NULL)");
+    // Photos that someone sent to the bot and that are not in a report yet, by the id of their message
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS inbox (
+      user_id INTEGER NOT NULL, message_id INTEGER NOT NULL, file_id TEXT NOT NULL, caption TEXT NOT NULL, sent_at INTEGER NOT NULL,
+      PRIMARY KEY (user_id, message_id)
+    )`);
+    // The question for the project of those photos: when to ask it, and the message with the last one
+    this.sql.exec("CREATE TABLE IF NOT EXISTS questions (user_id INTEGER PRIMARY KEY, due_at INTEGER, message_id INTEGER, origin TEXT NOT NULL)");
     // Reports that the person did not sign but sent back with a note, until there is a newer version.
     this.sql.exec(`CREATE TABLE IF NOT EXISTS returned (
       report_id TEXT PRIMARY KEY, name TEXT NOT NULL, note TEXT NOT NULL, group_id TEXT NOT NULL
@@ -294,7 +306,7 @@ export class Directory extends DurableObject {
   }
 
   async setNextAlarm() {
-    const [{ next }] = this.sql.exec("SELECT min(due_at) AS next FROM reminders").toArray();
+    const [{ next }] = this.sql.exec("SELECT min(due_at) AS next FROM (SELECT due_at FROM reminders UNION ALL SELECT due_at FROM questions)").toArray();
     if (next) await this.store.setAlarm(next);
   }
 
@@ -306,7 +318,76 @@ export class Directory extends DurableObject {
       const [check, report] = [await this.check(id), await this.report(id)];
       if (check && report) await remind(this.env, check, report, origin);
     }
+    await this.askQuestions();
     await this.setNextAlarm();
+  }
+
+  // ---- Photos from the chat ----
+
+  // Each photo of an album comes on its own, so the bot waits until no more arrive.
+  async addPhoto({ userId, messageId, fileId, caption, origin }) {
+    const now = Date.now();
+    this.sql.exec("DELETE FROM inbox WHERE sent_at < ?", now - PHOTOS_KEPT);
+    // Telegram sends a message again if it had no answer in time.
+    if (this.sql.exec("SELECT 1 FROM inbox WHERE user_id = ? AND message_id = ?", userId, messageId).toArray().length) return;
+    this.sql.exec(
+      "INSERT INTO inbox (user_id, message_id, file_id, caption, sent_at) VALUES (?, ?, ?, ?, ?)", userId, messageId, fileId, caption, now,
+    );
+    this.sql.exec(
+      "INSERT INTO questions (user_id, due_at, origin) VALUES (?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET due_at = excluded.due_at, origin = excluded.origin",
+      userId, now + QUIET, origin,
+    );
+    await this.setNextAlarm();
+  }
+
+  async askQuestions() {
+    const due = this.sql.exec("SELECT * FROM questions WHERE due_at <= ? ORDER BY due_at LIMIT ?", Date.now(), QUESTIONS_AT_ONCE).toArray();
+    for (const { user_id: userId, message_id: earlier, origin } of due) {
+      this.sql.exec("UPDATE questions SET due_at = NULL, message_id = NULL WHERE user_id = ?", userId);
+      const [{ count }] = this.sql.exec("SELECT count(*) AS count FROM inbox WHERE user_id = ?", userId).toArray();
+      if (!count) continue;
+      try {
+        const asked = await askForProject(this.env, userId, { count, projects: await this.projectsFor(userId), earlier, origin });
+        this.sql.exec("UPDATE questions SET message_id = ? WHERE user_id = ?", asked, userId);
+      } catch (err) {
+        console.error("question not asked", err);
+      }
+    }
+  }
+
+  // The saved projects, with those of the user's latest reports first
+  async projectsFor(userId) {
+    const used = this.sql.exec(
+      "SELECT lower(details ->> 'project') AS name FROM reports WHERE user_id = ? GROUP BY name ORDER BY max(sent_at) DESC", userId,
+    ).toArray().map(({ name }) => name);
+    const place = ({ name }) => (used.includes(name.toLowerCase()) ? used.indexOf(name.toLowerCase()) : used.length);
+    return (await this.projects()).sort((a, b) => place(a) - place(b));
+  }
+
+  async lastTitle(userId, project) {
+    const [report] = this.sql.exec(
+      "SELECT title FROM reports WHERE user_id = ? AND lower(details ->> 'project') = ? ORDER BY sent_at DESC LIMIT 1", userId, project.toLowerCase(),
+    ).toArray();
+    return report?.title ?? "";
+  }
+
+  async photosOf(userId) {
+    return this.sql.exec("SELECT message_id, file_id, caption FROM inbox WHERE user_id = ? ORDER BY message_id LIMIT ?", userId, MAX_PHOTOS).toArray();
+  }
+
+  // These photos are in a report now. If there are more, the bot asks again. Returns the id of the last question.
+  async usePhotos(userId, messageIds) {
+    for (const id of messageIds.slice(0, MAX_PHOTOS)) this.sql.exec("DELETE FROM inbox WHERE user_id = ? AND message_id = ?", userId, id);
+    const [question] = this.sql.exec("SELECT message_id FROM questions WHERE user_id = ?", userId).toArray();
+    const [{ count }] = this.sql.exec("SELECT count(*) AS count FROM inbox WHERE user_id = ?", userId).toArray();
+    this.sql.exec("UPDATE questions SET message_id = NULL, due_at = ? WHERE user_id = ?", count ? Date.now() + QUIET : null, userId);
+    await this.setNextAlarm();
+    return question?.message_id ?? null;
+  }
+
+  async dropPhotos(userId) {
+    this.sql.exec("DELETE FROM inbox WHERE user_id = ?", userId);
+    this.sql.exec("DELETE FROM questions WHERE user_id = ?", userId);
   }
 
   async check(id) {

@@ -343,6 +343,25 @@ async function comparing() {
   ok("the earlier photo is the before", (await phone.locator("#photos .before + .after").count()) === 2 && (await phone.locator("#photos li:not(.head)").count()) === 5);
 }
 
+// A report from photos in the chat
+async function chatting() {
+  const { page, phone, picture } = await open(computer, true);
+  await page.locator("#sent img").nth(2).waitFor();
+  await page.locator("#photos").scrollIntoViewIfNeeded();
+  await page.waitForTimeout(200);
+  await picture("chat");
+  const captions = () => phone.locator("#photos li:not(.head) textarea").evaluateAll((all) => all.map((box) => box.value));
+  await page.locator("#ask button").nth(1).click();
+  await phone.locator("#status", { hasText: "AI wrote" }).waitFor();
+  await page.waitForTimeout(700);
+  await picture("from-chat");
+  ok("a report from photos in the chat", (await phone.locator("#project").inputValue()) === "Market Street School" && (await captions()).join() === "Rebar for the slab. Checked, OK,Concrete pillar and orange traffic cone,New water pipe and valve" && (await phone.locator("#other-count").textContent()) === "1", (await captions()).join());
+  await page.locator("#ask button").nth(1).click();
+  await phone.locator(".ask button", { hasText: /^Add$/ }).click();
+  await phone.locator("#photos li:not(.head)").nth(5).waitFor();
+  ok("or added to it", (await captions()).length === 6);
+}
+
 // Members, Telegram's back button and the location
 async function around() {
   const { page, phone, picture } = await open(computer);
@@ -377,7 +396,12 @@ async function dark() {
   await picture("dark");
 }
 
-const results = await Promise.allSettled([writing(), sending(), helping(), returning(), several(), comparing(), around(), small(), dark()]);
-for (const { reason } of results) if (reason) console.log("FAIL stopped:", reason.message.split("\n").slice(0, 3).join(" "));
+// Five at a time: with more of them, the pages wait too long for each other.
+const all = [writing, sending, helping, returning, several, comparing, chatting, around, small, dark];
+await Promise.all(Array.from({ length: 5 }, async () => {
+  for (let next = all.shift(); next; next = all.shift()) {
+    await next().catch(({ message }) => console.log(`FAIL ${next.name} stopped:`, message.split("\n").slice(0, 3).join(" ")));
+  }
+}));
 await browser.close();
 server.close();

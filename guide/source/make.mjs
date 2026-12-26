@@ -27,7 +27,7 @@ const ROWS = [
     { name: "drafts", words: [["drafts", "របាយការណ៍មិនទាន់រួច"]] },
   ] },
   { height: 100, cells: [
-    { name: "place", words: [["pin", "លេខ កាលបរិច្ឆេទ និងទីតាំង"]] },
+    { name: "chat", words: [["chat", "ឬផ្ញើរូបថតទៅ bot"]] },
     { name: "photos", words: [["៣", "ថតរូប ឬជ្រើសរើសរូបថត"]] },
     { name: "ai", words: [["star", "AI"], ["quick", "ឃ្លាប្រើញឹកញាប់"]] },
   ] },
@@ -53,12 +53,15 @@ const ROWS = [
   ] },
 ];
 
+// The icons that the app does not have
+const OWN_ICONS = {
+  paper: `<rect x="5" y="2.5" width="14" height="19" rx="1.5"/><path d="M12 2.5v19M5 12h14"/>`,
+  chat: `<path d="M21 4L3 11l6.5 2.5L12 20z"/><path d="M9.5 13.5L21 4"/>`,
+};
+
 async function report({ page, from, tall, shoot }) {
   await tall(800, 365);
   await shoot("form", from(".pages", 6), "#title", 0.93);
-  await tall(800, NEAR);
-  await page.locator("#facts summary").click();
-  await shoot("place", from("#number", 36), "#locate");
   await tall(800);
   await page.locator("#open-projects").click();
   await page.locator("#project-list li").nth(1).waitFor();
@@ -73,6 +76,21 @@ async function report({ page, from, tall, shoot }) {
   await page.locator("#open-drafts").click();
   await page.locator("#draft-list li").nth(1).waitFor();
   await shoot("drafts", from("#draft-list", 6), "#draft-list li:nth-child(2)", 0.62);
+}
+
+// Photos in the chat, and what the bot answers. This one is drawn here, because the chat belongs to Telegram.
+async function chat({ page, tall, shoot }) {
+  const thumbs = ["columns", "bricks", "building"].map((name) => readFileSync(new URL(`../../poster/source/site/${name}.jpg`, import.meta.url)).toString("base64"));
+  await tall(800);
+  await page.evaluate((thumbs) => {
+    document.body.innerHTML = `<div id="talk" style="display: grid; gap: 8px; padding: 9px 14px">
+      <div style="justify-self: end; display: flex; gap: 3px; border-radius: 16px 16px 4px 16px; overflow: hidden">${thumbs.map((data) => `<img alt="" src="data:image/jpeg;base64,${data}" style="width: 66px; height: 52px; object-fit: cover">`).join("")}</div>
+      <div style="justify-self: start; width: 330px; padding: 9px 12px 12px; border-radius: 16px 16px 16px 4px; background: #fff">
+        <p style="margin: 0 0 8px; font-size: 15px; font-weight: 600">រូបថត 3 រួចរាល់ហើយ។ គម្រោងណា?</p>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px">${["Riverside Tower", "Market Street"].map((name) => `<b class="answer" style="display: grid; place-items: center; height: 40px; border-radius: 12px; background: #12140f; color: #c8f423; font-size: 15px">${name}</b>`).join("")}</div>
+      </div></div>`;
+  }, thumbs);
+  await shoot("chat", () => 0, ".answer:first-child", 0.93);
 }
 
 async function photos({ page, topOf, from, scrollTo, tall, shoot }) {
@@ -192,12 +210,11 @@ await withPhone(async (open, browser) => {
     });
   }
 
-  await Promise.all([pictures(report), pictures(photos), pictures(onePhoto), pictures(signatures), pictures(sending)]);
+  await Promise.all([pictures(report), pictures(chat), pictures(photos), pictures(onePhoto), pictures(signatures), pictures(sending)]);
 
   const symbols = read("../../public/index.html");
   const icon = (name) => {
-    const drawing = name === "paper" ? `<rect x="5" y="2.5" width="14" height="19" rx="1.5"/><path d="M12 2.5v19M5 12h14"/>`
-      : new RegExp(`<symbol id="i-${name}" viewBox="0 0 24 24">(.*?)</symbol>`).exec(symbols)[1];
+    const drawing = OWN_ICONS[name] ?? new RegExp(`<symbol id="i-${name}" viewBox="0 0 24 24">(.*?)</symbol>`).exec(symbols)[1];
     return `<span style="flex: none; display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: #ffffff"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#12140f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${drawing.replace(/<(\w+)([^>]*)\/>/g, "<$1$2></$1>")}</svg></span>`;
   };
   const isStep = (mark) => /[០-៩]/.test(mark);

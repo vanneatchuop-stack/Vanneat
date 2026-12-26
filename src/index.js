@@ -3,6 +3,7 @@ import { suggestCaption } from "./caption.js";
 import { askToSign, canReach, checkedReport, withdraw } from "./checks.js";
 import { directory } from "./directory.js";
 import { sendGuide } from "./guide.js";
+import { collect, forget, imageIn, inbox } from "./inbox.js";
 import { botName, captionOf, fullName, pdfFile, post, storedPdf, telegram } from "./telegram.js";
 import { readUpload } from "./upload.js";
 
@@ -29,6 +30,7 @@ export default {
       if (pathname === "/api/caption") return suggestCaption(request, env);
       if (pathname === "/api/place") return placeName(request);
       if (pathname === "/api/team") return Response.json({ team: await directory(env).team(user.id) });
+      if (pathname.startsWith("/api/inbox")) return inbox(request, env, user, pathname);
       if (pathname.startsWith("/api/check/")) return checkedReport(request, env, ctx, user, pathname);
       const access = { owner: await isOwner(env, user), groups: await groupsOf(env, user) };
       if (pathname === "/api/setup") return setup(env, user, access);
@@ -77,6 +79,8 @@ async function membershipChanged(env, { chat, from, new_chat_member }) {
 
 async function greet(env, message, origin) {
   const { chat, from, text } = message;
+  const image = imageIn(message);
+  if (image && (await mayUse(env, from))) return collect(env, message, image, origin);
   const code = /^\/start own-([\w-]+)$/.exec(text ?? "")?.[1];
   let reply = "Tap the button to create a photo report.\nសូមចុចប៊ូតុងដើម្បីបង្កើតរបាយការណ៍រូបថត។";
   if (code && env.OWNER_CODE && code === env.OWNER_CODE && (await directory(env).claimOwner(from.id, code))) {
@@ -92,7 +96,8 @@ async function greet(env, message, origin) {
   else await telegram(env, "sendMessage", { chat_id: chat.id, text: reply, reply_markup: appButtons(origin, true) });
 }
 
-const HELP = "/help shows this guide again.\nវាយ /help ដើម្បីមើលការណែនាំនេះម្តងទៀត។";
+const HELP = "You can also send your photos here, and the bot makes a report with them. /help shows this guide again.\n" +
+  "អ្នកក៏អាចផ្ញើរូបថតមកទីនេះ ហើយ bot នឹងបង្កើតរបាយការណ៍ជាមួយវា។ វាយ /help ដើម្បីមើលការណែនាំនេះម្តងទៀត។";
 
 const appButtons = (origin, withGuide = false) => ({
   inline_keyboard: [
@@ -102,8 +107,9 @@ const appButtons = (origin, withGuide = false) => ({
 });
 
 async function buttonTapped(env, query, origin) {
-  if (query.data !== "guide") return ownerDecides(env, query, origin);
-  if (await mayUse(env, query.from)) await sendGuide(env, query.from.id, HELP, appButtons(origin), origin);
+  if (!["guide", "forget"].includes(query.data)) return ownerDecides(env, query, origin);
+  if (query.data === "forget") await forget(env, query);
+  else if (await mayUse(env, query.from)) await sendGuide(env, query.from.id, HELP, appButtons(origin), origin);
   await telegram(env, "answerCallbackQuery", { callback_query_id: query.id });
 }
 

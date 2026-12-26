@@ -36,7 +36,7 @@ if [ "${1:-}" = devices ]; then
   jobs+=("devices-1 devices.mjs fold,small,android,iphone,max$shots" "devices-2 devices.mjs bigtext,sideSmall,side,desk$shots"
     "devices-3 devices.mjs deskwide,foldopen,ipad,ipadside$shots" "devices-4 devices.mjs split,kmphone,dark,kmsmall$shots")
 fi
-for file in run-[akwy].mjs run-[!akwy].mjs; do jobs+=("${file%.mjs} $file"); done
+for file in run-[akwy01].mjs run-[!akwy01].mjs; do jobs+=("${file%.mjs} $file"); done
 jobs+=("drag drag.mjs 24" "layout layout.mjs" "clip clip.mjs" "server server.mjs")
 printf '%s\n' "${jobs[@]}" | xargs -L 1 -P "${AT_ONCE:-8}" "$BASH" -c 'run "$@"' run
 

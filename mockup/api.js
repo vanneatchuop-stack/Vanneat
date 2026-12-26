@@ -1,6 +1,6 @@
 // Stands in for the bot's server. Everything stays in this page and starts from samples.
 import { createPdf } from "./pdf.js";
-import { formatPlace, formatTaken, toGlance } from "./photo.js";
+import { formatPlace, formatTaken, toGlance, toJpeg } from "./photo.js";
 import * as samples from "./samples.js";
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -36,10 +36,24 @@ addEventListener("message", ({ source, data }) => {
   if (report) Object.assign(report, { waiting: undefined, returned: { name: data.name, note: data.note } });
 });
 
+// Photos that were "sent" in the chat beside the phone: some of the samples, the second one without words
+let waiting = [];
+addEventListener("message", ({ source, data }) => {
+  if (source === parent && data?.kind === "chat") waiting = [0, 1, 3].map((i) => ({ id: i + 1, jpeg: samplePhotos[i].jpeg, caption: samplePhotos[i].caption }));
+});
+// The app draws a photo from the chat anew, so the AI sees it a little different.
+const looks = async (jpeg) => [await toGlance(jpeg), await toGlance(await toJpeg(new Blob([jpeg], { type: "image/jpeg" })))];
+
 const answers = {
+  inbox: ({ project }) => ({
+    photos: waiting.map(({ id, caption }) => ({ id, caption })),
+    title: reports.find((r) => r.project === projects.find((p) => p.id === project)?.name)?.title ?? "",
+  }),
+  "inbox/photo": ({ id }) => waiting.find((photo) => photo.id === id).jpeg,
+  "inbox/done": () => { waiting = []; return {}; },
   async caption({ photo, language }) {
     await wait(900);
-    for (const { jpeg, written } of samplePhotos) if (written && (await toGlance(jpeg)) === photo) return { text: written[language] };
+    for (const { jpeg, written } of samplePhotos) if (written && (await looks(jpeg)).includes(photo)) return { text: written[language] };
     return { text: language === "km" ? "ការពិពណ៌នាគំរូ។ កម្មវិធីពិតនឹងពណ៌នាអ្វីដែលមានក្នុងរូបថត។" : "Sample caption. The real app describes what is in the photo." };
   },
   team: () => ({ team: members.filter((m) => m.name).map(({ id, username, name }) => ({ id, username, name })) }),
@@ -105,7 +119,9 @@ export async function api(path, body = {}, { signal } = {}) {
   await wait(220);
   const result = await answers[path](body);
   signal?.throwIfAborted();
-  return { json: async () => structuredClone(result), arrayBuffer: async () => new Uint8Array(result).slice().buffer };
+  return {
+    json: async () => structuredClone(result), arrayBuffer: async () => new Uint8Array(result).slice().buffer, blob: async () => new Blob([result], { type: "image/jpeg" }),
+  };
 }
 
 export async function sendPdf(path, info, pdf, onProgress) {

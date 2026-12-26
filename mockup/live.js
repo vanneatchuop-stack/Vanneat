@@ -15,7 +15,12 @@ async function showLive() {
   } catch (err) { console.error(err); }
 }
 if (!addressed("check")) {
-  addEventListener("message", ({ source, data }) => source === parent && data?.kind === "correct" && correct(data.id)); // the button in the chat
+  addEventListener("message", ({ source, data }) => { // the buttons in the chat
+    if (source !== parent) return;
+    if (data?.kind === "correct") correct(data.id);
+    if (data?.kind === "chat") fromChat(data.project);
+  });
+  import("./samples.js").then(({ photos }) => parent.postMessage({ kind: "samples", photos: [0, 1, 3].map((i) => photos[i]?.jpeg).filter(Boolean) }, "*"));
   window.addEventListener("mock-change", () => { clearTimeout(liveTimer); liveTimer = setTimeout(showLive, 350); });
   setTimeout(showLive, 600);
 }

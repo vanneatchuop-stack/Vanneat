@@ -6,7 +6,6 @@
  "guide-form": "/_blob/f34869dcaeaed28137406874ef8990be",
  "guide-projects": "/_blob/5a2f1cb2fece00ba8d9a9798c5a730f8",
  "guide-drafts": "/_blob/66e272027c61d11f46d6a0aa4920b40d",
- "guide-place": "/_blob/87bb1c139b9c75b36a570d2251863534",
  "guide-photos": "/_blob/de6aef6a0b25b352975c7586d9f3485e",
  "guide-ai": "/_blob/60ed4ac728a06857620f6e967af96f16",
  "guide-pair": "/_blob/3b26d7f089d85d862246cbef90fe5be1",
@@ -20,5 +19,6 @@
  "guide-check": "/_blob/7783fbc7bd5dd42fa1bd5eff16396bd7",
  "guide-history": "/_blob/46aba5146025e795553d4edd6da45d78",
  "guide-join": "/_blob/6e40adb91d5db997fa5f203c76a2db94",
- "guide-request": "/_blob/9b42d196a9758ce2d8704ba77ec9873e"
+ "guide-request": "/_blob/9b42d196a9758ce2d8704ba77ec9873e",
+ "guide-chat": "/_blob/45209e640bf4bb618f7b27e408aa4cbe"
 }

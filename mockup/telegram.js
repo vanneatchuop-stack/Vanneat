@@ -21,20 +21,21 @@ const addressed = (key) => new URLSearchParams(location.hash.slice(1)).get(key);
     },
     close() { parent.postMessage({ kind: "close" }, "*"); },
     showConfirm(text, answer) { ask(text, answer); },
+    showPopup({ message, buttons: [first, second] }, answer) { ask(message, (yes) => answer(yes ? first.id : second.id), false, [second.text, first.text]); },
     showAlert(text) { ask(text, () => {}, true); },
     openTelegramLink() { ask("In Telegram, this opens the list of your groups.", () => {}, true); },
     shareMessage() { ask("In Telegram, this opens the list of your chats. There you pick a person or group that gets the PDF.", () => {}, true); },
     LocationManager: { isInited: true, isLocationAvailable: true, init(f) { f(); }, getLocation(f) { setTimeout(f, 700, { latitude: 11.5564, longitude: 104.9282 }); } },
   };
   window.Telegram = { WebApp: app };
-  function ask(text, answer, only) {
+  function ask(text, answer, only, [no, yes] = ["Cancel", "OK"]) {
     const box = document.createElement("dialog");
     box.className = "ask";
     const p = document.createElement("p"); p.textContent = text;
     const row = document.createElement("div");
     const button = (label, value) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.onclick = () => { box.close(); box.remove(); answer(value); }; row.append(b); };
-    if (!only) button("Cancel", false);
-    button("OK", true);
+    if (!only) button(no, false);
+    button(yes, true);
     box.append(p, row); document.body.append(box); box.showModal();
     box.oncancel = () => { box.remove(); answer(false); };
   }

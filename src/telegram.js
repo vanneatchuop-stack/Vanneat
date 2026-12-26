@@ -42,15 +42,16 @@ export async function post(env, groups, fileId, words) {
   return groups.filter((_, i) => posted[i]);
 }
 
-// A PDF that Telegram keeps
-export async function storedPdf(env, fileId) {
+// A file that Telegram keeps
+export const storedPdf = (env, fileId) => storedFile(env, fileId, "application/pdf");
+export async function storedFile(env, fileId, type) {
   try {
     const { file_path } = await telegram(env, "getFile", { file_id: fileId });
     const file = await fetch(`https://api.telegram.org/file/bot${env.TELEGRAM_BOT_TOKEN}/${file_path}`);
     if (!file.ok) throw new Error(`file download failed: ${file.status}`);
-    return new Response(file.body, { headers: { "content-type": "application/pdf" } });
+    return new Response(file.body, { headers: { "content-type": type } });
   } catch (err) {
-    console.error("no PDF", err);
-    return new Response("Telegram could not provide the report.", { status: 502 });
+    console.error("no file", err);
+    return new Response("Telegram could not provide the file.", { status: 502 });
   }
 }
