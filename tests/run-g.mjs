@@ -19,8 +19,8 @@ const page=await ctx.newPage();page.setDefaultTimeout(8000);const errs=[];page.o
 await page.goto(url);await page.waitForSelector('#form:visible');
 const stamp=async i=>{await page.locator('.thumb').nth(i).click();const x=await page.textContent('#sheet-stamp');if(i===0){await page.waitForTimeout(300);await page.screenshot({path:'6-stamp.png'})}await page.click('#sheet-close');return x};
 const last=()=>sent.filter(x=>x.buf).at(-1),fname=()=>page.textContent('#file-name');
-ok('Google font is used',await page.evaluate(async()=>{await document.fonts.ready;return getComputedStyle(document.body).fontFamily.startsWith('Kantumruy')&&[...document.fonts].some(f=>f.status==='loaded')}));
-ok('every text uses it',await page.evaluate(()=>[...document.querySelectorAll('body *')].every(e=>getComputedStyle(e).fontFamily.startsWith('Kantumruy'))));
+ok('Google font is used',await page.evaluate(async()=>{await document.fonts.ready;return getComputedStyle(document.body).fontFamily.startsWith('"Google Sans"')&&[...document.fonts].some(f=>f.status==='loaded')}));
+ok('every text uses it',await page.evaluate(()=>[...document.querySelectorAll('body *')].every(e=>getComputedStyle(e).fontFamily.startsWith('"Google Sans"'))));
 await page.fill('#title','Rebar at C4');await page.fill('#suffix','_CVN');ok('file name is shown',/^\d{4}-\d\d-\d\d Rebar at C4 00\d_CVN\.pdf$/.test(await fname()),await fname());await page.screenshot({path:'13-suffix.png'});
 await page.setInputFiles('#picker',['dated.jpg','tall.jpg']);await page.waitForFunction(()=>document.querySelectorAll('#photos li').length===2&&!document.querySelector('#submit').disabled);await page.locator('#photos textarea').nth(0).fill('Rebar, 2 mm – “check” it €5\nដែកគ្រោងនៅសសរ C4');await page.fill('#location','Šibenik Žižek');
 const shown=await fname();await page.click('#submit');await page.click('#send');await page.waitForSelector('#done:visible');ok('file is really called that',last().name===shown,last().name+' / '+shown);writeFileSync('font-en.pdf',last().buf);

@@ -13,7 +13,7 @@ let latest = 0; // pages that are still being drawn are dropped when others are 
 // origin at the step's x and y, and y counting down from there.
 const steps = {
   drawText(ctx, [text, { size, font, color }]) {
-    ctx.font = `${font.name.endsWith("Bold") ? "bold " : ""}${size}px Kantumruy, sans-serif`;
+    ctx.font = `${font.name.endsWith("Bold") ? "bold " : ""}${size}px "Google Sans", sans-serif`;
     ctx.fillStyle = cssColor(color);
     ctx.fillText(text, 0, 0);
   },
@@ -98,7 +98,7 @@ export async function showPages(box, pages) {
     return button;
   });
   box.append(...buttons);
-  await Promise.all(["", "bold "].map((weight) => document.fonts.load(`${weight}10px Kantumruy`)));
+  await Promise.all(["", "bold "].map((weight) => document.fonts.load(`${weight}10px "Google Sans"`)));
   const canvas = document.createElement("canvas");
   for (const [i, page] of pages.entries()) {
     const file = await picture(canvas, page);

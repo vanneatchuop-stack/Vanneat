@@ -1,4 +1,4 @@
-// Takes the poster's pictures: the app on a phone and the first page of its PDF, in both languages.
+// Takes the poster's pictures: the app on a phone and the first page of its PDF.
 //
 //   node poster/source/capture.mjs <folder>
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -8,12 +8,12 @@ const folder = process.argv[2];
 mkdirSync(folder, { recursive: true });
 const PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174";
 
-await withPhone((open, browser) => Promise.all(["en", "km"].map(async (language) => {
-  const page = await open(language);
+await withPhone(async (open, browser) => {
+  const page = await open("km");
   // The upper 177 pixels are outside the poster. The second photo comes right below them.
   await page.locator("#photos li:not(.head)").nth(1).evaluate((e) => scrollTo(0, e.getBoundingClientRect().top + scrollY - 183));
   await page.waitForTimeout(500);
-  await page.screenshot({ path: `${folder}/phone-${language}.png` });
+  await page.screenshot({ path: `${folder}/phone.png` });
 
   const pdf = await page.evaluate(() => {
     let text = "";
@@ -31,6 +31,5 @@ await withPhone((open, browser) => Promise.all(["en", "km"].map(async (language)
     await sheet.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
     return canvas.toDataURL("image/png").split(",")[1];
   }, [pdf, `${PDFJS}/pdf.worker.min.js`]);
-  writeFileSync(`${folder}/sheet-${language}.png`, Buffer.from(png, "base64"));
-  console.log(language, "ok");
-})));
+  writeFileSync(`${folder}/sheet.png`, Buffer.from(png, "base64"));
+});

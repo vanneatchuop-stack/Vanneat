@@ -1,11 +1,11 @@
 // Makes the full guide in Khmer, two pages like an open book: every screen of the app, cropped, on the left, and on the
-// right what the finished report looks like (pages.mjs). For A3 paper across, and for two sheets of A4.
+// right what the finished report looks like (pages.mjs). One picture, for A3 paper across.
 //
 //   node guide/source/make.mjs <folder>
 //
 // The bot sends the same pages as pictures, public/guide.jpg and public/report.jpg.
 //
-// It takes its pictures from the real app, with the made-up report of the posters. They go to <folder>.
+// It takes its pictures from the real app, with the made-up report of the poster. They go to <folder>.
 // <folder>/canvas/project gets the same page for the design canvas on claude.ai. There the pictures
 // are loaded from the addresses in poster/source/urls.json, so upload new ones first.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -222,7 +222,7 @@ await withPhone(async (open, browser) => {
   const isStep = (mark) => /[០-៩]/.test(mark);
   const step = (number, size = 26) => `<span style="flex: none; display: flex; align-items: center; justify-content: center; width: ${size}px; height: ${size}px; border-radius: 50%; background: #12140f; color: #c8f423; font-size: ${size * 0.62}px; line-height: 1; font-weight: 700">${number}</span>`;
   const label = ([mark, words]) => `<div style="display: flex; align-items: center; gap: 7px">${isStep(mark) ? step(mark) : icon(mark)}<p style="margin: 0; font-size: 16px; line-height: 1.6; font-weight: ${isStep(mark) ? 700 : 500}; white-space: nowrap">${words}</p></div>`;
-  const design = (src) => `<div style="position: relative; width: 794px; height: 1123px; box-sizing: border-box; overflow: hidden; background: #c8f423; color: #12140f; font-family: 'Kantumruy Pro', 'Noto Sans Khmer', Arial, sans-serif">
+  const design = (src) => `<div style="position: relative; width: 794px; height: 1123px; box-sizing: border-box; overflow: hidden; background: #c8f423; color: #12140f; font-family: 'Google Sans', 'Noto Sans Khmer', Arial, sans-serif">
 <div style="position: absolute; left: ${LEFT}px; top: 24px; width: 300px">
 <div style="display: flex; align-items: center; gap: 10px">
 ${logo(30)}

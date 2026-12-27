@@ -49,12 +49,12 @@ with tempfile.TemporaryDirectory() as work:
     main = once(read(f"{app}/app.js"), "function changed() {\n", 'function changed() {\n  window.dispatchEvent(new Event("mock-change"));\n')
     main = once(main, "new URLSearchParams(location.search).get(key)", "addressed(key)")
     write(f"{app}/app.js", main + read(f"{HERE}/live.js"))
-    font = once(read(f"{app}/font.js"), """  const res = await fetch(`/fonts/${style}.ttf`);
+    font = once(read(f"{app}/font.js"), """  const res = await fetch(`/fonts/google-sans-${style}.ttf`);
   if (!res.ok) throw new Error(`font not loaded: ${res.status}`);
   const file = new Uint8Array(await res.arrayBuffer());
 """, "  const file = FILES[style];\n")
     for name in ("regular", "bold"):
-        shutil.copy(f"{PROJECT}/public/fonts/{name}.ttf", app)
+        shutil.copy(f"{PROJECT}/public/fonts/google-sans-{name}.ttf", f"{app}/{name}.ttf")
     write(f"{app}/font.js", 'import regular from "./regular.ttf";\nimport bold from "./bold.ttf";\nconst FILES = { regular, bold };\n' + font)
     subprocess.run([f"{PROJECT}/node_modules/.bin/esbuild", f"{app}/app.js", "--bundle", "--minify", "--target=es2020",
                     "--loader:.jpg=binary", "--loader:.png=binary", "--loader:.ttf=binary", "--log-level=warning",
@@ -67,7 +67,7 @@ def inline_font(match):
         return f"url(data:font/woff2;base64,{base64.b64encode(f.read()).decode()})"
 
 
-write(f"{OUT}/style.css", re.sub(r"url\(/fonts/(\w+)\.woff2\)", inline_font, read(f"{PROJECT}/public/style.css")) + """
+write(f"{OUT}/style.css", re.sub(r"url\(/fonts/([\w-]+)\.woff2\)", inline_font, read(f"{PROJECT}/public/style.css")) + """
 /* Mock-up only: Telegram's question box. */
 .ask { max-width: 300px; margin: auto; padding: 20px; border: 0; border-radius: 22px; background: var(--panel); color: var(--text); }
 .ask::backdrop { background: rgb(0 0 0 / .5); }

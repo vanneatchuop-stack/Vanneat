@@ -2,7 +2,7 @@ import { COLORS, LABEL, labelHeight, letterSize, lettersOn } from "./marks.js";
 
 // Draws text with the browser, which knows how to shape Khmer and other scripts.
 
-const fontOf = (size, bold) => `${bold ? "bold " : ""}${size}px Kantumruy, sans-serif`;
+const fontOf = (size, bold) => `${bold ? "bold " : ""}${size}px "Google Sans", sans-serif`;
 
 // Not with toBlob: Chrome then waits for a spare moment, sometimes half a second for each picture,
 // and a report in Khmer has two or three pictures of text per photo.

@@ -69,7 +69,7 @@ const A4 = Math.SQRT2;
 const point = (i, style) => `<span style="${style}; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; box-sizing: border-box; border: 2px solid #12140f; border-radius: 50%; background: #c8f423; color: #12140f; font-size: 18px; line-height: 1; font-weight: 700">${"១២៣៤៥៦៧៨"[i]}</span>`;
 
 // The page, 794 by 1123. src(name) is the address of a picture.
-export const reportPage = (src) => `<div style="position: relative; width: 794px; height: 1123px; box-sizing: border-box; overflow: hidden; background: #12140f; color: #ffffff; font-family: 'Kantumruy Pro', 'Noto Sans Khmer', Arial, sans-serif">
+export const reportPage = (src) => `<div style="position: relative; width: 794px; height: 1123px; box-sizing: border-box; overflow: hidden; background: #12140f; color: #ffffff; font-family: 'Google Sans', 'Noto Sans Khmer', Arial, sans-serif">
 <div style="position: absolute; left: ${LEFT}px; top: 24px; right: 40px; display: flex; align-items: center; justify-content: space-between">
 <h1 style="margin: 0; font-size: 78px; line-height: 1.5; font-weight: 700; white-space: nowrap">របាយការណ៍</h1>
 <p style="margin: 0; padding: 0 22px; border-radius: 20px; background: #c8f423; color: #12140f; font-size: 46px; line-height: 1.5; font-weight: 700">PDF</p>

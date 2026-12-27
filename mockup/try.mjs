@@ -74,7 +74,7 @@ async function writing() {
     await action();
     await page.waitForFunction((old) => document.querySelector("#pages canvas").toDataURL() !== old, before);
   };
-  ok("font", await page.evaluate(async () => { await document.fonts.ready; return document.fonts.check("16px 'Kantumruy Pro'"); }));
+  ok("font", await page.evaluate(async () => { await document.fonts.ready; return document.fonts.check("16px 'Google Sans'"); }));
   await picture("wide");
   ok("message", (await message()) === "Weekly progress\nRiverside Tower  |  RT-007", await message());
 
@@ -213,6 +213,9 @@ async function sending() {
 
 // Draws something like a signature
 async function draw(page, phone, name) {
+  // A click that has to try twice moves the page, and the pen would miss the phone.
+  await page.locator("#app").evaluate((app) => app.scrollIntoView({ behavior: "instant" }));
+  await phone.locator("#pad-ink").hover(); // waits until it stands still
   const pad = await phone.locator("#pad-ink").boundingBox();
   const at = (x, y) => [pad.x + pad.width * x, pad.y + pad.height * y];
   await page.mouse.move(...at(0.2, 0.5));

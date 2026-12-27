@@ -41,7 +41,7 @@ const logos = {
 };
 for (const [name, [width, svg]] of Object.entries(logos)) {
   await p.setViewportSize({ width, height: 150 });
-  await p.setContent(`<style>body{margin:0;font-family:"Kantumruy Pro",Arial}svg{display:block}</style>${svg}`);
+  await p.setContent(`<style>body{margin:0;font-family:"Google Sans",Arial}svg{display:block}</style>${svg}`);
   await p.screenshot({ path: `site-photos/${name}.png`, omitBackground: true });
 }
 await b.close();

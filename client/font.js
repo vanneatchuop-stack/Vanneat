@@ -1,7 +1,7 @@
 import { PDFFont, StandardFontEmbedder, StandardFonts } from "pdf-lib";
 import METRICS from "./font-metrics.json";
 
-// Kantumruy Pro (Google Fonts) for the Latin text in a PDF. public/fonts has it cut down
+// Google Sans (Google Fonts) for the Latin text in a PDF. public/fonts has it cut down
 // to the characters of WinAnsi, which PDF readers understand without further tables.
 // font-metrics.json has the width of each character from 32 to 255, in 1/1000 of the size.
 class LatinEmbedder extends StandardFontEmbedder {
@@ -25,10 +25,10 @@ export function isLatin(font, text) {
 // style: "regular" or "bold"
 export async function embedLatin(doc, style) {
   const { widths, box, ascent, descent, capHeight } = METRICS[style];
-  const res = await fetch(`/fonts/${style}.ttf`);
+  const res = await fetch(`/fonts/google-sans-${style}.ttf`);
   if (!res.ok) throw new Error(`font not loaded: ${res.status}`);
   const file = new Uint8Array(await res.arrayBuffer());
-  const name = `KantumruyPro-${style === "bold" ? "Bold" : "Regular"}`;
+  const name = `GoogleSans-${style === "bold" ? "Bold" : "Regular"}`;
   const add = (dict) => doc.context.register(doc.context.obj(dict));
   const descriptor = add({
     Type: "FontDescriptor", FontName: name, Flags: 32, FontBBox: box, ItalicAngle: 0,

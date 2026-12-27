@@ -1,11 +1,11 @@
-// Makes the short guide for beginners: a report in three steps, on one page in Khmer, for A4 and for A3 paper.
+// Makes the short guide for beginners: a report in three steps, on one page in Khmer. One picture for A4 and one for A3 paper.
 //
 //   node guide/source/steps.mjs <folder>
 //
 // The bot sends the same page as a picture, public/steps.jpg.
 //
 // The first picture, of the chat, is drawn (chat.mjs), because it belongs to Telegram. The others come from the real app, with
-// the made-up report of the posters. They go to <folder>, and <folder>/canvas/project gets the page for the design canvas on claude.ai.
+// the made-up report of the poster. They go to <folder>, and <folder>/canvas/project gets the page for the design canvas on claude.ai.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { withPhone } from "../../poster/source/phone.mjs";
@@ -91,7 +91,7 @@ await withPhone(async (open, browser) => {
   }
   await Promise.all([chat(), app()]);
 
-  const design = (src) => `<div style="position: relative; width: 794px; height: 1123px; box-sizing: border-box; overflow: hidden; background: #c8f423; color: #12140f; font-family: 'Kantumruy Pro', 'Noto Sans Khmer', Arial, sans-serif">
+  const design = (src) => `<div style="position: relative; width: 794px; height: 1123px; box-sizing: border-box; overflow: hidden; background: #c8f423; color: #12140f; font-family: 'Google Sans', 'Noto Sans Khmer', Arial, sans-serif">
 <div style="position: absolute; left: ${LEFT}px; top: 28px; width: 320px">
 <div style="display: flex; align-items: center; gap: 10px">
 ${logo(32)}

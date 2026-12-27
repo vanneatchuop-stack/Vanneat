@@ -4,7 +4,7 @@
 //
 // It needs a Mac, because film.swift turns the pictures into the film. The bot sends it after Start, as public/film.mp4.
 //
-// What the phone shows is the real app with the made-up building site of the posters. Only the chat and the camera are
+// What the phone shows is the real app with the made-up building site of the poster. Only the chat and the camera are
 // drawn here, because they belong to Telegram and to the phone.
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -211,7 +211,7 @@ const page = ({ taps, clips, places }) => {
   const pictures = SCREENS.flatMap(({ name }) => (clips[name] ? Array.from({ length: clips[name] }, (_, i) => `${name}-${i}`) : [name]));
   return `<!doctype html><html lang="km"><head><meta charset="utf-8"><title>Photo Report in three steps, Khmer</title><style>
 ${FACES}
-body { position: relative; width: 720px; height: 1280px; margin: 0; overflow: hidden; background: #c8f423; color: #12140f; font: 700 50px/1.5 "Kantumruy Pro"; }
+body { position: relative; width: 720px; height: 1280px; margin: 0; overflow: hidden; background: #c8f423; color: #12140f; font: 700 50px/1.5 "Google Sans"; }
 p, h1 { margin: 0; white-space: nowrap; }
 .bars { position: absolute; top: 34px; left: 80px; display: flex; gap: 12px; width: 560px; }
 .bars span { flex: 1; height: 9px; border-radius: 5px; overflow: hidden; background: rgb(18 20 15 / .18); }

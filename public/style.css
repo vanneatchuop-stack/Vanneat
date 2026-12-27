@@ -1,10 +1,10 @@
-/* Kantumruy Pro, so that Khmer and English look the same on every phone. */
+/* Google Sans, so that Khmer and English look the same on every phone. */
 @font-face {
-  font-family: Kantumruy; src: url(/fonts/khmer.woff2) format("woff2"); font-weight: 100 700; font-display: swap;
+  font-family: "Google Sans"; src: url(/fonts/google-sans-khmer.woff2) format("woff2"); font-weight: 400 700; font-display: swap;
   unicode-range: U+1780-17FF, U+19E0-19FF, U+200C-200D, U+25CC;
 }
 @font-face {
-  font-family: Kantumruy; src: url(/fonts/latin.woff2) format("woff2"); font-weight: 100 700; font-display: swap;
+  font-family: "Google Sans"; src: url(/fonts/google-sans-latin.woff2) format("woff2"); font-weight: 400 700; font-display: swap;
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212;
 }
 
@@ -62,7 +62,7 @@ html { scroll-padding: 16px 0 120px; -webkit-text-size-adjust: 100%; }
 html:not([data-theme]) { --page: var(--tg-theme-secondary-bg-color, #e9ebe5); }
 body {
   margin: 0; background: var(--page); color: var(--text);
-  font: 16px/1.45 Kantumruy, system-ui, sans-serif; -webkit-tap-highlight-color: transparent;
+  font: 16px/1.45 "Google Sans", system-ui, sans-serif; -webkit-tap-highlight-color: transparent;
 }
 h1, h2, p { margin: 0; }
 h1 { font-size: 30px; line-height: 1.15; font-weight: 700; }

@@ -184,7 +184,7 @@ export async function createPdf({ paper, perPage, cover, title, details, summary
   let unseenFont; // only in a PDF that needs it
   const unseen = () => (unseenFont ??= embedUnseen(doc));
   // Text can only be measured once the browser has its font.
-  await document.fonts.load("10px Kantumruy", [
+  await document.fonts.load('10px "Google Sans"', [
     title, details, summary, date, file, labels.number(photos.length), labels.page(1, 1), labels.summary, labels.sign, labels.continued(""),
     labels.contents, cover?.project, cover?.about,
     ...signers.flatMap(({ role, name, signed }) => [role, name, signed]), ...photos.map(({ caption }) => caption),
