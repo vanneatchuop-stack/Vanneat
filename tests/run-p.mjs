@@ -108,13 +108,13 @@ await page.uncheck('#other');
 state.fail = (x) => x.chat_id === '-200';
 await send();
 state.fail = null;
-ok('says who did not get it', await text('#sent-note') === 'The PDF is in your chat and in Site team. It could not be posted in ក្រុមការងារ. Check that the bot may send files there.', await text('#sent-note'));
+ok('says who did not get it', await text('#sent-note') === 'The PDF is in your chat and in Site team. It replaces the earlier one. It could not be posted in ក្រុមការងារ. Check that the bot may send files there.', await text('#sent-note'));
 ok('nothing opens without the tick', await shared() === 2);
 await page.click('#edit-report');
 state.fail = (x) => Number(x.chat_id) < 0;
 await send();
 state.fail = null;
-ok('nobody but you', (await text('#sent-note')).startsWith('The PDF is in your chat with the bot. It could not be posted in ក្រុមការងារ, Site team.'), await text('#sent-note'));
+ok('nobody but you', (await text('#sent-note')).startsWith('The PDF is in your chat with the bot. It replaces the earlier one. It could not be posted in ក្រុមការងារ, Site team.'), await text('#sent-note'));
 await page.click('#edit-report');
 await send();
 

@@ -1,6 +1,6 @@
 import { api } from "./api.js";
 import { busyPage } from "./busy.js";
-import { setText } from "./i18n.js";
+import { setText, short } from "./i18n.js";
 
 const $ = (id) => document.getElementById(id);
 const save = $("save-project");
@@ -29,8 +29,6 @@ export async function openProject(id) {
   const project = await (await api("projects/open", { id })).json();
   return { ...project, logos: project.logos.map(fromBase64) };
 }
-
-const short = (name) => ([...name].length > 30 ? `${[...name].slice(0, 30).join("")}…` : name);
 
 async function change(path, body) {
   ({ projects } = await (await api(path, body)).json());

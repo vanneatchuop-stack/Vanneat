@@ -110,8 +110,8 @@ header { display: flex; justify-content: space-between; align-items: center; gap
   background: var(--vest); color: var(--on-vest); font-size: 12px; line-height: 20px; font-weight: 700; text-align: center;
 }
 #other-count:empty { display: none; }
-/* What to change, from the person who sent the report back. */
-#returned { margin-bottom: 8px; padding: 14px 16px; border-radius: 22px; background: var(--vest); color: var(--on-vest); font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+/* What to change, from the person who sent the report back, or that this is an English copy. */
+.about-this { margin-bottom: 8px; padding: 14px 16px; border-radius: 22px; background: var(--vest); color: var(--on-vest); font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
 .logos { display: flex; flex: 1; flex-wrap: wrap; gap: 8px; }
 #logos { display: contents; }
 #add-logo { background: none; box-shadow: inset 0 0 0 2px var(--line); }
@@ -445,14 +445,15 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
 #reports, .entries { list-style: none; margin: 0 0 12px; padding: 0; }
 #reports li, .entries li { margin-bottom: 8px; border-radius: 24px; background: var(--panel); }
 #reports summary span { display: block; overflow-wrap: anywhere; }
-#reports summary .number { display: inline-block; margin-bottom: 6px; padding: 2px 10px; border-radius: 12px; background: var(--soft); font-size: 13px; line-height: 20px; font-weight: 700; }
+#reports summary .number, #reports summary .copied { display: inline-block; margin: 0 4px 6px 0; padding: 2px 10px; border-radius: 12px; background: var(--soft); font-size: 13px; line-height: 20px; font-weight: 700; }
 #reports summary .name { font-size: 17px; font-weight: 700; }
 .about { color: var(--muted); font-size: 14px; font-weight: 400; }
 #reports summary .awaited:not(:empty) { margin-top: 4px; font-size: 14px; }
-#reports .actions { padding: 0 12px 12px; }
-#reports .actions button { background: var(--soft); }
+#reports .actions { display: flex; flex-wrap: wrap; padding: 0 12px 12px; }
+#reports .actions button { flex: 1 1 calc(50% - 4px); background: var(--soft); }
 #reports .actions .send { background: var(--vest); color: var(--on-vest); }
-#reports .actions .send:has(+ [hidden]) { grid-column: 1 / -1; }
+/* What is being done stays in sight, wherever the report is in the list. */
+#history-status:not(:empty) { position: sticky; top: calc(8px + var(--top)); z-index: 1; padding: 10px 16px; border-radius: 22px; background: var(--page); }
 /* Ticking reports instead of opening them: the whole card is the box. */
 #reports li { position: relative; }
 .tick-off { position: absolute; inset: 0; display: none; align-items: center; justify-content: flex-end; padding-right: 14px; border-radius: 24px; }
@@ -552,6 +553,8 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
 .message button + *, .pair { margin-top: 8px; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .pair .secondary { margin: 0; padding: 8px 10px; }
+.pair > [hidden] + *, .pair > :has(+ [hidden]) { grid-column: 1 / -1; }
+.pair:not(:has(> :not([hidden]))) { display: none; }
 .message #my-id {
   display: inline-block; margin: 20px 0 6px; padding: 8px 22px; border-radius: 28px; background: var(--vest); color: var(--on-vest);
   font-size: 24px; font-weight: 700; user-select: all; -webkit-user-select: all;

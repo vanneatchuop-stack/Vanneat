@@ -1,11 +1,15 @@
 import { DurableObject } from "cloudflare:workers";
+import { nextNumber } from "../shared/number.js";
+import { projectKey, scopeOf } from "../shared/project.js";
+import { clearPost, NEWER, TAKEN_BACK, YOU_TOOK_BACK } from "./posts.js";
 import { askForProject, remind } from "./reminders.js";
 
 const DAY = 24 * 60 * 60 * 1000;
 const MINUTE = 60 * 1000;
-// Cloudflare's free plan allows 50 outgoing calls at a time. A question takes two of them.
-const REMINDERS_AT_ONCE = 20;
-const QUESTIONS_AT_ONCE = 10;
+// Cloudflare's free plan allows 50 outgoing calls at a time. A question takes two of them, and so can an old message.
+const REMINDERS_AT_ONCE = 10;
+const QUESTIONS_AT_ONCE = 8;
+const POSTS_AT_ONCE = 11;
 const QUIET = 2500; // milliseconds without another photo before the bot asks what to do with them
 const PHOTOS_KEPT = 30 * DAY;
 const MAX_PHOTOS = 40; // in a report
@@ -26,7 +30,6 @@ export const directory = (env) => env.DIRECTORY.getByName("main");
 
 // One shared object that remembers the bot's owner, the people and groups the owner
 // added, which report numbers are taken and what was sent.
-// Numbers are counted per scope: a group, or one user's own chat.
 export class Directory extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -76,6 +79,13 @@ export class Directory extends DurableObject {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS returned (
       report_id TEXT PRIMARY KEY, name TEXT NOT NULL, note TEXT NOT NULL, group_id TEXT NOT NULL
     )`);
+    // The messages with each report. When one no longer counts, it is removed at due_at, or gets a note below its words.
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS posts (
+      chat_id TEXT NOT NULL, message_id INTEGER NOT NULL, report_id TEXT NOT NULL, words TEXT NOT NULL,
+      note TEXT, remove INTEGER NOT NULL DEFAULT 0, due_at INTEGER, PRIMARY KEY (chat_id, message_id)
+    )`);
+    this.sql.exec("CREATE INDEX IF NOT EXISTS posts_by_report ON posts (report_id)");
+    ctx.blockConcurrencyWhile(() => this.countProjects().catch((err) => console.error("projects not counted", err)));
   }
 
   async owner() {
@@ -211,6 +221,7 @@ export class Directory extends DurableObject {
         await this.store.delete(key);
       }
     }
+    this.sql.exec("DELETE FROM posts WHERE chat_id = ?", String(from)); // its messages have other ids now
     for (const table of ["reports", "projects", "checks", "returned"]) {
       this.sql.exec(
         `UPDATE ${table} SET group_id = trim(replace(',' || group_id || ',', ?, ?), ',') WHERE ${IN_GROUP}`,
@@ -279,6 +290,38 @@ export class Directory extends DurableObject {
     return owner === undefined || owner === reportId;
   }
 
+  // The number before the next free one, when this one is taken
+  async lastBefore(scope, number) {
+    for (;;) {
+      const next = nextNumber(number);
+      if (next === number || (await this.store.get(`number:${scope}:${next}`)) === undefined) return number;
+      number = next;
+    }
+  }
+
+  // The last number of everything that counts this user's reports, also of each project that they know: [scope, last]
+  async numbers(userId, groupIds) {
+    const names = this.sql.exec(
+      `SELECT name FROM projects UNION SELECT details ->> 'project' FROM reports WHERE user_id = ? ${groupIds.map(() => `OR ${IN_GROUP}`).join(" ")}`,
+      userId, ...groupIds,
+    ).toArray().map(({ name }) => name).filter(projectKey);
+    const scopes = [...names.map((name) => scopeOf(name)), ...groupIds.map((id) => scopeOf("", [id])), scopeOf("", [], userId)];
+    const found = await this.store.list({ prefix: "last:" });
+    return [...new Set(scopes)].map((scope) => [scope, found.get(`last:${scope}`)]).filter(([, last]) => last);
+  }
+
+  // Projects have their own numbers since the end of 2026. Once, this counts the reports from before, so that every
+  // project goes on from there.
+  async countProjects() {
+    if (await this.store.get("projectsCounted")) return;
+    const reports = this.sql.exec("SELECT id, number, details ->> 'project' AS project FROM reports WHERE number != '' ORDER BY sent_at").toArray();
+    const inOrder = (a, b) => a.number.localeCompare(b.number, "en", { numeric: true });
+    for (const { id, number, project } of reports.sort(inOrder)) {
+      if (projectKey(project)) await this.claim(scopeOf(project), number, id);
+    }
+    await this.store.put("projectsCounted", true);
+  }
+
   // ---- Sent reports ----
 
   async saveReport(r) {
@@ -294,6 +337,55 @@ export class Directory extends DurableObject {
     return this.sql.exec("SELECT * FROM reports WHERE id = ?", id).toArray().map(withGroups)[0] ?? null;
   }
 
+  // ---- The messages with a report ----
+
+  async addPost(id, { chat, message, words }) {
+    this.sql.exec("INSERT OR REPLACE INTO posts (chat_id, message_id, report_id, words) VALUES (?, ?, ?, ?)", String(chat), message, id, words);
+  }
+
+  // The chats where a report stands
+  async chatsWith(id) {
+    return this.sql.exec("SELECT DISTINCT chat_id FROM posts WHERE report_id = ?", id).toArray().map(({ chat_id }) => chat_id);
+  }
+
+  // A new version was sent: [{ chat, message, words }]. The earlier ones go from those chats, and get a note in all
+  // others. In groups they stay as they are while someone still has to sign the new one. (Ids of groups start with "-".)
+  async replacePosts(id, sent, isSigned) {
+    for (const { chat_id: chat, message_id: message, note, remove } of this.sql.exec("SELECT * FROM posts WHERE report_id = ?", id).toArray()) {
+      const here = sent.filter((post) => String(post.chat) === chat);
+      if (remove || here.some((post) => post.message === message)) continue;
+      if (!here.length && (note || (chat.startsWith("-") && !isSigned))) continue;
+      this.sql.exec(
+        "UPDATE posts SET note = ?, remove = ?, due_at = ? WHERE chat_id = ? AND message_id = ?", NEWER, here.length ? 1 : 0, Date.now(), chat, message,
+      );
+    }
+    for (const post of sent) await this.addPost(id, post);
+    await this.setNextAlarm();
+  }
+
+  // Its author takes a report back from everyone else, and keeps it. Resolves to whether it still stands in a chat.
+  async takeBack(id) {
+    const { user_id: author } = await this.report(id);
+    const [own, now] = [String(author), Date.now()];
+    this.sql.exec("UPDATE posts SET note = ?, due_at = ? WHERE report_id = ? AND chat_id = ?", YOU_TOOK_BACK, now, id, own);
+    this.sql.exec("UPDATE posts SET note = ?, remove = 1, due_at = ? WHERE report_id = ? AND chat_id != ?", TAKEN_BACK, now, id, own);
+    this.sql.exec("UPDATE reports SET group_id = '' WHERE id = ?", id);
+    await this.dropCheck(id);
+    const left = await this.clearPosts();
+    await this.setNextAlarm();
+    return left.some((post) => post.report_id === id && post.chat_id !== own);
+  }
+
+  // Resolves to the messages that are still there.
+  async clearPosts() {
+    const due = this.sql.exec("SELECT * FROM posts WHERE due_at <= ? ORDER BY remove DESC, due_at LIMIT ?", Date.now(), POSTS_AT_ONCE).toArray();
+    for (const { chat_id, message_id, remove } of due) { // before it is done, so that it is not done twice
+      this.sql.exec(`${remove ? "DELETE FROM posts" : "UPDATE posts SET due_at = NULL"} WHERE chat_id = ? AND message_id = ?`, chat_id, message_id);
+    }
+    const left = await Promise.all(due.map((post) => clearPost(this.env, post)));
+    return due.filter((_, i) => left[i]);
+  }
+
   // ---- Reports that wait for a signature ----
 
   async askCheck({ id, userId, name, messageId, groups, data, origin }) {
@@ -306,7 +398,9 @@ export class Directory extends DurableObject {
   }
 
   async setNextAlarm() {
-    const [{ next }] = this.sql.exec("SELECT min(due_at) AS next FROM (SELECT due_at FROM reminders UNION ALL SELECT due_at FROM questions)").toArray();
+    const [{ next }] = this.sql.exec(
+      "SELECT min(due_at) AS next FROM (SELECT due_at FROM reminders UNION ALL SELECT due_at FROM questions UNION ALL SELECT due_at FROM posts)",
+    ).toArray();
     if (next) await this.store.setAlarm(next);
   }
 
@@ -319,6 +413,7 @@ export class Directory extends DurableObject {
       if (check && report) await remind(this.env, check, report, origin);
     }
     await this.askQuestions();
+    await this.clearPosts();
     await this.setNextAlarm();
   }
 
@@ -366,7 +461,8 @@ export class Directory extends DurableObject {
 
   async lastTitle(userId, project) {
     const [report] = this.sql.exec(
-      "SELECT title FROM reports WHERE user_id = ? AND lower(details ->> 'project') = ? ORDER BY sent_at DESC LIMIT 1", userId, project.toLowerCase(),
+      `SELECT title FROM reports WHERE user_id = ? AND lower(details ->> 'project') = ? AND details ->> '$.copy' IS NULL
+       ORDER BY sent_at DESC LIMIT 1`, userId, project.toLowerCase(),
     ).toArray();
     return report?.title ?? "";
   }
@@ -436,7 +532,9 @@ export class Directory extends DurableObject {
       `SELECT id, user_id, group_id, sent_at, number, title, date, author, details ->> 'project' AS project,
          coalesce(json_array_length(details, '$.photos'), 0) AS photos,
          (SELECT name FROM checks WHERE report_id = reports.id) AS waiting,
-         (SELECT json_object('name', name, 'note', note) FROM returned WHERE report_id = reports.id) AS returned FROM reports
+         (SELECT json_object('name', name, 'note', note) FROM returned WHERE report_id = reports.id) AS returned,
+         EXISTS (SELECT 1 FROM posts WHERE report_id = reports.id AND chat_id != cast(reports.user_id AS TEXT)) AS elsewhere,
+         details ->> '$.copy' IS NOT NULL AS copy, title || author || details GLOB '*[\u1780-\u17ff]*' AS khmer FROM reports
        WHERE (user_id = ? ${groupIds.map(() => `OR ${IN_GROUP}`).join(" ")}) AND sent_at < ?
        ${words.map(() => `AND instr(${SEARCHED}, lower(?)) > 0`).join(" ")} ORDER BY sent_at DESC LIMIT ?`,
       userId, ...groupIds, before, ...words, limit,

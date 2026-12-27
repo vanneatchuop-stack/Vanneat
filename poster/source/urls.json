@@ -17,8 +17,8 @@
   "guide-paper": "/_blob/ca1e006f35790387d68b07d7f5e9414a",
   "guide-groups": "/_blob/0c64890292cb894e25997bfa04103af4",
   "guide-check": "/_blob/72c575fe00f1a8e79481821279cf236a",
-  "guide-history": "/_blob/46aba5146025e795553d4edd6da45d78",
-  "guide-join": "/_blob/6e40adb91d5db997fa5f203c76a2db94",
+  "guide-history": "/_blob/c1dfceaa3e1aad1296c88c53766a3a80",
+  "guide-join": "/_blob/f98659a5674fcad9f2851c7f66af47ad",
   "guide-request": "/_blob/3d5eb234cd0b012a2a35cceb6b232aa9",
   "guide-chat": "/_blob/f1f6b16c22955c026ec1e437df047c7f",
   "steps-project": "/_blob/5a6c7a225c91b605ff4eeb4b8018c47a",
@@ -26,10 +26,11 @@
   "steps-pdf": "/_blob/1feb1740712128546929d4caa52303e1",
   "steps-report": "/_blob/60ddd72abbb2687ab8623de4919020ed",
   "steps-photos": "/_blob/26d301e30bcdc66f57bc3a53526fdce7",
-  "steps-title": "/_blob/5a7f180e3a4a5c5ee22dcace8e9ed3ef",
-  "page-report": "/_blob/8b25f9c1254d548fad75e84133f1dab9",
-  "page-cover": "/_blob/3712ef2c28a2a536d3ad3cb7696eac27",
-  "page-two": "/_blob/8b231ee4a7631e2aa1bd5dc2b9fd3089",
-  "page-eight": "/_blob/8b64c2ea00797bcdf97b8e7f26697808",
-  "page-landscape": "/_blob/cc4f76c0e5c6de193fc21936d651b3cf"
+  "steps-title": "/_blob/df814715c279ca5bbeb9e321a3133ddb",
+  "page-report": "/_blob/5182e52e46457b6bb427b771fab89729",
+  "page-cover": "/_blob/e2c3c6225c201bda8c8d31e20a72d27e",
+  "page-two": "/_blob/5b840c069916a446ae07855977c76c80",
+  "page-eight": "/_blob/62b8a86a23525d115f6fe4f6c2a7f08e",
+  "page-landscape": "/_blob/5d231b1d9575c8498a6683bd04e616f2",
+  "page-english": "/_blob/9eaf822e96158ccd1f71086547fcd3e1"
 }

@@ -62,7 +62,7 @@ function showReports(more = false) {
     const found = await (await api("history", { before: more ? oldest : undefined, search: search.value.trim() })).json();
     if (!isLatest() || showsPhotos()) return null;
     if (!more) list.replaceChildren();
-    list.append(...found.reports.filter(({ id, photos }) => photos && id !== current).map(row));
+    list.append(...found.reports.filter(({ id, photos, isCopy }) => photos && !isCopy && id !== current).map(row));
     oldest = found.reports.at(-1)?.sentAt;
     $("earlier-older").hidden = !found.more;
     return list.children.length ? null : "noEarlier";

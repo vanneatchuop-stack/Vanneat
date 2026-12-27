@@ -52,6 +52,8 @@ async function picture(canvas, page) {
   canvas.width = Math.round(page.width * SCALE);
   canvas.height = Math.round(page.height * SCALE);
   const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#fff"; // the page ends within the last row, which would be grey
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.fontKerning = "none"; // as in the PDF
   ctx.textRendering = "optimizeSpeed"; // no joined letters such as fi
   for (const { name, args, edge } of page.steps) {

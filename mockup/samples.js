@@ -29,7 +29,8 @@ export const photos = [
   }),
 ];
 
-export const groups = [{ id: "-1", title: "Riverside site team", last: "RT-006" }, { id: "-2", title: "ក្រុមការងារ", last: "012" }];
+export const groups = [{ id: "-1", title: "Riverside site team" }, { id: "-2", title: "ក្រុមការងារ" }];
+export const numbers = [["project:riverside tower", "RT-006"], ["project:market street school", "012"]]; // the last one of each project
 
 // id, username, name and Telegram's number. Without a name, that person has not opened the bot yet.
 export const members = [[3, "dara_sample", "Dara Sample", 700000001], [2, "sokha_sample", "", null], [1, null, "សុខា", 700000003]];
@@ -47,6 +48,9 @@ export const reports = [
 ].map(({ daysAgo, ...report }, i) => ({
   id: `s${i}`, groups: ["-1"], mine: true, author: "Site supervisor", date: day(daysAgo), sentAt: Date.now() - daysAgo * 864e5, ...report,
 }));
+
+// What the AI makes of the Khmer in them
+export const english = { "វឌ្ឍនភាពការងារប្រចាំសប្តាហ៍": "Weekly work progress" };
 
 // The report on the screen, half done. Whatever a visitor changes is kept in their browser.
 export const keepsChanges = true;

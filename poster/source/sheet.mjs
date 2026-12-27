@@ -9,7 +9,7 @@ const FONT = `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?fam
 export const LINK = "https://t.me/PhotoReportbyCVN_Bot";
 
 // The same font from the app's own files, so that printing needs no internet.
-const FACES = [["khmer", "U+1780-17FF, U+19E0-19FF, U+200C-200D, U+25CC"], ["latin", "U+0000-00FF, U+2000-206F, U+2190-21FF"]].map(([file, letters]) => `@font-face {
+export const FACES = [["khmer", "U+1780-17FF, U+19E0-19FF, U+200C-200D, U+25CC"], ["latin", "U+0000-00FF, U+2000-206F, U+2190-21FF"]].map(([file, letters]) => `@font-face {
 font-family: "Kantumruy Pro"; font-weight: 100 700; unicode-range: ${letters};
 src: url(data:font/woff2;base64,${readFileSync(`${PROJECT}public/fonts/${file}.woff2`).toString("base64")}) format("woff2"); }`).join("\n");
 

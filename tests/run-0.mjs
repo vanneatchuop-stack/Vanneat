@@ -181,7 +181,7 @@ await page.locator('#groups label').first().click();
 await page.click('#facts summary');
 await page.fill('#number', 'N-1');
 await page.click('#facts summary');
-await env.dir.claim('group:-100', 'N-1', 'someone-else');
+await env.dir.claim('project:riverside tower', 'N-1', 'someone-else');
 await page.click('#submit');
 await drawn(page);
 await page.click('#send');

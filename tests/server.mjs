@@ -1,6 +1,6 @@
 import {pack,call,hook,login,sign,now,sent,state,env,ok,summary} from './common.mjs';
 const good=login(42),pdf='%PDF-1.7 x',rep=(o,l=good,b=pdf)=>{const[h,body]=pack({id:'r1',title:'T',date:'2026-12-25',...o},b);return call('/api/report',{'x-init-data':l,...h},body)};
-const setup=async(l=good)=>(await call('/api/setup',{'x-init-data':l})).json();
+const setup=async(l=good)=>(await call('/api/setup',{'x-init-data':l})).json(),lastOf=async(scope,l)=>new Map((await setup(l)).numbers).get(scope);
 let r,n,j,s;const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);const dm=(id,text)=>hook({message:{chat:{id,type:'private'},from:{id},text}});
 // before anyone owns the bot
 ok('locked until claimed',(await rep({})).status===403&&(await call('/api/setup',{'x-init-data':good})).status===403&&sent.length===0);
@@ -34,12 +34,12 @@ n=sent.length;r=await rep({groups:['-100'],number:'A-009',id:'g1'});j=await r.js
 n=sent.length;ok('stranger cannot post',(await rep({groups:['-100']},login(43))).status===403&&sent.length===n);ok('unknown group',(await rep({groups:['-999']})).status===410);
 state.members['-100'][44]='member';ok('in the group but not added: refused',(await rep({groups:['-100'],id:'nope'},login(44))).status===403);await env.dir.addMember(44,null);r=await rep({groups:['-100'],number:'A-009',id:'g2'},login(44));ok('number taken in group',r.status===409&&(await r.json()).last==='A-009'&&sent.length===n);
 ok('correction keeps its number',(await rep({groups:['-100'],number:'A-009',id:'g1'})).status===200);
-await rep({groups:['-100'],number:'A-010',id:'g3'});await rep({groups:['-100'],number:'A-009',id:'g1'});ok('correction does not turn the count back',(await setup()).groups[1].last==='A-010');
-ok('own count is separate',(await setup()).last==='001'&&(await setup(login(44))).last==='');ok('no number is fine',(await rep({id:'x'})).status===200);
+await rep({groups:['-100'],number:'A-010',id:'g3'});await rep({groups:['-100'],number:'A-009',id:'g1'});ok('correction does not turn the count back',await lastOf('group:-100')==='A-010');
+ok('own count is separate',await lastOf('user:42')==='001'&&await lastOf('user:44',login(44))===undefined);ok('no number is fine',(await rep({id:'x'})).status===200);
 state.fail=x=>x.chat_id==='-100';r=await rep({groups:['-100'],number:'A-011',id:'g4'});ok('group refuses, own chat still gets it',r.status===200&&eq((await r.json()).failed,['-100']));
 state.fail=()=>true;r=await rep({groups:['-100'],number:'A-012',id:'g5'});state.fail=null;ok('own chat refuses',r.status===502);ok('retry after failure',(await rep({groups:['-100'],number:'A-012',id:'g5'})).status===200);
 await hook({message:{chat:{id:-200,type:'group',title:'Alpha'},migrate_to_chat_id:-1002}});state.members['-1002']={42:'member'};await rep({groups:['-1002'],number:'5',id:'m'});s=await setup();ok('group upgrade',s.groups.length===2&&s.groups[0].id==='-1002');
-await hook({message:{chat:{id:-100,type:'group',title:'Site A'},migrate_to_chat_id:-1001}});state.members['-1001']={42:'member'};s=await setup();ok('upgrade keeps numbers',s.groups.find(g=>g.id==='-1001').last==='A-012'&&(await rep({groups:['-1001'],number:'A-010',id:'zz'})).status===409);
+await hook({message:{chat:{id:-100,type:'group',title:'Site A'},migrate_to_chat_id:-1001}});state.members['-1001']={42:'member'};ok('upgrade keeps numbers',await lastOf('group:-1001')==='A-012'&&(await rep({groups:['-1001'],number:'A-010',id:'zz'})).status===409);
 await member({id:-1001,type:'supergroup',title:'Site A'},'left');ok('removed from group',(await setup()).groups.length===1);
 // team rules
 state.members['-500']={43:'creator',45:'member'};await hook({my_chat_member:{chat:{id:-500,type:'group',title:'Theirs'},from:{id:43},new_chat_member:{status:'administrator'}}});
@@ -139,9 +139,9 @@ ok('removed',(await(await Q('/remove',{id},a)).json()).projects.every(p=>p.id!==
 {const own=await env.dir.owner(),me=login(9101,'Ann'),mate=login(9102,'Ben'),far=login(9103,'Cat'),near=login(9104,'Dan');for(const u of [9101,9102,9103,9104])await env.dir.addMember(u,null);
 const groups=async o=>{for(const g of await env.dir.groups())await env.dir.removeGroup(g.id);for(const id in o)await env.dir.setGroup(id,o[id])};await groups({'-21':'North','-22':'South','-23':'East','-2':'Near'});
 state.members={'-21':{9101:'member',9102:'member'},'-22':{9101:'member',9103:'member'},'-23':{9102:'member'},'-2':{9104:'member'}};
-const H=(p,b,l)=>call('/api/history'+p,{'x-init-data':l},JSON.stringify(b??{})),L=async(l,b)=>(await(await H('',b,l)).json()).reports,lasts=async()=>Object.fromEntries((await setup(me)).groups.map(g=>[g.title,g.last])),J=JSON.stringify;
+const H=(p,b,l)=>call('/api/history'+p,{'x-init-data':l},JSON.stringify(b??{})),L=async(l,b)=>(await(await H('',b,l)).json()).reports,lasts=async()=>Promise.all((await setup(me)).groups.map(async g=>[g.title,await lastOf(`group:${g.id}`,me)??''])).then(Object.fromEntries),J=JSON.stringify;
 n=sent.length;j=await(await rep({id:'a1',title:'Both',number:'N-1',groups:['-22','-21']},me)).json();let q=sent.slice(n);
-ok('posted in every ticked group',eq(j,{failed:[],last:'N-1'})&&q[0].chat==='9101'&&eq(q.slice(1).map(x=>x.chat_id).sort(),['-21','-22'])&&q[1].document===q[2].document&&q[2].caption==='Both\nN-1',J(j));
+ok('posted in every ticked group',eq(j,{failed:[],replaces:false,last:'N-1'})&&q[0].chat==='9101'&&eq(q.slice(1).map(x=>x.chat_id).sort(),['-21','-22'])&&q[1].document===q[2].document&&q[2].caption==='Both\nN-1',J(j));
 ok('the first one counts the numbers',eq(await lasts(),{North:'',South:'N-1'}),J(await lasts()));
 ok('each team sees it, and only the names of their own groups',eq((await L(me))[0].groups,['South','North'])&&eq((await L(mate))[0].groups,['North'])&&eq((await L(far))[0].groups,['South']));ok('a group with a similar id does not',(await L(near)).length===0&&(await H('/details',{id:'a1'},near)).status===404);
 ok('opens with the groups in their order',eq((await(await H('/details',{id:'a1'},me)).json()).groups,['-22','-21'])&&eq((await(await H('/details',{id:'a1'},mate)).json()).groups,['-21']));

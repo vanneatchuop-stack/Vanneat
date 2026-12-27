@@ -10,7 +10,7 @@ import { chromium } from "playwright-core";
 const PROJECT = fileURLToPath(new URL("../../", import.meta.url));
 const TYPES = { html: "text/html", css: "text/css", js: "text/javascript" };
 
-// use(open) gets open(language), which returns the page. Everything is cleared away afterwards.
+// use(open) gets open(language, size), which returns the page. Everything is cleared away afterwards.
 export async function withPhone(use) {
   const folder = mkdtempSync(`${tmpdir()}/photo-report-`);
   execFileSync("python3", [`${PROJECT}mockup/build.py`, folder, `${PROJECT}poster/source/samples.js`]);
@@ -21,9 +21,9 @@ export async function withPhone(use) {
   }).listen(0);
   const browser = await chromium.launch({ channel: "chrome" });
   try {
-    await use(async (language) => {
+    await use(async (language, { width = 390, height = 800, scale = 4 } = {}) => {
       const context = await browser.newContext({
-        viewport: { width: 390, height: 800 }, deviceScaleFactor: 4, isMobile: true, hasTouch: true, colorScheme: "light",
+        viewport: { width, height }, deviceScaleFactor: scale, isMobile: true, hasTouch: true, colorScheme: "light",
       });
       const page = await context.newPage();
       page.setDefaultTimeout(15000);

@@ -1,10 +1,12 @@
 import { fileName } from "../shared/file-name.js";
+import { projectKey, scopeOf } from "../shared/project.js";
 import { suggestCaption } from "./caption.js";
-import { askToSign, canReach, checkedReport, withdraw } from "./checks.js";
+import { askToSign, canReach, checkedReport } from "./checks.js";
 import { directory } from "./directory.js";
-import { BOOK, sendGuide, STEPS } from "./guide.js";
+import { BOOK, sendFilm, sendGuide, STEPS } from "./guide.js";
 import { collect, forget, imageIn, inbox } from "./inbox.js";
 import { botName, captionOf, fullName, pdfFile, post, storedPdf, telegram } from "./telegram.js";
+import { translate } from "./translate.js";
 import { readUpload } from "./upload.js";
 
 export { Directory } from "./directory.js";
@@ -28,10 +30,12 @@ export default {
       }
       if (!(await mayUse(env, user))) return new Response("This bot is for team members only.", { status: 403 });
       if (pathname === "/api/caption") return suggestCaption(request, env);
+      if (pathname === "/api/translate") return translate(request, env);
       if (pathname === "/api/place") return placeName(request);
       if (pathname === "/api/team") return Response.json({ team: await directory(env).team(user.id) });
       if (pathname.startsWith("/api/inbox")) return inbox(request, env, user, pathname);
       if (pathname.startsWith("/api/check/")) return checkedReport(request, env, ctx, user, pathname);
+      if (pathname === "/api/history/takeback") return takeBack(request, env, user);
       const access = { owner: await isOwner(env, user), groups: await groupsOf(env, user) };
       if (pathname === "/api/setup") return setup(env, user, access);
       if (pathname.startsWith("/api/members") && access.owner) return members(request, env, pathname);
@@ -93,7 +97,7 @@ async function greet(env, message, origin) {
   }
   // Someone who starts sees how to make a report in three steps, and someone who asks for help sees everything.
   const [, command] = /^\/(start|help)\b/.exec(text ?? "") ?? [];
-  if (command === "start") await sendGuide(env, chat.id, STEPS, `${reply}\n\n${SEND_PHOTOS}`, appButtons(origin, true), origin);
+  if (command === "start") await sendFilm(env, chat.id, `${reply}\n\n${SEND_PHOTOS}`, appButtons(origin, true), origin);
   else if (command === "help") {
     await sendGuide(env, chat.id, STEPS, "A report in three steps\nរបាយការណ៍ក្នុង ៣ ជំហាន", appButtons(origin), origin);
     await sendGuide(env, chat.id, BOOK, EVERYTHING, appButtons(origin), origin);
@@ -247,15 +251,11 @@ function readMember(text) {
 // What the app needs when it opens: the user's groups and the last report numbers.
 async function setup(env, user, { owner, groups }) {
   if (owner) await directory(env).nameOwner(fullName(user));
-  const counted = await Promise.all(groups.map(async (group) => ({
-    ...group,
-    last: await directory(env).last(`group:${group.id}`),
-  })));
   return Response.json({
     bot: await botName(env),
     owner,
-    last: await directory(env).last(`user:${user.id}`),
-    groups: counted.sort((a, b) => a.title.localeCompare(b.title)),
+    groups: groups.sort((a, b) => a.title.localeCompare(b.title)),
+    numbers: await directory(env).numbers(user.id, groups.map((g) => g.id)),
   });
 }
 
@@ -277,7 +277,7 @@ async function members(request, env, pathname) {
 // Telegram only allows this for someone who has already pressed Start.
 async function welcome(env, userId, origin) {
   const text = "You can now make photo reports. Tap the button to start.\nឥឡូវនេះអ្នកអាចបង្កើតរបាយការណ៍រូបថតបានហើយ។ សូមចុចប៊ូតុងដើម្បីចាប់ផ្តើម។";
-  await sendGuide(env, userId, STEPS, `${text}\n\n${SEND_PHOTOS}`, appButtons(origin, true), origin).catch(() => {});
+  await sendFilm(env, userId, `${text}\n\n${SEND_PHOTOS}`, appButtons(origin, true), origin).catch(() => {});
 }
 
 // The team's saved projects: lists them, returns one to fill in a report with, saves or removes one.
@@ -359,7 +359,7 @@ async function report(request, env, user, access) {
   const { pdf } = upload;
   const info = readInfo(upload.info);
   if (!info) return new Response("That is not a report.", { status: 400 });
-  const { id, project, number, title, date, author, groups, suffix, details, check } = info;
+  const { id, copyOf, project, number, title, date, author, groups, suffix, details, check } = info; // copyOf is for an English copy
   if (!groups.every((group) => access.groups.some((g) => g.id === group))) {
     return new Response("You are not in one of the groups.", { status: 410 });
   }
@@ -371,9 +371,12 @@ async function report(request, env, user, access) {
   if (check && (!checker || checker.userId === user.id || !(await canReach(env, checker.userId)))) {
     return new Response("The bot cannot write to the person who checks the report.", { status: 424 });
   }
-  const scope = groups.length ? `group:${groups[0]}` : `user:${user.id}`;
-  if (number && !(await directory(env).claim(scope, number, id))) {
-    return Response.json({ last: await directory(env).last(scope) }, { status: 409 });
+  const scope = scopeOf(project, groups, user.id);
+  // A corrected report can keep its number, and an English copy has the one of its original.
+  const original = copyOf && (await visibleReport(env, user, access, copyOf));
+  const isCorrected = projectKey(project) && earlier?.number === number && projectKey(JSON.parse(earlier.details).project) === projectKey(project);
+  if (number && !isCorrected && original?.number !== number && !(await directory(env).claim(scope, number, id))) {
+    return Response.json({ last: await directory(env).lastBefore(scope, number) }, { status: 409 });
   }
 
   const words = captionOf(title, project, number);
@@ -381,14 +384,17 @@ async function report(request, env, user, access) {
   form.set("chat_id", String(user.id));
   form.set("document", pdfFile(pdf), fileName(info, suffix));
   form.set("caption", checker ? `${words}\n\nWaiting for ${checker.name} to sign.\nរង់ចាំ ${checker.name} ចុះហត្ថលេខា។` : words);
-  let fileId;
+  let own;
   try {
-    fileId = (await telegram(env, "sendDocument", form)).document.file_id;
+    own = await telegram(env, "sendDocument", form);
   } catch (err) {
     console.error("send failed", err);
     return new Response("Telegram did not accept the report. Send /start to the bot, then try again.", { status: 502 });
   }
 
+  const fileId = own.document.file_id;
+  const sent = [{ chat: user.id, message: own.message_id, words }];
+  const earlierIn = await directory(env).chatsWith(id);
   let asked;
   let posted = [];
   if (checker) {
@@ -396,23 +402,32 @@ async function report(request, env, user, access) {
       const { origin } = new URL(request.url);
       const messageId = await askToSign(env, checker.userId, fileId, words, fullName(user), id, origin);
       asked = { id, userId: checker.userId, name: checker.name, messageId, groups, data: JSON.stringify({ ...check.data, suffix }), origin };
+      sent.push({ chat: checker.userId, message: messageId, words });
     } catch (err) {
       console.error("checker not asked", err);
       return new Response("The bot cannot write to the person who checks the report.", { status: 424 });
     }
-  } else posted = await post(env, groups, fileId, words);
+  } else {
+    const inGroups = await post(env, groups, fileId, words, earlierIn);
+    posted = inGroups.map(({ chat }) => chat);
+    sent.push(...inGroups);
+  }
   try {
-    await withdraw(env, id);
     await directory(env).saveReport({
       id, userId: user.id, number, title, date, fileId, details,
       groups: posted, // a team only sees what was really posted
       author: author || user.first_name || "",
     });
     if (asked) await directory(env).askCheck(asked);
+    else await directory(env).dropCheck(id);
+    await directory(env).replacePosts(id, sent, !asked);
   } catch (err) {
     console.error("history not saved", err); // the report itself has been sent
   }
-  return Response.json({ failed: asked ? [] : groups.filter((group) => !posted.includes(group)), last: await directory(env).last(scope) });
+  return Response.json({
+    failed: asked ? [] : groups.filter((group) => !posted.includes(group)),
+    replaces: !asked && earlierIn.length > 0, last: await directory(env).last(scope),
+  });
 }
 
 function readInfo(info) {
@@ -420,7 +435,7 @@ function readInfo(info) {
   if (!text("id", 64)) return null;
   const project = text("project", 100);
   return {
-    id: text("id", 64), project, number: text("number", 40), title: text("title", 200), date: text("date", 10),
+    id: text("id", 64), copyOf: String(info.details?.copy?.of ?? ""), project, number: text("number", 40), title: text("title", 200), date: text("date", 10),
     author: text("author", 80), groups: readGroups(info.groups), suffix: text("suffix", 40),
     details: JSON.stringify({ ...info.details, project }),
     check: info.check ? { who: Number(info.check.who), data: info.check.data } : null,
@@ -443,20 +458,34 @@ async function history(request, env, user, { groups }) {
       id: r.id, project: r.project ?? "", number: r.number, title: r.title, date: r.date, author: r.author, sentAt: r.sent_at,
       groups: r.groups.map((id) => titles.get(id)).filter(Boolean), mine: r.user_id === user.id, photos: r.photos,
       waiting: r.waiting ?? "", returned: r.returned ? JSON.parse(r.returned) : undefined, // { name, note }
+      canTakeBack: r.user_id === user.id && Boolean(r.elsewhere) && !r.returned, isCopy: Boolean(r.copy), hasKhmer: Boolean(r.khmer),
     })),
   });
+}
+
+// A report that this user may see: their own, or one in a group of theirs. It then has only those groups.
+async function visibleReport(env, user, access, id) {
+  const found = id ? await directory(env).report(String(id)) : null;
+  const groups = found?.groups.filter((group) => access.groups.some((g) => g.id === group));
+  return found && (found.user_id === user.id || groups.length) ? { ...found, groups } : null;
+}
+
+// The author takes a report back that the bot has sent to others. Says whether it still stands there, with a note,
+// because Telegram lets a bot remove messages only for two days.
+async function takeBack(request, env, user) {
+  const { id } = await request.json().catch(() => ({}));
+  const found = id ? await directory(env).report(String(id)) : null;
+  if (found?.user_id !== user.id) return new Response("Report not found.", { status: 404 });
+  return Response.json({ left: await directory(env).takeBack(found.id) });
 }
 
 // Sends one earlier report to the user's chat again, prepares it for someone else, or returns
 // what the app needs to open it.
 async function pastReport(request, env, user, access, pathname) {
   const { id } = await request.json().catch(() => ({}));
-  const found = id ? await directory(env).report(String(id)) : null;
-  const groups = found?.groups.filter((group) => access.groups.some((g) => g.id === group));
-  if (!found || (found.user_id !== user.id && !groups.length)) {
-    return new Response("Report not found.", { status: 404 });
-  }
-  const { number, title, date, author, file_id } = found;
+  const found = await visibleReport(env, user, access, id);
+  if (!found) return new Response("Report not found.", { status: 404 });
+  const { number, title, date, author, groups, file_id } = found;
   const details = JSON.parse(found.details);
   const message = captionOf(title, details.project, number);
   if (pathname === "/api/history/details") {
@@ -471,7 +500,8 @@ async function pastReport(request, env, user, access, pathname) {
   if (pathname === "/api/history/pdf") return storedPdf(env, file_id);
   try {
     if (pathname === "/api/history/send") {
-      await telegram(env, "sendDocument", { chat_id: user.id, document: file_id, caption: message });
+      const { message_id } = await telegram(env, "sendDocument", { chat_id: user.id, document: file_id, caption: message });
+      await directory(env).addPost(found.id, { chat: user.id, message: message_id, words: message });
       return new Response("ok");
     }
     // Telegram keeps the message for a moment. The app then opens Telegram's own list of

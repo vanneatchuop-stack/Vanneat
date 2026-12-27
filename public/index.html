@@ -62,7 +62,8 @@
     <button id="open-members" type="button" data-label="members" hidden><svg><use href="#i-people"/></svg></button>
   </div>
 
-  <p id="returned" hidden></p>
+  <p id="returned" class="about-this" hidden></p>
+  <p id="copy-note" class="about-this" data-t="copyNote" hidden></p>
 
   <div class="fields">
     <label class="field wide"><span data-t="title"></span>
@@ -427,7 +428,10 @@
   <p id="sent-note"></p>
   <button id="close" class="primary leave" type="button" data-t="back"></button>
   <button id="again" class="secondary" type="button" data-t="another"></button>
-  <button id="share" class="secondary" type="button" data-t="share"></button>
+  <div class="pair">
+    <button id="share" class="secondary" type="button" data-t="share"></button>
+    <button id="english" class="secondary" type="button" data-t="englishCopy"></button>
+  </div>
   <div class="pair">
     <button id="edit-report" class="secondary" type="button" data-t="editReport"></button>
     <button id="done-history" class="secondary" type="button" data-t="history"></button>
@@ -540,12 +544,14 @@
 
 <template id="report-row">
   <li><details name="report">
-    <summary><span class="number"></span><span class="name"></span><span class="about"></span><span class="awaited"></span></summary>
+    <summary><span class="number"></span><span class="copied">EN</span><span class="name"></span><span class="about"></span><span class="awaited"></span></summary>
     <div class="actions">
       <button class="send" type="button" data-t="sendToMe"></button>
       <button class="share" type="button" data-t="share"></button>
       <button class="copy" type="button" data-t="copy"></button>
       <button class="edit" type="button" data-t="editSent"></button>
+      <button class="english" type="button" data-t="englishCopy"></button>
+      <button class="take-back danger" type="button" data-t="takeBack"></button>
     </div>
   </details><label class="tick-off"><input type="checkbox"></label></li>
 </template>

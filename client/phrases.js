@@ -1,4 +1,4 @@
-import { getLanguage, setText, t, translate } from "./i18n.js";
+import { setText, t, translate } from "./i18n.js";
 
 // Common captions for any kind of photo report, so that most photos need no typing.
 // Each is [English, Khmer].
@@ -24,7 +24,7 @@ const MAX_OWN = 40;
 
 const $ = (id) => document.getElementById(id);
 const page = $("phrases");
-let current; // { text, own, onText(text), onOwn(own) }
+let current; // { text, own, language, onText(text), onOwn(own) }
 
 // ---- Phrases in a caption: "Front view. Work finished" ----
 
@@ -40,7 +40,7 @@ function add(text, phrase) {
   if (/\n[^\S\n]*$/.test(text)) return text + phrase;
   const start = text.trimEnd();
   if (/[.,:;!?។]$/.test(start)) return `${start} ${phrase}`;
-  return `${start}${getLanguage() === "km" ? "។" : "."} ${phrase}`;
+  return `${start}${current.language === "km" ? "។" : "."} ${phrase}`;
 }
 
 function remove(text, { index, 0: found }) {
@@ -62,8 +62,8 @@ function show() {
   $("phrases-text").textContent = current.text.trim() || t("caption");
   $("phrases-text").classList.toggle("empty", !current.text.trim());
   $("phrases-text").scrollTop = $("phrases-text").scrollHeight; // phrases are added at the end
-  const language = getLanguage() === "km" ? 1 : 0;
-  const groups = Object.entries(PHRASES).map(([name, list]) => [name, list.map((phrase) => phrase[language])]);
+  const place = current.language === "km" ? 1 : 0;
+  const groups = Object.entries(PHRASES).map(([name, list]) => [name, list.map((phrase) => phrase[place])]);
   if (current.own.length) groups.unshift(["ownPhrases", current.own]);
   $("phrase-groups").replaceChildren(...groups.map(([name, list]) => {
     const group = $("phrase-group").content.firstElementChild.cloneNode(true);

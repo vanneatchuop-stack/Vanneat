@@ -9,7 +9,11 @@ import north from "../../mockup/site-photos/north.png";
 import signature from "../../mockup/signature.js";
 
 const km = location.search === "?km";
-const say = (en, kh) => (km ? kh : en);
+export const english = {}; // what the AI makes of the Khmer words
+const say = (en, kh) => {
+  english[kh] = en;
+  return km ? kh : en;
+};
 const photo = (jpeg, caption, taken, more) => ({ jpeg, caption, taken, place: { lat: 11.5564, lon: 104.9282 }, marks: [], ...more });
 const label = (color, text, points) => ({ tool: "text", color, text, lines: [text], points });
 
@@ -26,14 +30,15 @@ export const photos = [
   photo(building, say("Building", "តួអគារ"), "2026-12-25T08:05"), // and after
 ];
 
-export const groups = [{ id: "-1", title: say("Site team", "ក្រុមការងារ"), last: "000" }];
+export const groups = [{ id: "-1", title: say("Site team", "ក្រុមការងារ") }];
+export const numbers = [["project:market street school", "011"]]; // the last one of each project that has reports
 export const members = [[2, "dara_sample", say("Dara", "ដារ៉ា"), 700000001], [1, null, say("Sophea", "សុភា"), 700000003]];
 export const projects = [
   { id: 1, name: "Riverside Tower", location: say("Phnom Penh", "ភ្នំពេញ"), groups: ["-1"], logos: [tower, north] },
   { id: 2, name: "Market Street School", location: say("Phnom Penh", "ភ្នំពេញ"), groups: ["-1"], logos: [north] },
 ];
 export const reports = [ // sent earlier. photos are positions in the list above.
-  { id: "s1", number: "", project: "Market Street School", title: say("Brickwork", "រៀបឥដ្ឋ"), date: "2026-12-24", photos: [1], mine: true, groups: [] },
+  { id: "s1", number: "", project: "Market Street School", title: say("Brickwork", "រៀបឥដ្ឋ"), date: "2026-12-24", photos: [1], mine: true },
   { id: "s2", number: "011", project: "Market Street School", title: say("Foundation", "គ្រឹះអគារ"), date: "2026-12-22", photos: [2, 0], mine: false },
 ].map((r) => ({ groups: ["-1"], location: "", author: r.mine ? say("Sokha", "សុខា") : say("Dara", "ដារ៉ា"), sentAt: Date.parse(`${r.date}T16:00`), ...r }));
 

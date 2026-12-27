@@ -1,12 +1,15 @@
 import { fileName } from "../shared/file-name.js";
+import { nextNumber } from "../shared/number.js";
+import { scopeOf } from "../shared/project.js";
 import { api, sendPdf } from "./api.js";
 import { showProgress } from "./busy.js";
 import { openCrop } from "./crop.js";
 import { describeAll } from "./describe.js";
-import { dropOther, keepOther, loadDraft, loadOther, saveDraft } from "./draft.js";
+import { dropOther, keepOther, loadDraft, loadNames, loadOther, saveDraft, saveNames } from "./draft.js";
 import { loadDrafts, othersThan, setUpDrafts, showHowMany } from "./drafts.js";
 import { addPicture, addText, openDrawing } from "./draw.js";
 import { leaveEarlier, openEarlier, setUpEarlier } from "./earlier.js";
+import { hasKhmer, isKhmer, toEnglish } from "./english.js";
 import { setUpFolds, showLine } from "./fold.js";
 import { growAll } from "./grow.js";
 import { isPicking, loadHistory, pick, setUpHistory } from "./history.js";
@@ -51,10 +54,12 @@ let logos = []; // PNGs
 let signatures = {}; // { author, checker }, each { strokes, words, at }: what was signed, and when
 let asked = null; // { id, name } of the person who signs as checker on their own phone, in Telegram's words
 let returned = null; // { name, note } of the person who sent the report back instead of signing it
+let copy = null; // { of, names, usual } of an English copy: the id of its original, the names there, and the form as it was before
 let coverCard = null; // the card of the photo chosen for the cover page; without one it is the first
 let phrases = []; // the user's own quick captions
 let groups = []; // { id, title } of each group that also gets the report, in the order they were ticked
-let directory = null; // { bot, owner, last, groups: [{ id, title, last }] }, once the server has answered
+let directory = null; // { bot, owner, groups: [{ id, title }] }, once the server has answered
+let lastNumbers = new Map(); // the last number of each project and group, and of the user's own chat, as scopeOf calls them
 
 // ---- Messages ----
 
@@ -134,7 +139,7 @@ function headingsNow() {
 // Everything on the screen, for fillForm
 const draftNow = () => ({
   language: getLanguage(),
-  sent, reportId, numberFixed, logos, signatures, asked, returned, groups, other: $("other").checked, cover: coverIndex(),
+  sent, reportId, numberFixed, logos, signatures, asked, returned, copy, groups, other: $("other").checked, cover: coverIndex(),
   stamp: $("stamp").checked, sign: $("sign").checked,
   paper: choice("paper"), perPage: choice("per-page"), suffix: $("suffix").value, phrases,
   ...Object.fromEntries(Object.entries(fields).map(([k, el]) => [k, el.value])),
@@ -156,6 +161,7 @@ function refresh() {
   const count = cards().length;
   cards().forEach(refreshCard);
   showReturned();
+  $("copy-note").hidden = !copy;
   showFolds();
   showSignatures();
   showCover();
@@ -208,8 +214,13 @@ function clearList() {
   list.replaceChildren();
 }
 
-// Everything else, such as the project, location and logos, usually stays the same from one report to the next.
+// What belongs to the user, not to the report, stays as it is now.
+const withOwn = (draft) => ({ ...draft, phrases, signatures: { ...draft.signatures, author: signatures.author ?? draft.signatures.author } });
+
+// Everything else, such as the project, location and logos, usually stays the same from one report to the next. After
+// an English copy, it is as it was before.
 function startOver() {
+  if (copy) fillForm(withOwn(copy.usual));
   clearList();
   signatures.checker = undefined;
   returned = null;
@@ -232,6 +243,7 @@ const groupsWith = (ids) => ids.map((id) => directory?.groups.find((g) => g.id =
 async function loadDirectory() {
   try {
     directory = await (await api("setup")).json();
+    lastNumbers = new Map(directory.numbers);
   } catch (err) {
     if (err.status === 403) show($("private"));
     console.warn("groups not loaded", err); // the app still works without them
@@ -288,20 +300,16 @@ function showDestination() {
 }
 $("other").addEventListener("input", showDestination);
 
-// "TOWER-009" is followed by "TOWER-010".
-const nextNumber = (last) =>
-  last ? last.replace(/\d+(?=\D*$)/, (n) => String(Number(n) + 1).padStart(n.length, "0")) : "001";
-
-// Numbers run on per group, or per person for reports that go to no group. With several
-// groups, the one that was ticked first counts.
-const counter = () => (groups.length ? groupsWith([groups[0].id])[0] : directory);
+// What counts the number of this report. With several groups, that is the one that was ticked first.
+const scope = () => scopeOf(fields.project.value, groups.map(({ id }) => id), tg.initDataUnsafe.user?.id);
 
 function suggestNumber() {
-  if (!numberFixed && !made && counter()) fields.number.value = nextNumber(counter().last);
+  if (!numberFixed && !made && directory) fields.number.value = nextNumber(lastNumbers.get(scope()));
   showFolds();
 }
 
 fields.number.addEventListener("input", () => { numberFixed = true; });
+fields.project.addEventListener("input", suggestNumber);
 $("add-group").addEventListener("click", () => {
   tg.openTelegramLink(`https://t.me/${directory.bot}?startgroup=true`);
 });
@@ -369,10 +377,10 @@ function setAsked(person) {
 // The name can be written in another way, but without one there is nobody to ask.
 fields.checker.addEventListener("input", () => { if (!fields.checker.value.trim()) setAsked(null); });
 
-// What a signature stands for. The author has one for all reports, under the same name. The checker
-// signs this report as it is now.
+// What a signature stands for. The author has one for all reports, under the same name, also if an English copy
+// writes it in other letters. The checker signs this report as it is now.
 function wordsToSign(signer) {
-  if (signer === "author") return fields.author.value.trim();
+  if (signer === "author") return copy ? copy.names.author : fields.author.value.trim();
   const { number, ...signed } = fields;
   return JSON.stringify([
     Object.values(signed).map((el) => el.value.trim()), $("stamp").checked, headingsNow(),
@@ -636,6 +644,7 @@ function pickPhrases(card) {
   openPhrases({
     number: cards().indexOf(card) + 1,
     text: wordsOf(card).value,
+    language: reportLanguage(),
     own: phrases,
     onText(text) {
       wordsOf(card).value = text;
@@ -729,7 +738,7 @@ async function describe(wanted = withoutCaption()) {
   sayHowFar();
   try {
     await describeAll(jpegs, {
-      language: getLanguage(), signal: stop.signal,
+      language: reportLanguage(), signal: stop.signal,
       onStart: (i) => wanted[i].classList.add("writing"),
       onDone(i, text) {
         wanted[i].classList.remove("writing");
@@ -938,8 +947,7 @@ async function openOther(id) {
   if (!draft) return setText($("drafts-status"), "didNotWork");
   if (!(await makeRoom())) return;
   setLanguage(draft.language);
-  // What belongs to the user, not to the report, stays as it is now.
-  fillForm({ ...draft, phrases, signatures: { ...draft.signatures, author: signatures.author ?? draft.signatures.author } });
+  fillForm(withOwn(draft));
   if (directory) checkGroups();
   if (await save()) await dropOther(id);
   show(form);
@@ -972,21 +980,27 @@ const leavePage = () => show(sent ? $("done") : form);
 
 const confirmed = (key, ...args) => new Promise((resolve) => tg.showConfirm(t(key, ...args), resolve));
 
+// Goes on with a sent report if it has changes that were not sent yet. Resolves to whether it has any.
+async function goOn(id) {
+  const isOpen = id === reportId && !sent && started();
+  const isKept = !isOpen && (await othersThan(reportId)).some((other) => other.id === id);
+  if (isKept) await openOther(id);
+  if (isOpen || isKept) show(form);
+  return isOpen || isKept;
+}
+
 // Fills the form from a sent report, either to correct it or as the start of a new one. message says what to do next.
 async function openReport(report, asNew, message) {
-  // Changes to this report that were not sent yet are not lost.
-  const changedNow = report.id === reportId && !sent && started();
-  const changedBefore = !changedNow && (await othersThan(reportId)).some(({ id }) => id === report.id);
-  if (!asNew && (changedNow || changedBefore)) {
-    if (changedBefore) await openOther(report.id);
+  if (!asNew && (await goOn(report.id))) {
     returned = report.returned ?? null;
     refresh();
     await save();
-    return show(form);
+    return;
   }
   const room = await makeRoom();
   if (!room) return;
   await startOver();
+  const usual = draftNow();
   fields.title.value = report.title;
   fields.project.value = report.project ?? "";
   fields.location.value = report.location ?? "";
@@ -1009,7 +1023,13 @@ async function openReport(report, asNew, message) {
     groups = groupsWith(report.groups);
     showGroups();
     returned = report.returned ?? null;
+    copy = report.copy ? { ...report.copy, usual } : null;
+    if (copy && report.logos) {
+      logos = report.logos;
+      showLogos();
+    }
   }
+  suggestNumber();
   changed();
   await save();
   show(form);
@@ -1037,10 +1057,56 @@ async function correct(id) {
 }
 
 const refused = () => show($("private"));
-setUpHistory({ open: openReport, refused, onPick: () => showBackButton(), maxPhotos: MAX_PHOTOS });
+setUpHistory({
+  open: openReport, makeEnglish, confirmed, refused, onPick: () => showBackButton(), maxPhotos: MAX_PHOTOS,
+  tookBack(id, message) {
+    if (id === reportId) setText($("sent-note"), message);
+  },
+});
 $("open-history").addEventListener("click", openHistory);
 $("done-history").addEventListener("click", openHistory);
 $("history-back").addEventListener("click", leavePage);
+
+// ---- English copy ----
+
+// Translates a sent report with AI and opens the copy, which has the same number. It goes to nobody else until the
+// user ticks a group. A copy that is not sent yet is opened again instead. onStep(i, n) says how far the AI is.
+async function makeEnglish(id, load, onStep) {
+  const copyId = `${id}-en-${tg.initDataUnsafe.user.id}`;
+  if (await goOn(copyId)) return;
+  const original = await load();
+  const { report, missed } = await toEnglish(original, await loadNames(), onStep);
+  const { project, location, author, checker } = original;
+  await openReport({
+    ...report, id: copyId, copy: { of: id, names: { project, location, author, checker } }, groups: [], asked: undefined, returned: undefined,
+  }, false);
+  if (missed) sayError("notTranslated", missed);
+}
+
+// The names in a copy are used again in the next one, as the user wrote them.
+async function keepNames() {
+  const names = new Map(await loadNames());
+  for (const [field, khmer] of Object.entries(copy.names)) {
+    const english = fields[field].value.trim();
+    if (isKhmer(khmer) && english && !isKhmer(english)) names.set(khmer, english);
+  }
+  await saveNames([...names]);
+}
+
+$("english").addEventListener("click", async () => {
+  const [page, button] = [$("done"), $("english")];
+  page.inert = true;
+  setText(button, "loading");
+  try {
+    await makeEnglish(reportId, async () => reportNow(), (i, n) => setText(button, "translating", i, n));
+  } catch (err) {
+    console.error(err);
+    if (err.status === 403) refused();
+    else tg.showAlert(t({ 401: "error401", 429: "aiUsedUp" }[err.status] ?? "didNotWork"));
+  }
+  page.inert = false;
+  setText(button, "englishCopy");
+});
 
 // ---- Saved projects ----
 
@@ -1101,6 +1167,7 @@ async function fromChat(projectId) {
       await startOver();
       if (project) useProject(project);
       else if (projectId === 0) fields.project.value = fields.location.value = "";
+      suggestNumber();
       fields.title.value = title || t("heading");
       changed();
       show(form);
@@ -1153,12 +1220,15 @@ $("members-back").addEventListener("click", leavePage);
 
 // ---- Report ----
 
+// An English copy stays English, whatever the app speaks.
+const reportLanguage = () => (copy ? "en" : getLanguage());
+
 // Everything that is in the PDF
 function reportNow() {
   const { summary, ...values } = Object.fromEntries(Object.entries(fields).map(([name, el]) => [name, el.value.trim()]));
   const [author, checker] = Object.keys(ROLES).map(signatureOf);
   return {
-    language: getLanguage(), ...values, overview: summary, sign: $("sign").checked, stamp: $("stamp").checked,
+    language: reportLanguage(), ...values, overview: summary, sign: $("sign").checked, stamp: $("stamp").checked,
     paper: choice("paper"), perPage: choice("per-page"), suffix: $("suffix").value.trim(), logos, photos: cards().map(photoOf), headings: headingsNow(), cover: coverIndex(),
     // The author signs every report anew by making it.
     signatures: {
@@ -1223,7 +1293,8 @@ async function makeReport() {
     // What the history needs to open this report again; the photos are in the PDF.
     // The summary is saved as overview, because older reports have another kind of summary.
     details: {
-      location, overview, checker, sign, stamp, paper, perPage, headings, cover, asked: person ?? undefined,
+      location, overview, checker, sign, stamp, paper, perPage, headings, cover, asked: person ?? undefined, logos: logos.length,
+      copy: copy ? { of: copy.of, names: copy.names } : undefined,
       photos: report.photos.map(({ caption, taken, place, pair, marks = [] }) => {
         const words = { caption, pair, marks: marks.map(({ jpeg, ...mark }) => mark) };
         return stamp ? { ...words, taken, place } : words;
@@ -1291,11 +1362,12 @@ $("send").addEventListener("click", async () => {
     sent = true;
     returned = null;
     showReturned();
-    if (counter()) counter().last = result.last;
+    if (copy) await keepNames();
+    else lastNumbers.set(scope(), result.last);
     await save(); // kept, so that a mistake can still be corrected
     made = null;
     showFirstPage();
-    showSent(result.failed);
+    showSent(result);
     if (sharing()) shareSent();
   } catch (err) {
     console.error(err);
@@ -1319,7 +1391,7 @@ function explainNotSent({ status, message }, number) {
   if ([409, 410, 413, 424].includes(status)) leaveCheck();
   if (status === 409) {
     const { last } = JSON.parse(message);
-    if (counter()) counter().last = last;
+    lastNumbers.set(scope(), last);
     fields.number.value = nextNumber(last);
     showFolds();
     sayError("numberUsed", number, fields.number.value);
@@ -1344,15 +1416,17 @@ function showFirstPage() {
   else drawn.addEventListener("load", add, { once: true });
 }
 
-// Right after sending, the next step is the chat, and failed has the ids of the groups that did
-// not get the report. When the app is opened again later, it is usually a new report.
-function showSent(failed) {
+// Right after sending, the next step is the chat, and failed has the ids of the groups that did not get the report.
+// It replaces an earlier version, if there is one. When the app is opened again later, it is usually a new report.
+function showSent({ failed, replaces } = {}) {
   const person = asking();
   const posted = failed ? groups.filter(({ id }) => !failed.includes(id)) : [];
   if (failed && person) setText($("sent-note"), "askedNote", person.name, namesOf(groups));
   else setText($("sent-note"), posted.length ? "sentGroups" : "sentNote", namesOf(posted));
+  if (replaces) $("sent-note").append(` ${t("replaces")}`);
   if (failed?.length) $("sent-note").append(` ${t("notPosted", namesOf(groups.filter((g) => !posted.includes(g))))}`);
   $("share").hidden = !canShare() || Boolean(person);
+  $("english").hidden = Boolean(person || copy) || !hasKhmer(reportNow());
   $("close").hidden = !failed;
   $("again").className = failed ? "secondary" : "primary";
   show($("done"));
@@ -1467,6 +1541,7 @@ function fillForm(draft, name) {
   signatures = draft?.signatures ?? {};
   asked = draft?.asked ?? null;
   returned = draft?.returned ?? null;
+  copy = draft?.copy ?? null;
   logos = draft?.logos ?? [draft?.logo].filter(Boolean); // older drafts had one
   groups = draft?.groups ?? [draft?.group].filter(Boolean); // older drafts had one
   $("other").checked = draft?.other ?? false;

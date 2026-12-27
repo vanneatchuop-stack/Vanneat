@@ -27,19 +27,23 @@ export const captionOf = (title, project, number) =>
 
 export const pdfFile = (pdf) => new Blob([pdf], { type: "application/pdf" });
 
-// Posts a PDF in groups, and returns the ones where it worked.
-export async function post(env, groups, fileId, words) {
+const NEW_VERSION = "New version of this report\nកំណែថ្មីនៃរបាយការណ៍នេះ";
+
+// Posts a PDF in groups. renewed are the chats where an earlier version of it stands. Resolves to the messages in the
+// groups where it worked: [{ chat, message, words }]
+export async function post(env, groups, fileId, words, renewed) {
   const posted = await Promise.all(groups.map(async (group, i) => {
-    if (i >= MAX_POSTS) return false;
+    if (i >= MAX_POSTS) return null;
+    const caption = renewed.includes(group) ? `${words}\n\n${NEW_VERSION}` : words;
     try {
-      await telegram(env, "sendDocument", { chat_id: group, document: fileId, caption: words });
-      return true;
+      const { message_id } = await telegram(env, "sendDocument", { chat_id: group, document: fileId, caption });
+      return { chat: group, message: message_id, words };
     } catch (err) {
       console.error("group post failed", err);
-      return false;
+      return null;
     }
   }));
-  return groups.filter((_, i) => posted[i]);
+  return posted.filter(Boolean);
 }
 
 // A file that Telegram keeps

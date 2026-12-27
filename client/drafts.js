@@ -1,5 +1,5 @@
 import { dropOther, listOthers } from "./draft.js";
-import { setText, t, translate } from "./i18n.js";
+import { setText, short, t, translate } from "./i18n.js";
 
 // The page with all unfinished reports on this phone: the one on the screen first, then the others.
 const $ = (id) => document.getElementById(id);
@@ -34,8 +34,6 @@ function clear() {
   for (const img of list.querySelectorAll("img")) URL.revokeObjectURL(img.src);
   list.replaceChildren();
 }
-
-const short = (name) => ([...name].length > 30 ? `${[...name].slice(0, 30).join("")}…` : name);
 
 function row({ id, title, project, date, photos, picture }, isCurrent) {
   const item = $("draft-row").content.firstElementChild.cloneNode(true);

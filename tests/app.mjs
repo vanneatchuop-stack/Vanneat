@@ -82,7 +82,8 @@ export const difference = (page, first, second) => page.evaluate(async (urls) =>
 }, [first, second]);
 
 // How much of each page differs from the real PDF, in 6-pixel blocks, so that softer edges do not count:
-// { n: pages, out: [{ same: size, far: percent of the blocks, max }] }. Keeps a picture of both first pages.
+// { n: pages, out: [{ same: the size, and white up to the edges, far: percent of the blocks, max }] }. Keeps a picture
+// of both first pages.
 export async function compare(reader, pdf, images, name) {
   const result = await reader.evaluate(async ([data, images]) => {
     const doc = await pdfjsLib.getDocument({ data: Uint8Array.from(atob(data), (c) => c.charCodeAt(0)) }).promise;
@@ -103,8 +104,11 @@ export async function compare(reader, pdf, images, name) {
       img.src = images[n - 1];
       await img.decode();
       const shown = Object.assign(document.createElement('canvas'), { width: real.width, height: real.height });
-      shown.getContext('2d').drawImage(img, 0, 0);
+      const c = shown.getContext('2d');
+      c.drawImage(img, 0, 0);
       const [a, b] = [blocks(real), blocks(shown)];
+      // After blocks: Chrome makes a picture smaller in another way once its pixels were read.
+      const edges = [[0, real.height - 1, real.width, 1], [real.width - 1, 0, 1, real.height]].flatMap((edge) => [...c.getImageData(...edge).data]);
       let [far, max] = [0, 0];
       for (let i = 0; i < a.length; i += 4) {
         const by = Math.max(...[0, 1, 2].map((color) => Math.abs(a[i + color] - b[i + color])));
@@ -112,7 +116,8 @@ export async function compare(reader, pdf, images, name) {
         if (by > 40) far++;
       }
       out.push({
-        same: img.naturalWidth === real.width && img.naturalHeight === real.height, far: Number(((far / (a.length / 4)) * 100).toFixed(3)), max,
+        same: img.naturalWidth === real.width && img.naturalHeight === real.height && edges.every((value) => value > 250),
+        far: Number(((far / (a.length / 4)) * 100).toFixed(3)), max,
         picture: n === 1 && real.toDataURL('image/png'),
       });
     }

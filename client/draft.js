@@ -43,6 +43,10 @@ async function changeOthers(id, change, entry) {
 export const keepOther = (entry, draft) => changeOthers(entry.id, (store) => store.put(draft, `other:${entry.id}`), entry);
 export const dropOther = (id) => changeOthers(id, (store) => store.delete(`other:${id}`));
 
+// The English for names in Khmer, as the user last sent them in an English copy: [[khmer, english], ...]
+export const loadNames = async () => (await run("readonly", (store) => store.get("names"))) ?? [];
+export const saveNames = (names) => run("readwrite", (store) => store.put(names, "names"));
+
 // The signature of someone who checks reports, for the next one they sign.
 export const loadSignature = (userId) => run("readonly", (store) => store.get(`signature:${userId}`));
 export const saveSignature = (userId, strokes) => run("readwrite", (store) => store.put(strokes, `signature:${userId}`));

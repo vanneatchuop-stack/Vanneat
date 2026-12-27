@@ -2,18 +2,25 @@
 import { createPdf } from "./pdf.js";
 import { formatPlace, formatTaken, toGlance, toJpeg } from "./photo.js";
 import * as samples from "./samples.js";
+import { fileName } from "../shared/file-name.js";
+import { scopeOf } from "../shared/project.js";
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const failure = (status, message) => Object.assign(new Error(message), { status });
 const { groups, reports, photos: samplePhotos } = samples;
-let own = "003";
 const member = (id, username, name, userId) => ({ id, username, name, userId });
 let members = samples.members.map((m) => member(...m));
-const taken = new Map(reports.map((r) => [`${r.groups[0] ?? ""} ${r.number}`, r.id]));
 const titles = (ids) => groups.filter((g) => ids.includes(g.id)).map((g) => g.title);
-const { first_name, last_name } = window.Telegram.WebApp.initDataUnsafe.user;
+const { id: myId, first_name, last_name } = window.Telegram.WebApp.initDataUnsafe.user;
 const me = [first_name, last_name].filter(Boolean).join(" ");
 const toBase64 = (bytes) => btoa(Array.from(new Uint8Array(bytes), (byte) => String.fromCharCode(byte)).join(""));
+
+const numbers = new Map(samples.numbers); // the last one for each project, as scopeOf calls them
+const taken = new Map(reports.map((r) => [`${scopeOf(r.project, r.groups, myId)} ${r.number}`, r.id]));
+const hasKhmer = ({ title, project, location, author, overview, headings, photos }) =>
+  /[\u1780-\u17ff]/.test(JSON.stringify([title, project, location, author, overview, headings, photos.map((p) => samplePhotos[p]?.caption ?? p)]));
+
+const logosOf = (report) => samples.projects.find((p) => p.name === report.project).logos; // for the sample reports
 
 let projects = samples.projects.map((p) => ({ ...p, logos: p.logos.map(toBase64) }));
 const projectList = () => ({
@@ -56,6 +63,10 @@ const answers = {
     for (const { jpeg, written } of samplePhotos) if (written && (await looks(jpeg)).includes(photo)) return { text: written[language] };
     return { text: language === "km" ? "ការពិពណ៌នាគំរូ។ កម្មវិធីពិតនឹងពណ៌នាអ្វីដែលមានក្នុងរូបថត។" : "Sample caption. The real app describes what is in the photo." };
   },
+  async translate({ texts }) {
+    await wait(900);
+    return { texts: texts.map((text) => samples.english[text] ?? "Sample translation. The real app translates what you wrote.") };
+  },
   team: () => ({ team: members.filter((m) => m.name).map(({ id, username, name }) => ({ id, username, name })) }),
   "check/details": async () => (await asked()).details,
   "check/pdf": async () => (await asked()).pdf,
@@ -63,7 +74,7 @@ const answers = {
     parent.postMessage({ kind: "returned", id, note }, "*");
     return {};
   },
-  setup: () => ({ bot: "your_bot", owner: true, last: own, groups }),
+  setup: () => ({ bot: "your_bot", owner: true, groups, numbers: [...numbers] }),
   place: () => ({ name: "Street 12, Phnom Penh" }),
   members: () => ({ members }),
   "members/add"({ who }) {
@@ -91,26 +102,38 @@ const answers = {
       const text = [r.number, r.title, r.project, r.location, r.author, r.date, r.date.split("-").reverse().join("/")].join("\n").toLowerCase();
       return search.toLowerCase().split(/\s+/).every((word) => text.includes(word));
     }).sort((a, b) => b.sentAt - a.sentAt)
-      .map(({ id, number, project, title, date, author, groups: ids, mine, sentAt, waiting, returned, photos }) =>
-        ({ id, number, project, title, date, author, groups: titles(ids), mine, sentAt, waiting, returned, photos: photos.length })),
+      .map((report) => {
+        const { id, number, project, title, date, author, groups: ids, mine, sentAt, waiting, returned, photos, copy } = report;
+        return {
+          id, number, project, title, date, author, groups: titles(ids), mine, sentAt, waiting, returned, photos: photos.length,
+          canTakeBack: mine && Boolean(ids.length || waiting) && !returned, isCopy: Boolean(copy), hasKhmer: hasKhmer(report),
+        };
+      }),
   }),
+  "history/takeback"({ id }) {
+    const report = reports.find((r) => r.id === id);
+    Object.assign(report, { groups: [], waiting: undefined });
+    const { title, project, number, suffix = "" } = report;
+    parent.postMessage({ kind: "takenBack", title, line: [project, number].filter(Boolean).join("  |  "), file: fileName(report, suffix) }, "*");
+    return { left: false };
+  },
   "history/send": () => ({}),
   "history/share": ({ id }) => ({ id }),
   "history/details"({ id }) {
     const report = reports.find((r) => r.id === id);
     if (report.pdf) return { ...report, pdf: undefined };
     const words = ({ jpeg, marks, ...photo }) => ({ ...photo, marks: marks.map(({ jpeg: picture, ...mark }) => mark) });
-    return { stamp: true, paper: "landscape", ...report, photos: report.photos.map((i) => words(samplePhotos[i])) };
+    return { stamp: true, paper: "landscape", ...report, logos: logosOf(report).length, photos: report.photos.map((i) => words(samplePhotos[i])) };
   },
   async "history/pdf"({ id }) {
     const report = reports.find((r) => r.id === id);
     if (report.pdf) return report.pdf;
     const photos = report.photos.map((i) => samplePhotos[i])
       .map((p) => ({ ...p, pair: false, taken: formatTaken(p.taken), place: formatPlace(p.place) }));
-    // Only its photos matter: they come back out when the report is opened.
+    // Only its pictures matter: they come back out when the report is opened.
     const labels = { number: String, page: () => "", continued: String, summary: "", sign: "" };
     return (await createPdf({
-      paper: "landscape", perPage: 6, title: report.title, details: "", summary: "", date: "", file: "", logos: [], photos, headings: [], signers: [], labels,
+      paper: "landscape", perPage: 6, title: report.title, details: "", summary: "", date: "", file: "", logos: logosOf(report), photos, headings: [], signers: [], labels,
     })).pdf;
   },
 };
@@ -130,17 +153,19 @@ export async function sendPdf(path, info, pdf, onProgress) {
     parent.postMessage({ kind: "signed", id: info.id, pdf }, "*");
     return { missed: [] };
   }
-  const group = groups.find((g) => g.id === info.groups[0]); // counts the numbers
-  const last = () => (group ? group.last : own);
-  const key = `${group?.id ?? ""} ${info.number}`;
-  if (info.number && (taken.get(key) ?? info.id) !== info.id) throw failure(409, JSON.stringify({ last: last() }));
-  if (info.number && !taken.has(key)) {
+  const { details, check, ...rest } = info;
+  const scope = scopeOf(info.project, info.groups, myId);
+  const key = `${scope} ${info.number}`;
+  const counts = info.number && reports.find((r) => r.id === details.copy?.of)?.number !== info.number; // an English copy has the same one
+  if (counts && (taken.get(key) ?? info.id) !== info.id) throw failure(409, JSON.stringify({ last: numbers.get(scope) ?? "" }));
+  if (counts && !taken.has(key)) {
     taken.set(key, info.id);
-    if (group) group.last = info.number; else own = info.number;
+    numbers.set(scope, info.number);
   }
   const old = reports.findIndex((r) => r.id === info.id);
-  if (old >= 0) reports.splice(old, 1);
-  const { details, check, ...rest } = info;
+  const [earlier] = old >= 0 ? reports.splice(old, 1) : [];
+  const replaces = !check && earlier?.groups.length > 0;
+  if (replaces) parent.postMessage({ kind: "renewed" }, "*");
   const checker = members.find((m) => m.id === check?.who)?.name;
   reports.push({ ...details, ...rest, mine: true, sentAt: Date.now(), waiting: checker, pdf: pdf.slice() });
   if (check) {
@@ -150,5 +175,5 @@ export async function sendPdf(path, info, pdf, onProgress) {
       details: { ...details, ...rest, ...data, from: me, signatures: { author: signature && { strokes: signature, at } }, version: 1, groups: titles(info.groups) },
     }, "*");
   }
-  return { failed: [], last: last() };
+  return { failed: [], replaces, last: numbers.get(scope) ?? "" };
 }

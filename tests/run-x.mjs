@@ -13,11 +13,12 @@ const tap = (id, data) => hook({ callback_query: { id: 'q1', from: { id }, data,
 
 // ---- The guide ----
 const picture = (m, name, id) => m?.method === 'sendPhoto' && m.chat_id === id && m.buf.toString() === name;
+const film = (m, id) => m?.method === 'sendAnimation' && m.chat_id === id && m.buf.toString() === 'FILM' && m.name === 'film.mp4' && eq([m.width, m.height, m.duration], ['720', '1280', '23']);
 const book = (m, id) => m?.method === 'sendMediaGroup' && m.chat_id === id && eq(m.pages, ['GUIDE', 'REPORT']) && m.media.every((page) => page.type === 'photo') && m.text.startsWith('Everything that the app can do') && !m.media[1].caption;
 const buttons = (m) => (m.reply_markup?.inline_keyboard ?? []).map(([b]) => b.web_app?.url ?? b.callback_data);
 const APP = 'https://bot.example/';
 let [, news] = await since(() => write(OWNER, '/start'));
-ok('/start brings the three steps, with a button for more', news.length === 1 && picture(news[0], 'STEPS', OWNER) && news[0].text.startsWith('Tap the button') && news[0].text.includes('Or send your photos here') && eq(buttons(news[0]), [APP, 'guide']), JSON.stringify([news[0].text, buttons(news[0])]));
+ok('/start brings the film of the three steps, with a button for more', news.length === 1 && film(news[0], OWNER) && news[0].text.startsWith('Tap the button') && news[0].text.includes('Or send your photos here') && eq(buttons(news[0]), [APP, 'guide']), JSON.stringify([news[0].text, buttons(news[0])]));
 [, news] = await since(() => write(OWNER, '/help'));
 ok('/help brings both guides, the book last', news.length === 2 && picture(news[0], 'STEPS', OWNER) && news[0].text.startsWith('A report in three steps') && eq(buttons(news[0]), [APP]) && book(news[1], OWNER), JSON.stringify(news.map((m) => [m.method, m.text])));
 [, news] = await since(() => write(OWNER, 'hello'));
@@ -29,11 +30,18 @@ ok('not for strangers', eq(news.map((m) => m.method), ['answerCallbackQuery']));
 [, news] = await since(() => write(NEW, '/help'));
 ok('who can ask to be let in', news.length === 2 && news.every((m) => m.method === 'sendMessage') && news.some((m) => m.text.includes('request was sent')));
 [, news] = await since(() => tap(OWNER, `approve:${NEW}`));
-ok('someone who is let in gets the three steps', picture(news[0], 'STEPS', NEW) && news[0].text.startsWith('You can now make photo reports.') && eq(buttons(news[0]), [APP, 'guide']));
-state.noGuide = true;
+ok('someone who is let in gets the film', film(news[0], NEW) && news[0].text.startsWith('You can now make photo reports.') && eq(buttons(news[0]), [APP, 'guide']));
+state.missing = '/film.mp4';
+[, news] = await since(() => write(OWNER, '/start'));
+state.missing = null;
+state.fail = (m) => m.method === 'sendAnimation';
+const [, refused] = await since(() => write(OWNER, '/start'));
+state.fail = null;
+ok('without the film they get the page with the three steps', [news, refused].every((got) => got.length === 1 && picture(got[0], 'STEPS', OWNER) && got[0].text.startsWith('Tap the button') && eq(buttons(got[0]), [APP, 'guide'])));
+state.missing = ['/film.mp4', '/steps.jpg', '/guide.jpg'];
 [, news] = await since(() => write(OWNER, '/start'));
 const [, noBook] = await since(() => tap(OWNER, 'guide'));
-state.noGuide = false;
+state.missing = null;
 ok('without the pictures there are still the words', news.length === 1 && news[0].method === 'sendMessage' && eq(buttons(news[0]), [APP, 'guide']) && noBook[0].method === 'sendMessage' && eq(buttons(noBook[0]), [APP]));
 
 // ---- The server: sent back ----
@@ -81,6 +89,7 @@ await send(report({ groups: ['-10099'], title: 'Rebar again' }));
 ok('a newer version waits for a signature again', row.waiting === 'Dara User' && row.returned === undefined && !(await env.dir.returned('r1')));
 
 // ---- The reminder ----
+await env.dir.alarm(); // first the earlier messages with this report go
 const clock = Date.now;
 const later = async (hours) => { Date.now = () => clock() + hours * 36e5; await env.dir.alarm(); Date.now = clock; };
 ok('the alarm is set for a day later', Math.abs(state.alarm - Date.now() - 24 * 36e5) < 5000, state.alarm - Date.now());
@@ -98,16 +107,18 @@ const open = async (id) => (await (await post('check/details', { id }, asDara)).
 await back({ id: 'r2', version: await open('r2') });
 { const [h, b] = pack({ id: 'r3', version: await open('r3') }); await call('/api/check/sign', { 'x-init-data': asDara, ...h }, b); }
 await send(report({ id: 'r4', number: 'X-4', groups: [], check: undefined }));
+await env.dir.alarm();
 [, news] = await since(() => later(25));
 ok('not for what was sent back, signed or withdrawn', !news.length, JSON.stringify(news.map((m) => m.text)));
 for (let i = 0; i < 25; i++) await env.dir.askCheck({ id: `m${i}`, userId: DARA, name: 'Dara User', messageId: 1, groups: [], data: '{}', origin: 'https://bot.example' });
 for (let i = 0; i < 25; i++) await env.dir.saveReport({ id: `m${i}`, userId: OWNER, groups: [], number: '', title: `M${i}`, date: '', author: '', fileId: 'f', details: '{}' });
 state.fail = (m) => m.text?.startsWith('M3');
 [, news] = await since(() => later(25));
-ok('not too many at once', news.length === 19 && state.alarm > Date.now() + 23 * 36e5, news.length); // M3 did not work
+ok('not too many at once', news.length === 9 && state.alarm > Date.now() + 23 * 36e5, news.length); // M3 did not work
+const [, more] = await since(() => later(25));
 [, news] = await since(() => later(25));
 state.fail = null;
-ok('the rest right after', news.length === 5, news.length);
+ok('the rest right after', more.length === 10 && news.length === 5, [more.length, news.length].join());
 for (let i = 0; i < 25; i++) await env.dir.dropCheck(`m${i}`);
 
 // ---- The checker's app ----

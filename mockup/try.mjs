@@ -351,6 +351,53 @@ async function several() {
   ok("one report with a heading for each day", (await phone.locator("#title").inputValue()) === "Weekly report" && (await phone.locator("#photos .head").count()) === 2 && (await phone.locator("#photos li:not(.head)").count()) === 3);
 }
 
+// A report in Khmer gets an English copy, a sent one is corrected and taken back, and each project has its own numbers.
+async function translating() {
+  const { page, phone, picture } = await open(calm, true);
+  const message = () => page.textContent("#caption");
+  const sendIt = async () => {
+    await phone.locator("#submit").click();
+    await phone.locator("#sheets img[src]").first().waitFor();
+    await phone.locator("#send").click();
+    await phone.locator("#done").waitFor();
+  };
+  const rowOf = (words) => phone.locator("#reports li", { hasText: words }).first();
+  await phone.locator("#open-history").click();
+  await rowOf("Market Street School").locator("summary").click();
+  await picture("english");
+  await rowOf("Market Street School").locator(".english").click();
+  await phone.locator("#copy-note").waitFor();
+  await page.waitForFunction(() => document.querySelector("#caption").textContent.startsWith("Weekly work progress"));
+  await page.waitForTimeout(500);
+  await picture("copy");
+  ok("an English copy", (await message()) === "Weekly work progress\nMarket Street School  |  012" && (await phone.locator("#groups :checked").count()) === 0 && (await phone.locator("#logos .logo").count()) === 1, await message());
+  await phone.locator("#groups label").nth(1).click();
+  await sendIt();
+  ok("which has the same number", (await phone.locator("#sent-note").textContent()).includes("ក្រុមការងារ") && (await phone.locator("#english").isHidden()), await phone.locator("#sent-note").textContent());
+  await phone.locator("#edit-report").click();
+  await phone.locator("#title").fill("Weekly progress in English");
+  await sendIt();
+  await picture("replaced");
+  ok("a corrected one says so", (await phone.locator("#sent-note").textContent()).includes("It replaces the earlier one.") && (await message()).endsWith("\n\nNew version of this report\nកំណែថ្មីនៃរបាយការណ៍នេះ"), await message());
+  await phone.locator("#done-history").click();
+  await rowOf("in English").locator("summary").click();
+  const isCopy = await rowOf("in English").locator(".copied").isVisible();
+  await rowOf("in English").locator(".take-back").click();
+  await phone.locator(".ask button", { hasText: "OK" }).click();
+  await phone.locator("#history-status", { hasText: "Taken back" }).waitFor();
+  await picture("taken-back");
+  ok("and is taken back", isCopy && (await message()).endsWith("You took this report back.\nអ្នកបានដករបាយការណ៍នេះមកវិញ។") && !(await rowOf("in English").textContent()).includes("ក្រុមការងារ"), await message());
+  await page.click("#back");
+  await phone.locator("#again").click();
+  await phone.locator("#form").waitFor();
+  const numbers = [];
+  for (const project of ["Market Street School", "riverside tower", "Harbour Hall"]) {
+    await phone.locator("#project").fill(project);
+    numbers.push((await phone.locator("#facts .line").textContent()).split("  |  ")[0]);
+  }
+  ok("each project has its own numbers", numbers.join() === "013,RT-007,001", numbers.join());
+}
+
 // The short form, and a photo from an earlier report
 async function comparing() {
   const { page, phone, picture } = await open(computer, true);
@@ -425,7 +472,7 @@ async function dark() {
 
 // Five at a time: with more of them, the pages wait too long for each other.
 const wanted = process.argv.slice(3);
-const all = [writing, sending, helping, returning, several, comparing, chatting, around, small, dark]
+const all = [writing, sending, helping, returning, translating, several, comparing, chatting, around, small, dark]
   .filter(({ name }) => !wanted.length || wanted.includes(name));
 await Promise.all(Array.from({ length: 5 }, async () => {
   for (let next = all.shift(); next; next = all.shift()) {

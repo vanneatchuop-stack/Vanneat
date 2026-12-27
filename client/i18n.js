@@ -136,6 +136,7 @@ const STRINGS = {
     (name, groups) => `${name} got the report to sign. The signed PDF then goes to you${groups && ` and to ${groups}`}.`,
     (name, groups) => `${name} បានទទួលរបាយការណ៍ដើម្បីចុះហត្ថលេខា។ បន្ទាប់មក PDF ដែលមានហត្ថលេខានឹងផ្ញើទៅអ្នក${groups && ` និង ${groups}`}។`,
   ],
+  replaces: ["It replaces the earlier one.", "វាជំនួសរបាយការណ៍មុន។"],
   share: ["Send to others", "ផ្ញើទៅអ្នកផ្សេង"],
   notShared: [
     "Telegram could not open the list of chats. You can still forward the PDF from your chat with the bot.",
@@ -184,6 +185,23 @@ const STRINGS = {
   copy: ["Copy as new", "ចម្លងជារបាយការណ៍ថ្មី"],
   resent: ["Sent to your chat.", "បានផ្ញើទៅការជជែករបស់អ្នក។"],
   didNotWork: ["That did not work. Check your internet and try again.", "មិនបានជោគជ័យទេ។ សូមពិនិត្យអ៊ីនធឺណិត រួចព្យាយាមម្តងទៀត។"],
+  englishCopy: ["English copy", "បកប្រែជាអង់គ្លេស"],
+  translating: [(i, n) => `AI is translating… ${i} of ${n}`, (i, n) => `AI កំពុងបកប្រែ… ${i}/${n}`],
+  copyNote: ["English copy, translated by AI. Please check the words.", "នេះជាច្បាប់ភាសាអង់គ្លេសដែល AI បានបកប្រែ។ សូមពិនិត្យអត្ថបទ។"],
+  notTranslated: [
+    (n) => `${n === 1 ? "One text is" : `${n} texts are`} still in Khmer. Please write ${n === 1 ? "it" : "them"} in English.`,
+    (n) => `អត្ថបទ ${n} នៅជាភាសាខ្មែរ។ សូមសរសេរជាភាសាអង់គ្លេសដោយខ្លួនឯង។`,
+  ],
+  takeBack: ["Take back", "ដកមកវិញ"],
+  confirmTakeBack: [
+    (name) => `Take back “${name}”? The bot removes it from the chats of the others. You keep yours.`,
+    (name) => `ដក “${name}” មកវិញមែនទេ? bot នឹងលុបវាចេញពីការជជែករបស់អ្នកដទៃ។ របស់អ្នកនៅដដែល។`,
+  ],
+  takenBack: ["Taken back. The report is now only in your own chat.", "បានដកមកវិញ។ ឥឡូវនេះ របាយការណ៍នៅតែក្នុងការជជែករបស់អ្នកប៉ុណ្ណោះ។"],
+  takenBackLate: [
+    "It is more than two days old, so Telegram keeps the message. It now says that you took the report back.",
+    "វាចាស់ជាងពីរថ្ងៃ ដូច្នេះ Telegram មិនឱ្យលុបសារនោះទេ។ សារនោះឥឡូវប្រាប់ថា អ្នកបានដករបាយការណ៍មកវិញ។",
+  ],
   waitingFor: [(name) => `Waiting for ${name} to sign`, (name) => `រង់ចាំ ${name} ចុះហត្ថលេខា`],
   confirmReplace: ["Replace the report you are working on?", "ជំនួសរបាយការណ៍ដែលអ្នកកំពុងធ្វើមែនទេ?"],
   crop: ["Turn and crop", "បង្វិល និងច្រឹប"],
@@ -333,6 +351,9 @@ export const translator = (lang) => (key, ...args) => {
 let language = "en"; // or "km"
 export const getLanguage = () => language;
 export const t = (key, ...args) => translator(language)(key, ...args);
+
+// A name of any length, for a question or a button
+export const short = (name) => ([...name].length > 30 ? `${[...name].slice(0, 30).join("")}…` : name);
 
 export function setText(el, key, ...args) {
   el.textContent = t(key, ...args);

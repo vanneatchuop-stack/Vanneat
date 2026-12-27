@@ -38,7 +38,7 @@ const report = (o = {}) => ({
   details: { checker: 'Dara Sok', photos: [] }, check: { who: dara, data }, ...o,
 });
 let [res, news] = await since(() => send('report', report()));
-ok('the author and the checker get it, but no group yet', res.status === 200 && eq(await res.json(), { failed: [], last: 'W-1' }) && news.length === 2 && news[0].chat === String(OWNER) && news[1].chat_id === DARA, JSON.stringify(news.map((m) => m.chat ?? m.chat_id)));
+ok('the author and the checker get it, but no group yet', res.status === 200 && eq(await res.json(), { failed: [], replaces: false, last: 'W-1' }) && news.length === 2 && news[0].chat === String(OWNER) && news[1].chat_id === DARA, JSON.stringify(news.map((m) => m.chat ?? m.chat_id)));
 ok('the author reads who signs', news[0].caption.startsWith('Rebar\nTower  |  W-1\n\nWaiting for Dara User to sign.') && news[0].caption.includes('រង់ចាំ') && news[0].name === '2026-12-25 Tower Rebar W-1_CVN.pdf', news[0].caption);
 const button = news[1].reply_markup.inline_keyboard[0][0];
 ok('the checker gets the PDF with a button', /^FILE\d+$/.test(news[1].document) && news[1].caption.includes('Test User asks you to check and sign') && button.web_app.url === 'https://bot.example/?check=r1', JSON.stringify(button));
@@ -86,17 +86,18 @@ for (const [name, check, fail] of [
   state.fail = fail ?? null;
   [res, news] = await since(() => send('report', report({ id: 'r4', number: 'W-4', check })));
   state.fail = null;
-  ok(`${name}: nothing is sent`, res.status === 424 && !news.length && !(await env.dir.report('r4')) && await env.dir.last('group:-100') === 'W-3', res.status);
+  ok(`${name}: nothing is sent`, res.status === 424 && !news.length && !(await env.dir.report('r4')) && await env.dir.last('project:tower') === 'W-3', res.status);
 }
 
 // A correction
 await send('report', report({ id: 'r5', number: 'W-5' }));
 const first = (await open(asDara, 'r5')).version;
 const request = sent.at(-1).message_id ?? 1000 + sent.length - 1;
+await env.dir.alarm(); // the older messages of other reports go
 await new Promise((go) => setTimeout(go, 5));
-[res, news] = await since(() => send('report', report({ id: 'r5', number: 'W-5', title: 'Rebar again' })));
-const gone = news.find((m) => m.method === 'editMessageCaption');
-ok('a newer version takes the button of the older one away', res.status === 200 && news.length === 3 && gone.chat_id === DARA && Number(gone.message_id) === Number(request) && gone.caption.includes('newer version') && !gone.reply_markup, JSON.stringify([gone, request]));
+[res, news] = await since(async () => { const answer = await send('report', report({ id: 'r5', number: 'W-5', title: 'Rebar again' })); await env.dir.alarm(); return answer; });
+const gone = news.filter((m) => m.method === 'deleteMessage');
+ok('a newer version takes the place of the older one, for both', res.status === 200 && news.length === 4 && eq(gone.map((m) => m.chat_id).sort(), [String(OWNER), String(DARA)].sort()) && gone.some((m) => Number(m.message_id) === Number(request)), JSON.stringify([gone, request]));
 version = (await open(asDara, 'r5')).version;
 ok('only the newer one can be signed', version !== first && (await send('check/sign', { id: 'r5', version: first }, asDara)).status === 409 && (await open(asDara, 'r5')).title === 'Rebar again');
 await hook({ message: { chat: { id: -100, type: 'group', title: 'Site team' }, from: { id: OWNER }, migrate_to_chat_id: -10099 } });
@@ -104,8 +105,10 @@ state.members['-10099'] = state.members['-100'];
 [res, news] = await since(() => send('check/sign', { id: 'r5', version }, asDara));
 ok('also in a group that moved meanwhile', res.status === 200 && eq(await res.json(), { missed: [] }) && news.some((m) => m.chat_id === '-10099'), news.map((m) => m.chat_id).join());
 await send('report', report({ id: 'r6', number: 'W-6', groups: [] }));
-[res, news] = await since(() => send('report', report({ id: 'r6', number: 'W-6', groups: [], check: undefined })));
-ok('the author can also take it back', res.status === 200 && news.some((m) => m.method === 'editMessageCaption') && await open(asDara, 'r6') === 404 && (await history())[0].waiting === '');
+const forDara = sent.at(-1).message_id;
+[res, news] = await since(async () => { const answer = await send('report', report({ id: 'r6', number: 'W-6', groups: [], check: undefined })); await env.dir.alarm(); return answer; });
+const noted = news.find((m) => m.method === 'editMessageCaption');
+ok('the author can also send it without a signature: the request loses its button', res.status === 200 && noted.chat_id === String(DARA) && noted.message_id === forDara && noted.caption === 'Rebar\nTower  |  W-6\n\nThere is a newer version of this report.\nមានកំណែថ្មីនៃរបាយការណ៍នេះ។' && !noted.reply_markup && await open(asDara, 'r6') === 404 && (await history())[0].waiting === '', JSON.stringify(noted));
 await send('report', report({ id: 'r7', number: 'W-7', groups: [] }));
 await env.dir.removeMember(dara);
 ok('someone who left the team cannot open it', await open(asDara, 'r7') === 403);

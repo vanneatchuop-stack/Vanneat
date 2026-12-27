@@ -1,6 +1,6 @@
 import { api } from "./api.js";
 import { busyPage } from "./busy.js";
-import { setText, t, translate } from "./i18n.js";
+import { setText, short, t, translate } from "./i18n.js";
 import { joinReports } from "./join.js";
 import { canShare, shareReport } from "./share.js";
 import { fetchReport } from "./stored.js";
@@ -9,13 +9,13 @@ const $ = (id) => document.getElementById(id);
 const list = $("reports");
 let busy;
 let oldest; // when the last report in the list was sent
-let handlers; // { open(report, asNew, message), refused(), onPick(), maxPhotos }
+let handlers; // { open(report, asNew, message), makeEnglish(id, load, onStep), tookBack(id, message), confirmed(...), refused(), onPick(), maxPhotos }
 let busyJoining;
 const picked = new Map(); // the reports to join, by their id
 
 export function setUpHistory(callbacks) {
   handlers = callbacks;
-  busy = busyPage($("history"), $("history-status"), callbacks);
+  busy = busyPage($("history"), $("history-status"), { ...callbacks, errors: { 429: "aiUsedUp" } });
   busyJoining = busyPage($("history"), $("join-status"), callbacks);
 }
 
@@ -68,6 +68,7 @@ function row(report) {
   const part = (name) => item.querySelector(`.${name}`);
   part("number").textContent = report.number;
   part("number").hidden = !report.number;
+  part("copied").hidden = !report.isCopy;
   part("name").textContent = report.title;
   part("about").textContent = [report.project, report.date.split("-").reverse().join("/"), report.author, ...report.groups]
     .filter(Boolean).join("  |  ");
@@ -80,8 +81,14 @@ function row(report) {
     await api("history/send", { id: report.id });
     return "resent";
   }));
-  part("share").hidden = !canShare() || Boolean(waiting || returned); // only once it is signed
+  const isSigned = !waiting && !returned; // or nobody had to sign it
+  part("share").hidden = !canShare() || !isSigned;
   part("share").addEventListener("click", () => busy("loading", () => shareReport(report.id)));
+  part("english").hidden = !report.hasKhmer || report.isCopy || !isSigned;
+  part("english").addEventListener("click", () => busy("loading", () =>
+    handlers.makeEnglish(report.id, () => fetchReport("history", report.id), (i, n) => setText($("history-status"), "translating", i, n))));
+  part("take-back").hidden = !report.canTakeBack;
+  part("take-back").addEventListener("click", () => takeBack(report, item));
   const box = item.querySelector("input");
   box.setAttribute("aria-label", report.title);
   box.checked = picked.has(report.id);
@@ -91,6 +98,17 @@ function row(report) {
     showPicked();
   });
   return item;
+}
+
+async function takeBack(report, item) {
+  if (!(await handlers.confirmed("confirmTakeBack", short(report.title)))) return;
+  busy("loading", async () => {
+    const { left } = await (await api("history/takeback", { id: report.id })).json();
+    const message = left ? "takenBackLate" : "takenBack";
+    item.replaceWith(row({ ...report, groups: [], waiting: "", canTakeBack: false }));
+    handlers.tookBack(report.id, message);
+    return message;
+  });
 }
 
 // ---- One report from several ----

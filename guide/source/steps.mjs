@@ -4,12 +4,13 @@
 //
 // The bot sends the same page as a picture, public/steps.jpg.
 //
-// The first picture, of the chat, is drawn here, because it belongs to Telegram. The others come from the real app, with
+// The first picture, of the chat, is drawn (chat.mjs), because it belongs to Telegram. The others come from the real app, with
 // the made-up report of the posters. They go to <folder>, and <folder>/canvas/project gets the page for the design canvas on claude.ai.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { withPhone } from "../../poster/source/phone.mjs";
 import { canvasPage, finger, logo, print, qrCode, saveForChat } from "../../poster/source/sheet.mjs";
+import { chat as chatWith, START } from "./chat.mjs";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const folder = process.argv[2];
@@ -26,16 +27,6 @@ const STEPS = [
   { words: "បញ្ចូលចំណងជើង", more: `ចុច ${FOLDER} រួចជ្រើសរើស<br>គម្រោង`, pictures: ["title", "project"] },
   { words: "ពិនិត្យ រួចផ្ញើ", more: "ចុច បង្កើត PDF<br>រួចចុច ផ្ញើ", pictures: ["check", "pdf"] },
 ];
-
-// The bottom of the chat, with the button that opens the app
-const CHAT = `<div style="display: grid; align-content: space-between; height: 100vh; box-sizing: border-box; padding: 26px 20px 24px">
-<div style="width: 300px; border-radius: 26px 26px 26px 8px; overflow: hidden; background: #fff">
-<div style="display: grid; place-items: center; height: 150px; background: #c8f423">${logo(96)}</div>
-<p style="margin: 0; padding: 14px 20px 18px; font-size: 24px; line-height: 1.6; font-weight: 700">ថតរូប ទទួល PDF</p></div>
-<div style="display: flex; align-items: center; gap: 10px">
-<b id="tap" style="flex: none; display: flex; align-items: center; gap: 10px; height: 68px; padding: 0 24px 0 20px; border-radius: 34px; background: #12140f; color: #c8f423; font-size: 27px"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>Report</b>
-<span style="flex: 1; height: 68px; padding: 0 22px; border-radius: 34px; background: #fff; color: #5b6055; font-size: 24px; line-height: 68px">សារ</span></div>
-</div>`;
 
 await withPhone(async (open, browser) => {
   mkdirSync(`${folder}/canvas/project`, { recursive: true });
@@ -58,7 +49,7 @@ await withPhone(async (open, browser) => {
 
   async function chat() {
     const page = await phone();
-    await page.evaluate((html) => { document.body.innerHTML = html; }, CHAT);
+    await page.evaluate((html) => { document.body.innerHTML = html; }, chatWith(START));
     await shoot(page, "report", "#tap", [0.62, 0.66]);
   }
 
