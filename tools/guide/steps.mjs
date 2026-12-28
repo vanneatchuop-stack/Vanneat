@@ -1,4 +1,4 @@
-// Makes the short guide for beginners: a report in three steps, on one page in Khmer. One picture for A4 and one for A3 paper.
+// Makes the short guide for beginners: a report in three steps, on one A4 page in Khmer.
 //
 //   node tools/guide/steps.mjs <folder>
 //
@@ -125,7 +125,7 @@ ${finger(taps[name][0] * WIDTH + EDGE, taps[name][1] * HEIGHT + EDGE, 50)}
   const urls = JSON.parse(read("../poster/urls.json"));
   writeFileSync(`${folder}/canvas/project/Steps.dc.html`, canvasPage("km", TITLE, design((name) => urls[name])));
   await print(browser, {
-    language: "km", title: TITLE, file: "guide/photo-report-steps-khmer",
+    language: "km", title: TITLE, file: "guide/photo-report-steps-khmer", papers: ["A4"],
     design: design((name) => `data:image/png;base64,${readFileSync(`${folder}/${name}.png`).toString("base64")}`),
   });
   await saveForChat(browser, fileURLToPath(new URL("../../guide/photo-report-steps-khmer.png", import.meta.url)), fileURLToPath(new URL("../../app/public/guide/steps.jpg", import.meta.url)));

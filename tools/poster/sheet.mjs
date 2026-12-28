@@ -84,9 +84,10 @@ function withSize(png) {
   return Buffer.concat([png.subarray(0, 33), chunk, png.subarray(33)]); // right after the header
 }
 
-// Prints a design as a PNG on A4 and on A3, and with pdf also as a PDF. Checks that all words fit
-// and that the QR code can be read, full size and small.
-export const print = (browser, sheet) => Promise.all(PAPERS.map((paper) => printOn(browser, sheet, ...paper)));
+// Prints a design as a PNG on A4 and on A3, or only on the papers named, and with pdf also as a PDF. Checks that all words
+// fit and that the QR code can be read, full size and small.
+export const print = (browser, { papers = ["A4", "A3"], ...sheet }) =>
+  Promise.all(PAPERS.filter(([name]) => papers.includes(name)).map((paper) => printOn(browser, sheet, ...paper)));
 
 const html = ({ language, title }, body) => `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><title>${title}</title>
 <style>${FACES} @page{margin:0}html{background:#c8f423}body{margin:0}a{color:#12140f}</style></head><body>${body}</body></html>`;
