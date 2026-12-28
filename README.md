@@ -8,7 +8,7 @@ bot Telegram ដែលមានកម្មវិធី៖ ក្រុមកា
 
 | Folder | What is in it | មានអ្វីខ្លះ |
 | --- | --- | --- |
-| `guide` | The guides to hand out: pictures and a film, in Khmer | ការណែនាំជាភាសាខ្មែរ៖ រូបភាព និងវីដេអូ |
+| `guide` | The guides to hand out: pictures, and films with a voice, in Khmer | ការណែនាំជាភាសាខ្មែរ៖ រូបភាព និងវីដេអូមានសំឡេង |
 | `poster` | The poster, for A4 and A3 | ផ្ទាំងរូបភាព សម្រាប់ A4 និង A3 |
 | `logo` | The bot's logo, and the company's logo for reports | ឡូហ្គោរបស់ bot និងឡូហ្គោក្រុមហ៊ុនសម្រាប់របាយការណ៍ |
 | `app` | The program | កូដរបស់កម្មវិធី |
@@ -23,7 +23,7 @@ The three files beside this one, `package.json`, `package-lock.json` and `wrangl
 - `app/client`: the mini app, which makes the PDF on the phone
 - `app/server`: the bot, a Cloudflare Worker that keeps its data in a Durable Object
 - `app/shared`: what both of them use
-- `app/public`: the files that phones load. The build adds `app.js` and `pdf/`.
+- `app/public`: the files that phones load. The build adds `app.js`.
 
 ## For developers
 

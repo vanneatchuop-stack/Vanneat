@@ -1,6 +1,6 @@
 // Captions by AI: what the server asks and answers, and how the app fills them in.
 import { readFileSync } from 'node:fs';
-import { ai, call, login, ok, sent, state, summary } from './common.mjs';
+import { ai, call, env, login, ok, sent, state, summary } from './common.mjs';
 import { openApp } from './app.mjs';
 
 const { page, errors, close } = await openApp(); // also makes 42 the owner
@@ -31,6 +31,32 @@ for (const message of ['3036: You have used up your daily free allocation', '400
   const [status, , asked] = await caption('en', new Error(message));
   ok(`used up for today (${message.slice(0, 4)})`, status === 429 && asked === 1, status);
 }
+
+// The bot stops by itself before Cloudflare would charge for more.
+const { now } = Date;
+const DAY = 24 * 60 * 60 * 1000;
+const used = async () => Math.round(await env.dir.aiUsed());
+await env.dir.store.delete('ai');
+ai.usage = { prompt_tokens: 330, completion_tokens: 14 };
+ok('counts what a photo takes', (await caption('en', 'A wall'))[0] === 200 && Math.abs((await env.dir.aiUsed()) - 3.38) < 0.01, await env.dir.aiUsed());
+await caption('en', new Error('no answer in time'));
+ok('and more than that if no answer came', await used() === 43, await used());
+await env.dir.useAI(8950);
+ok('still below the limit', eq(await caption('en', 'A wall'), [200, 'A wall', 1]));
+await env.dir.useAI(10);
+ok('nothing is asked above it', eq(await caption('en', 'A wall'), [429, 'The free AI for today is used up.', 0]), await used());
+const { status: refused } = await call('/api/translate', { 'x-init-data': login(42) }, JSON.stringify({ texts: ['សសរ'] }));
+ok('no translation either', refused === 429 && !ai.asked.length, refused);
+const tomorrow = (Math.floor(now() / DAY) + 1) * DAY;
+Date.now = () => tomorrow - 1;
+const late = await used();
+Date.now = () => tomorrow;
+const early = await used();
+Date.now = now;
+ok('it starts again at midnight in UTC, which is 7:00 in Cambodia', late > 9000 && early === 0, [late, early].join());
+await env.dir.store.delete('ai');
+delete ai.usage;
+
 ai.asked.length = 0;
 const refusals = [];
 for (const body of ['', '{', {}, { photo: 5 }, { photo: 'x' }, { photo: readFileSync('logo.png').toString('base64') }, { photo: `${photo}"` }, { photo: `/9j/${'A'.repeat(1_000_001)}` }]) refusals.push((await ask(body)).status);

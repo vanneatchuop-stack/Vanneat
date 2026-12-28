@@ -40,12 +40,18 @@
   <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M11 18h2"/></symbol>
   <symbol id="i-plan" viewBox="0 0 24 24"><path d="M3.5 4h17v16h-17zM3.5 12.5H9M13 4v5.5M13 20v-6h7.5"/></symbol>
   <symbol id="i-checker" viewBox="0 0 24 24"><circle cx="9.5" cy="8" r="3.5"/><path d="M3 20a6.5 6.5 0 0 1 9.5-5.8M14.5 18l2.5 2.5 4.5-5"/></symbol>
+  <symbol id="i-caption" viewBox="0 0 24 24"><rect x="4" y="3.5" width="16" height="10" rx="1.5"/><path d="M4 17.5h16M4 21h10"/></symbol>
+  <symbol id="i-bin" viewBox="0 0 24 24"><path d="M4.5 6.5h15M9.5 6V4h5v2M6.5 6.5l1 14h9l1-14M10.5 10.5v6M13.5 10.5v6"/></symbol>
+  <symbol id="i-all" viewBox="0 0 24 24"><rect x="3.5" y="7.5" width="13" height="13" rx="2"/><path d="M8 3.5h10.5a2 2 0 0 1 2 2V16M6.8 14l2.3 2.3 4.2-4.6"/></symbol>
+  <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9.5V4h5.5M14.5 4H20v5.5M20 14.5V20h-5.5M9.5 20H4v-5.5"/></symbol>
+  <symbol id="i-window" viewBox="0 0 24 24"><path d="M9.5 4v5.5H4M20 9.5h-5.5V4M14.5 20v-5.5H20M4 14.5h5.5V20"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
 </svg>
 
 <form id="form" novalidate hidden>
   <header>
     <h1 data-t="heading"></h1>
+    <button id="full-screen" type="button" data-label="fullScreen" hidden><svg><use href="#i-full"/></svg><svg><use href="#i-window"/></svg></button>
     <div id="languages" class="segments" role="radiogroup" data-label="language">
       <label><input type="radio" name="language" value="en"><span>EN</span></label>
       <label><input type="radio" name="language" value="km"><span>KH</span></label>
@@ -97,6 +103,7 @@
     <h2 data-t="photos"></h2>
     <button id="place-photos" type="button" data-label="placePhotos" hidden><svg><use href="#i-plan"/></svg><b></b></button>
     <button id="describe" type="button" data-label="describe" hidden><svg><use href="#i-star"/></svg><svg><use href="#i-stop"/></svg></button>
+    <button id="select" type="button" data-label="several" aria-pressed="false" hidden><svg><use href="#i-join"/></svg></button>
     <span id="count"></span>
   </div>
   <ol id="photos"></ol>
@@ -111,6 +118,7 @@
   </div>
   </section>
 
+  <div class="rest">
   <div id="send-to" class="panel" role="group" data-label="sendTo">
     <p class="panel-title" data-t="sendTo"></p>
     <p class="row"><span data-t="myChat"></span><svg><use href="#i-check"/></svg></p>
@@ -135,6 +143,7 @@
           <label><input type="radio" name="per-page" value="4"><span>4</span></label>
           <label><input type="radio" name="per-page" value="6" checked><span>6</span></label>
           <label><input type="radio" name="per-page" value="8"><span>8</span></label>
+          <label><input type="radio" name="per-page" value="9"><span>9</span></label>
         </div></div>
       </div>
       <label class="row"><span data-t="cover"></span><input id="cover" type="checkbox"></label>
@@ -172,6 +181,7 @@
     <p id="saved" data-t="saved" hidden></p>
     <button id="restart" class="link" type="button" data-t="startOver" hidden></button>
   </footer>
+  </div>
 
   <div class="bar">
     <div class="notice">
@@ -180,8 +190,23 @@
     </div>
     <p class="goes-to" hidden></p>
     <button id="submit" class="primary" type="submit" data-t="create"></button>
+    <div id="several" role="group" data-label="several" hidden>
+      <div class="notice">
+        <p id="several-status" role="status"></p>
+        <button id="several-done" class="link" type="button" data-t="done"></button>
+      </div>
+      <div class="steps">
+        <button id="several-all" type="button" data-label="chooseAll"><svg><use href="#i-all"/></svg></button>
+        <button id="several-caption" type="button" data-label="oneCaption"><svg><use href="#i-caption"/></svg></button>
+        <button id="several-heading" type="button" data-label="oneHeading"><svg><use href="#i-heading"/></svg></button>
+        <button id="several-turn" type="button" data-label="turnThem"><svg><use href="#i-turn"/></svg></button>
+        <button id="several-remove" class="danger" type="button" data-label="removeThem"><svg><use href="#i-bin"/></svg></button>
+      </div>
+    </div>
   </div>
 </form>
+
+<div id="drop-here" hidden><svg><use href="#i-image"/></svg><p data-t="dropHere"></p></div>
 
 <dialog id="sheet" aria-labelledby="sheet-title">
   <header>
@@ -253,7 +278,9 @@
     <h2 id="phrases-title" data-t="phrases"></h2>
     <button id="phrases-close" class="link" type="button" data-t="done"></button>
   </header>
-  <div class="field"><span id="phrases-photo"></span><p id="phrases-text" aria-live="polite"></p></div>
+  <label class="field"><span id="phrases-photo"></span>
+    <textarea id="phrases-text" rows="1" maxlength="500" autocomplete="off" data-placeholder="caption"></textarea></label>
+  <p id="phrases-note" class="page-note" data-t="otherCaptions" hidden></p>
   <div class="choices">
     <div id="phrase-groups"></div>
     <form id="add-phrase" class="add-row" novalidate>
@@ -341,6 +368,18 @@
       <button class="link" type="submit" data-t="done"></button>
     </header>
     <textarea id="words-text" rows="2" maxlength="200" autocomplete="off" data-label="addText"></textarea>
+  </form>
+</dialog>
+
+<dialog id="under" aria-labelledby="under-title">
+  <form id="under-form" novalidate>
+    <header>
+      <h2 id="under-title" data-t="subheading"></h2>
+      <button class="link" type="submit" data-t="done"></button>
+    </header>
+    <label class="field"><span data-t="newHeading"></span>
+      <input id="under-text" type="text" maxlength="100" autocomplete="off" enterkeyhint="done"></label>
+    <div id="under-list" class="chips"></div>
   </form>
 </dialog>
 
@@ -442,6 +481,10 @@
   </form>
   <p id="members-status" class="page-status" role="status"></p>
   <ul id="member-list" class="entries"></ul>
+  <div id="evening" class="panel" hidden>
+    <label class="row"><span><span data-t="evening"></span><small id="evening-note" role="status"></small></span><input id="evening-on" type="checkbox"></label>
+    <label id="evening-when" class="row"><span data-t="eveningTime"></span><input id="evening-time" type="time" required></label>
+  </div>
 </section>
 
 <section id="done" class="message" hidden>
@@ -490,6 +533,7 @@
       </div>
     </div>
     <button class="handle" type="button" data-label="movePhoto"><svg><use href="#i-drag"/></svg></button>
+    <label class="tick-off"><input type="checkbox"></label>
   </li>
 </template>
 
@@ -498,6 +542,7 @@
     <textarea rows="1" maxlength="100" autocomplete="off" enterkeyhint="done" data-placeholder="subheading" data-label="subheading"></textarea>
     <button class="drop" type="button" data-label="removeHeading">×</button>
     <button class="handle" type="button" data-label="moveHeading"><svg><use href="#i-drag"/></svg></button>
+    <label class="tick-off"><input type="checkbox"></label>
   </li>
 </template>
 
@@ -518,7 +563,7 @@
 </template>
 
 <template id="phrase-group">
-  <section><h3></h3><div></div></section>
+  <section><h3></h3><div class="chips"></div></section>
 </template>
 
 <template id="phrase">

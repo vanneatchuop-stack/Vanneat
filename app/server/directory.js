@@ -2,7 +2,8 @@ import { DurableObject } from "cloudflare:workers";
 import { nextNumber } from "../shared/number.js";
 import { projectKey, scopeOf } from "../shared/project.js";
 import { clearPost, NEWER, TAKEN_BACK, YOU_TOOK_BACK } from "./posts.js";
-import { askForProject, remind } from "./reminders.js";
+import { askForProject, remind, tellReports } from "./reminders.js";
+import { groupsWith } from "./telegram.js";
 
 const DAY = 24 * 60 * 60 * 1000;
 const MINUTE = 60 * 1000;
@@ -15,6 +16,8 @@ const PHOTOS_KEPT = 30 * DAY;
 const UPLOADS_KEPT = 30 * DAY;
 const UPLOAD_TIME = 2 * MINUTE; // after this long without an answer, the bot no longer works on an upload
 const MAX_PHOTOS = 40; // in a report
+const EVENING = 11 * 60; // minutes after midnight in UTC, which is 18:00 in Cambodia
+const MAX_OF_DAY = 200; // new reports, far more than the list can show
 
 // What a search looks through. A date can be typed as 2026-01-05, 05/01/2026 or 5/1/2026.
 // (This is instr and not LIKE because Cloudflare allows LIKE only 50 bytes, or 16 Khmer letters.)
@@ -27,6 +30,12 @@ const SEARCHED = `lower(replace(number || char(10) || title || char(10) || autho
 // In a report or project, group_id holds the ids of all its groups, with commas between them.
 const IN_GROUP = "instr(',' || group_id || ',', ',' || ? || ',')";
 const withGroups = ({ group_id, ...row }) => ({ ...row, groups: group_id.split(",").filter(Boolean) });
+
+// When it is so many minutes after midnight the next time, in UTC
+function nextTime(minutes) {
+  const today = Math.floor(Date.now() / DAY) * DAY + minutes * MINUTE;
+  return today > Date.now() ? today : today + DAY;
+}
 
 export const directory = (env) => env.DIRECTORY.getByName("main");
 
@@ -92,6 +101,7 @@ export class Directory extends DurableObject {
     // The PDFs that have arrived, and what the phone was answered: it may have lost the connection before it got that.
     this.sql.exec("CREATE TABLE IF NOT EXISTS uploads (key TEXT PRIMARY KEY, at INTEGER NOT NULL, answer TEXT)");
     ctx.blockConcurrencyWhile(() => this.countProjects().catch((err) => console.error("projects not counted", err)));
+    ctx.blockConcurrencyWhile(() => this.planEvening().catch((err) => console.error("evening not planned", err)));
   }
 
   async owner() {
@@ -200,6 +210,74 @@ export class Directory extends DurableObject {
       );
     }
     return true;
+  }
+
+  // ---- The AI ----
+
+  // How much of it was used today. Cloudflare's day begins at midnight in UTC, which is 7:00 in Cambodia.
+  async aiUsed() {
+    const { day, units } = (await this.store.get("ai")) ?? {};
+    return day === Math.floor(Date.now() / DAY) ? units : 0;
+  }
+
+  async useAI(units) {
+    await this.store.put("ai", { day: Math.floor(Date.now() / DAY), units: (await this.aiUsed()) + units });
+  }
+
+  // ---- The films of the guides ----
+
+  // Under which id Telegram keeps a film: { version, id }
+  async film(name) {
+    return this.store.get(`film:${name}`);
+  }
+
+  async keepFilm(name, version, id) {
+    await this.store.put(`film:${name}`, { version, id });
+  }
+
+  // ---- The list of new reports each day ----
+
+  // When the owner gets it, in minutes after midnight (UTC), or null for never
+  async evening() {
+    const at = await this.store.get("evening");
+    return at === undefined ? EVENING : at;
+  }
+
+  async setEvening(at) {
+    await this.store.put("evening", at);
+    await this.store.delete("eveningDue");
+    if (at === null) await this.store.delete("eveningTold"); // else it would all come at once, when they want it again
+    await this.planEvening();
+  }
+
+  // From the first time on, each message plans the next one.
+  async planEvening() {
+    const at = await this.evening();
+    if (at === null || (await this.store.get("eveningDue"))) return;
+    await this.store.put("eveningDue", nextTime(at));
+    await this.setNextAlarm();
+  }
+
+  // Tells the owner about the reports since the last time that they may see: their own, and those in their groups.
+  // Nothing comes on a day without any.
+  async tellOwner() {
+    const [owner, now] = [await this.owner(), Date.now()];
+    const since = (await this.store.get("eveningTold")) ?? now - DAY;
+    await this.store.put("eveningTold", now); // before it is sent, so that nothing is told twice
+    await this.store.put("eveningDue", nextTime(await this.evening()));
+    if (!owner || !this.sql.exec("SELECT 1 FROM reports WHERE sent_at >= ? LIMIT 1", since).toArray().length) return;
+    const groups = (await groupsWith(this.env, owner, await this.groups())).map(({ id }) => id);
+    const found = (await this.reports(owner, groups, now, MAX_OF_DAY)).filter((report) => report.sent_at >= since && !report.copy);
+    if (found.length) {
+      await tellReports(this.env, owner, found.map((report) => ({ ...report, link: this.linkTo(report.id, groups) })), await this.store.get("origin"));
+    }
+  }
+
+  // The address of a message with this report in one of the groups. Only large groups, whose ids start with -100, have one.
+  linkTo(id, groups) {
+    const posts = this.sql.exec("SELECT chat_id, message_id FROM posts WHERE report_id = ? AND remove = 0", id).toArray();
+    const post = posts.find(({ chat_id: chat }) => chat.startsWith("-100") && groups.includes(chat));
+    return post && `https://t.me/c/${post.chat_id.slice(4)}/${post.message_id}`;
   }
 
   // ---- Groups ----
@@ -361,6 +439,7 @@ export class Directory extends DurableObject {
       r.id, r.userId, r.groups.join(","), Date.now(), r.number, r.title, r.date, r.author, r.fileId, r.details,
     );
     this.sql.exec("DELETE FROM returned WHERE report_id = ?", r.id);
+    if ((await this.store.get("origin")) !== r.origin) await this.store.put("origin", r.origin); // the address of the app
   }
 
   async report(id) {
@@ -431,11 +510,17 @@ export class Directory extends DurableObject {
     const [{ next }] = this.sql.exec(
       "SELECT min(due_at) AS next FROM (SELECT due_at FROM reminders UNION ALL SELECT due_at FROM questions UNION ALL SELECT due_at FROM posts)",
     ).toArray();
-    if (next) await this.store.setAlarm(next);
+    const evening = await this.store.get("eveningDue");
+    if (next || evening) await this.store.setAlarm(Math.min(next ?? evening, evening ?? next));
   }
 
   // Cloudflare calls this at the time of the alarm.
   async alarm() {
+    if ((await this.store.get("eveningDue")) <= Date.now()) {
+      await this.tellOwner().catch((err) => console.error("owner not told", err));
+      await this.setNextAlarm(); // anything else comes in an alarm of its own, because this can take many calls
+      return;
+    }
     const due = this.sql.exec("SELECT * FROM reminders WHERE due_at <= ? ORDER BY due_at LIMIT ?", Date.now(), REMINDERS_AT_ONCE).toArray();
     for (const { report_id: id, origin } of due) {
       this.sql.exec("DELETE FROM reminders WHERE report_id = ?", id); // before it is sent, so that nobody is reminded twice

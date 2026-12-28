@@ -19,7 +19,7 @@ const LEFT = 44, EDGE = 4, HEIGHT = 276; // of the pictures, on the page
 const WIDTH = 213, GAP = 12;
 
 // The button of the app that opens the saved projects
-const FOLDER = `<span style="display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 50%; background: #ffffff; vertical-align: middle"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#12140f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${/<symbol id="i-folder" viewBox="0 0 24 24">(.*?)<\/symbol>/.exec(read("../../public/index.html"))[1].replace(/<(\w+)([^>]*)\/>/g, "<$1$2></$1>")}</svg></span>`;
+const FOLDER = `<span style="display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 50%; background: #ffffff; vertical-align: middle"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#12140f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${/<symbol id="i-folder" viewBox="0 0 24 24">(.*?)<\/symbol>/.exec(read("../../app/public/index.html"))[1].replace(/<(\w+)([^>]*)\/>/g, "<$1$2></$1>")}</svg></span>`;
 
 // Each step has two pictures, with a finger on what to tap.
 const STEPS = [

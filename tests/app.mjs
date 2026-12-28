@@ -8,14 +8,17 @@ const PUBLIC = './project/app/public';
 const TYPES = { html: 'text/html', css: 'text/css', js: 'text/javascript', woff2: 'font/woff2', ttf: 'font/ttf' };
 
 // Telegram, as far as the app needs it. window.back_() is its back button, and window.backShown says whether it is there.
+// Its window can fill the screen, and window.events_ has what the app does when something happens.
 const telegram = (id, name) => `window.Telegram = { WebApp: {
   initData: ${JSON.stringify(login(id, name))}, initDataUnsafe: { user: { id: ${id}, first_name: '${name}', last_name: 'User' } }, colorScheme: 'light',
   BackButton: { onClick(f) { window.back_ = f; }, show() { window.backShown = true; }, hide() { window.backShown = false; } },
-  onEvent() {}, ready() {}, expand() {}, close() { window.closed_ = true; }, showConfirm(message, answer) { answer(true); }, isVersionAtLeast() { return true; },
+  isFullscreen: false, requestFullscreen() { this.isFullscreen = true; events_.fullscreenChanged(); }, exitFullscreen() { this.isFullscreen = false; events_.fullscreenChanged(); },
+  onEvent(name, action) { (window.events_ ??= {})[name] = action; }, ready() {}, expand() {}, close() { window.closed_ = true; }, showConfirm(message, answer) { answer(true); }, isVersionAtLeast() { return true; },
 } };`;
 
-// The app on a phone, used by the owner of the bot (42) or by someone else: { page, browser, errors, close() }
-export async function openApp({ width = 390, height = 844, id = 42, name = 'Test', address = '/', ready = '#form' } = {}) {
+// The app on a phone, or on a computer with a mouse, used by the owner of the bot (42) or by someone else:
+// { page, browser, errors, close() }
+export async function openApp({ width = 390, height = 844, id = 42, name = 'Test', address = '/', ready = '#form', zone, mouse = false } = {}) {
   await hook({ message: { chat: { id: 42, type: 'private' }, from: { id: 42 }, text: '/start own-code1' } });
   const server = http.createServer(async (req, res) => {
     const { pathname } = new URL(req.url, 'http://localhost');
@@ -31,7 +34,7 @@ export async function openApp({ width = 390, height = 844, id = 42, name = 'Test
     return res.end(Buffer.from(await answer.arrayBuffer()));
   }).listen(0);
   const browser = await chromium.launch({ channel: 'chrome' });
-  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: !mouse, isMobile: !mouse, reducedMotion: 'reduce', timezoneId: zone });
   await context.route('https://telegram.org/**', (route) => route.fulfill({ contentType: 'text/javascript', body: telegram(id, name) }));
   const page = await context.newPage();
   page.setDefaultTimeout(8000);

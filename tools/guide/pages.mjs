@@ -3,7 +3,10 @@
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const MORE = [["rebar", "ដែកកម្រាល"], ["column", "សសរបេតុង"], ["wall", "ជញ្ជាំង"], ["pipe", "បំពង់ទឹក"]];
+const MORE = [
+  ["mockup/site-photos/rebar", "ដែកកម្រាល"], ["mockup/site-photos/column", "សសរបេតុង"], ["mockup/site-photos/wall", "ជញ្ជាំង"],
+  ["mockup/site-photos/pipe", "បំពង់ទឹក"], ["poster/site/stairs", "ជណ្តើរ"],
+];
 
 // Where the photos were taken, in parts of the plan. The fourth one belongs to the third.
 export const SPOTS = [[0.225, 0.36], [0.5, 0.36], [0.78, 0.36]];
@@ -15,7 +18,7 @@ export const PAGES = {
   cover: { cover: true },
   plan: { plan: true },
   two: { perPage: 2 },
-  eight: { more: 4, perPage: 8, plain: true },
+  nine: { more: 5, perPage: 9, plain: true },
   landscape: { more: 2, perPage: 6, plain: true, paper: "landscape" },
   english: { english: true },
 };
@@ -49,7 +52,7 @@ export async function takePage(open, name, folder) {
     await page.locator("#photos .before .join").click();
   }
   if (more) {
-    await page.setInputFiles("#picker", MORE.slice(0, more).map(([file]) => fileURLToPath(new URL(`../mockup/site-photos/${file}.jpg`, import.meta.url))));
+    await page.setInputFiles("#picker", MORE.slice(0, more).map(([file]) => fileURLToPath(new URL(`../${file}.jpg`, import.meta.url))));
     await page.waitForFunction((n) => document.querySelectorAll(".thumb").length === n && !document.querySelector("#submit").disabled, before + more);
     for (const [i, [, caption]] of MORE.slice(0, more).entries()) await page.locator("#photos li:not(.head) textarea").nth(before + i).fill(caption);
   }
@@ -89,7 +92,8 @@ const POINTS = [
   { x: 0.375, y: 0.9, words: "ហត្ថលេខា" },
   { x: 0.4, y: 0.965, words: "ឈ្មោះឯកសារ ទំព័រ<br>និងកាលបរិច្ឆេទ" },
 ];
-const CHOICES = [["cover", "ទំព័រក្រប"], ["plan", "ប្លង់"], ["two", "រូបថត ២"], ["eight", "រូបថត ៨"], ["landscape", "ក្រដាសផ្តេក"], ["english", "អង់គ្លេស"]];
+// What can be chosen, with its word
+export const CHOICES = [["cover", "ទំព័រក្រប"], ["plan", "ប្លង់"], ["two", "រូបថត ២"], ["nine", "រូបថត ៩"], ["landscape", "ក្រដាសផ្តេក"], ["english", "អង់គ្លេស"]];
 
 const LEFT = 48, WIDTH = 452, SMALL = 132; // of the large page, and the height of the small ones
 const A4 = Math.SQRT2;

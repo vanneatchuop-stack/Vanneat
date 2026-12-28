@@ -23,6 +23,8 @@ async function connected(ms) {
 
 const member = (id, username, name, userId) => ({ id, username, name, userId });
 let members = samples.members.map((m) => member(...m));
+let evening = (18 * 60 + new Date().getTimezoneOffset() + 24 * 60) % (24 * 60); // 18:00 here, when the owner gets the list of new reports
+const membersPage = () => ({ members, evening });
 const titles = (ids) => groups.filter((g) => ids.includes(g.id)).map((g) => g.title);
 const { id: myId, first_name, last_name } = window.Telegram.WebApp.initDataUnsafe.user;
 const me = [first_name, last_name].filter(Boolean).join(" ");
@@ -89,15 +91,16 @@ const answers = {
   },
   setup: () => ({ bot: "your_bot", owner: true, groups, numbers: [...numbers] }),
   place: () => ({ name: "Street 12, Phnom Penh" }),
-  members: () => ({ members }),
+  members: membersPage,
+  "members/evening": ({ at }) => { evening = at; return membersPage(); },
   "members/add"({ who }) {
     const text = String(who).trim().replace(/^@/, "");
     if (!/^([a-z]\w{3,31}|[1-9]\d{4,12})$/i.test(text)) throw failure(400, "");
     if (members.some((m) => m.username === text.toLowerCase() || String(m.userId) === text)) throw failure(409, "");
     members = [member(Date.now(), /^\d/.test(text) ? null : text.toLowerCase(), "", /^\d/.test(text) ? Number(text) : null), ...members];
-    return { members };
+    return membersPage();
   },
-  "members/remove": ({ id }) => ({ members: (members = members.filter((m) => m.id !== id)) }),
+  "members/remove": ({ id }) => { members = members.filter((m) => m.id !== id); return membersPage(); },
   projects: projectList,
   "projects/open": ({ id }) => projects.find((p) => p.id === id),
   "projects/save"(project) {

@@ -29,6 +29,9 @@
   /* The chosen one of several options. */
   --chosen: #12140f;
   --on-chosen: #fff;
+  /* Under the mouse of a computer */
+  --hover: rgb(18 20 15 / .07);
+  --hover-dark: rgb(255 255 255 / .16);
 
   --spring: cubic-bezier(.2, 1.4, .4, 1);
   /* Notches, rounded corners and Telegram's own buttons. */
@@ -53,6 +56,8 @@
   --on-knob: var(--vest);
   --chosen: #f2f5ea;
   --on-chosen: #12140f;
+  --hover: rgb(255 255 255 / .1);
+  --hover-dark: rgb(18 20 15 / .14);
 }
 
 * { box-sizing: border-box; }
@@ -81,6 +86,8 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 }
 header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 #form > header { min-height: 60px; margin-bottom: 14px; }
+#full-screen { display: grid; place-items: center; flex: none; width: 48px; height: 48px; margin-left: auto; padding: 0; border: 0; border-radius: 50%; background: var(--panel); }
+#full-screen[aria-pressed="true"] > :first-child, #full-screen[aria-pressed="false"] > :last-child { display: none; }
 
 .link {
   min-width: 44px; min-height: 44px; padding: 4px 16px; border: 0; border-radius: 22px; background: var(--panel);
@@ -187,7 +194,7 @@ header { display: flex; justify-content: space-between; align-items: center; gap
 #open-plan::after { content: ""; position: absolute; inset: 0; }
 #open-plan img { display: block; width: 100%; height: 100%; padding: 4px; object-fit: contain; }
 .look > div { flex: 2 1 88px; }
-.look > div + div { flex: 5 1 208px; }
+.look > div + div { flex: 6 1 248px; }
 .look > div > span { display: block; padding: 0 4px; }
 .look .segments { margin-top: 8px; border-radius: 28px; background: var(--soft); }
 .look .segments label { flex: 1; }
@@ -202,8 +209,11 @@ header { display: flex; justify-content: space-between; align-items: center; gap
 .row > span:first-child { flex: 1; min-width: min-content; font-weight: 500; line-height: 1.35; }
 .row input { flex: none; width: 28px; height: 28px; margin: 0; accent-color: var(--chosen); }
 .row small { display: block; font-weight: 400; }
+.row small.error { color: var(--danger); }
+.row input[type="time"] { width: auto; height: 44px; padding: 0 14px; border: 0; border-radius: 22px; background: var(--soft); font-weight: 600; }
+#evening { margin-top: 18px; }
 .panel-title { padding: 12px 16px 0; }
-.panel-title + .row { border: 0; }
+.panel-title + .row, .panel > .row:first-child { border: 0; }
 .panel-title + .row svg { width: 28px; padding: 3px 0; color: var(--muted); } /* always sent there, so there is nothing to tick */
 #groups { overflow-wrap: anywhere; }
 button.row { flex-wrap: nowrap; justify-content: flex-start; gap: 10px; border-width: 1px 0 0; border-radius: 0 0 22px 22px; background: none; font-size: 16px; text-align: left; }
@@ -244,18 +254,18 @@ summary::after {
 
 .photos .heading { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 20px 4px 8px; }
 .photos h2 { margin-right: auto; }
+.photos .heading button { position: relative; display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--panel); }
 /* Lets the AI write captions, and stops it. */
-#describe { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--vest); color: var(--on-vest); }
-#describe[aria-pressed="true"] { background: var(--chosen); color: var(--on-chosen); }
-/* Opens the plan. The number says how many photos are not on it yet. */
-#place-photos { position: relative; display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--panel); }
+.photos #describe { background: var(--vest); color: var(--on-vest); }
+.photos .heading [aria-pressed="true"] { background: var(--chosen); color: var(--on-chosen); }
+/* #place-photos opens the plan. Its number says how many photos are not on it yet. */
 #describe[aria-pressed="true"] > :first-child, #describe[aria-pressed="false"] > :last-child { display: none; }
 #count { padding: 4px 12px; border-radius: 14px; background: var(--panel); font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
 #count:empty { display: none; }
 
 #photos { list-style: none; margin: 0; padding: 0; counter-reset: photo; }
 #photos li {
-  counter-increment: photo; display: grid; grid-template-columns: 108px minmax(0, 1fr) 48px;
+  position: relative; counter-increment: photo; display: grid; grid-template-columns: 108px minmax(0, 1fr) 48px;
   margin-bottom: 8px; padding: 6px 0 6px 6px; border-radius: 24px; background: var(--panel);
 }
 /* A heading starts a new group of photos. */
@@ -267,7 +277,7 @@ summary::after {
 #photos .before { margin-bottom: 2px; border-end-start-radius: 8px; border-end-end-radius: 8px; }
 #photos .after { border-start-start-radius: 8px; border-start-end-radius: 8px; }
 #photos .following { opacity: .5; } /* comes along when the other one is dropped */
-#photos li.dragging { position: relative; z-index: 1; box-shadow: var(--shadow), 0 0 0 2.5px var(--text); }
+#photos li.dragging { z-index: 1; box-shadow: var(--shadow), 0 0 0 2.5px var(--text); }
 .thumb, .handle { padding: 0; border: 0; background: none; }
 .thumb { position: relative; min-height: 108px; border-radius: 18px; overflow: hidden; }
 .thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -295,6 +305,20 @@ summary::after {
 .tags [aria-pressed="true"] { background: var(--chosen); color: var(--on-chosen); }
 .handle { display: grid; place-items: center; color: var(--muted); cursor: grab; touch-action: none; }
 .dragging .handle { color: var(--text); cursor: grabbing; }
+/* Ticking photos, to change several at once: each card is a box, and the bar at the bottom has what can be done. */
+.choosing #photos { -webkit-user-select: none; user-select: none; }
+.choosing #photos :is(.handle, .tags, .drop, .badge), .choosing #add { visibility: hidden; }
+.choosing .bar > :not(#several), .choosing .heading > button:not(#select) { display: none; }
+#photos .tick-off { border-radius: inherit; }
+#several { flex: 1; min-width: 0; }
+#several .notice { min-height: 44px; }
+#several .notice p { padding: 6px 12px; }
+#several .link { background: var(--soft); }
+#several .steps { justify-content: space-between; padding-top: 6px; }
+#several .steps button { flex: 1 1 0; width: auto; min-width: 40px; max-width: 88px; border-radius: 28px; }
+#several .steps button:disabled { opacity: .4; }
+#several .steps [aria-pressed="true"] { background: var(--chosen); color: var(--on-chosen); }
+#several .danger { color: var(--danger); }
 
 #add { border-radius: 28px; }
 #hint { padding: 0 4px 14px; color: var(--muted); font-size: 15px; }
@@ -435,9 +459,12 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
 .blue i { background: #0a84ff; }
 
 /* At the top, where the keyboard does not cover it. */
-#words, #return { margin: 0 auto auto; padding: calc(14px + var(--top)) var(--right) 14px var(--left); border-radius: 0 0 32px 32px; }
-#words header, #return header { padding-left: 4px; }
-#words .link, #return .link { background: var(--vest); color: var(--on-vest); }
+#words, #return, #under { margin: 0 auto auto; padding: calc(14px + var(--top)) var(--right) 14px var(--left); border-radius: 0 0 32px 32px; }
+#words header, #return header, #under header { padding-left: 4px; }
+#words .link, #return .link, #under .link { background: var(--vest); color: var(--on-vest); }
+#under .field { margin-top: 10px; }
+#under-list { max-height: 40vh; margin-top: 12px; overflow: auto; }
+#under-list:empty { display: none; }
 #words-text, #return-text { display: block; width: 100%; max-height: 30vh; margin-top: 10px; padding: 12px 16px; border: 0; border-radius: 22px; background: var(--panel); font-size: 17px; font-weight: 600; }
 
 /* ---- Sent reports, projects and members ---- */
@@ -471,7 +498,7 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
 .tick-off input { width: 28px; height: 28px; margin: 0; accent-color: var(--chosen); }
 .tick-off:has(:checked) { box-shadow: inset 0 0 0 2.5px var(--text); }
 .tick-off:has(:focus-visible) { outline: 3px solid var(--text); outline-offset: 2px; }
-.picking .tick-off { display: flex; }
+.picking .tick-off, .choosing .tick-off { display: flex; }
 .picking summary::after { visibility: hidden; }
 .picking { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; padding-bottom: 0; }
 .add-row { display: flex; gap: 8px; }
@@ -578,11 +605,11 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
 #phrases > * { flex: none; }
 #phrases header { padding-left: 4px; }
 #phrases > .field { margin: 10px 0 0; padding-bottom: 12px; }
-#phrases-text { max-height: 72px; overflow: auto; overflow-wrap: anywhere; font-weight: 600; }
-#phrases-text.empty { color: var(--muted); font-weight: 400; }
+#phrases-text { min-height: 0; max-height: 84px; padding: 4px 0; overflow: auto; font-size: 16px; }
+#phrases-note { margin: 10px 4px 0; }
 #phrases .choices { flex: 0 1 auto; min-height: 0; margin: 0 -14px; padding: 0 14px; overflow: auto; }
 #phrase-groups h3 { margin: 16px 4px 8px; font-size: 14px; font-weight: 600; color: var(--muted); }
-#phrase-groups section div { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .phrase { display: flex; max-width: 100%; border-radius: 22px; background: var(--panel); }
 .phrase button { min-width: 44px; min-height: 44px; padding: 8px 16px; border: 0; border-radius: 22px; background: none; font-weight: 600; line-height: 1.25; text-align: left; overflow-wrap: anywhere; }
 .phrase [aria-pressed="true"] { background: var(--chosen); color: var(--on-chosen); }
@@ -630,29 +657,55 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
   #search-box { flex-basis: 100%; }
 }
 @media (max-width: 359px) { .photo-tools { right: 8px; gap: 5px; } .photo-tools > * { width: 46px; height: 46px; } }
-@media (max-width: 300px) { .photo-tools > * { width: 42px; height: 42px; } #date, #number { font-size: 16px; } .tools { gap: 2px; } .tools > div { padding: 4px 1px; } }
+@media (max-width: 300px) { .photo-tools > * { width: 42px; height: 42px; } #date, #number { font-size: 16px; } .tools { gap: 2px; } .tools > div { padding: 4px 1px; } .look { padding: 12px 4px; } .look .segments { padding: 4px 2px; } }
 
 /* Tablets, computers and phones held sideways: the details on the left, the photos on the right. */
 @media (min-width: 800px) {
   #form {
-    display: grid; grid-template-columns: minmax(300px, 2fr) 3fr; grid-template-rows: repeat(7, auto) 1fr auto; column-gap: 24px;
+    display: grid; grid-template-columns: minmax(300px, 2fr) 3fr; grid-template-rows: repeat(5, auto) 1fr auto; column-gap: 24px;
     max-width: 1120px; align-items: start;
   }
   #form > * { grid-column: 1; }
   #form > header, #form > .bar { grid-column: 1 / -1; }
-  #form > .photos { grid-column: 2; grid-row: 2 / 9; }
+  #form > .photos { grid-column: 2; grid-row: 2 / 7; }
   .photos .heading { margin-top: 0; }
   #form > .bar { align-self: end; }
+}
+/* A large window: where the report goes and all options have a column of their own. */
+@media (min-width: 1240px) {
+  #form { grid-template-columns: minmax(320px, 1fr) minmax(460px, 1.6fr) minmax(340px, 1fr); max-width: 1640px; padding-right: max(24px, var(--right)); padding-left: max(24px, var(--left)); }
+  #form > .rest { grid-column: 3; grid-row: 2 / 7; }
+  .rest > :first-child { margin-top: 0; }
+  #photos li { grid-template-columns: 168px minmax(0, 1fr) 52px; }
+  #photos .head { grid-template-columns: minmax(0, 1fr) 44px 52px; }
+  .thumb, .words { min-height: 126px; }
+}
+
+/* Lists in as many columns as there is room for */
+@media (min-width: 960px) {
+  .page:not(.checking) { max-width: 1240px; padding-right: max(24px, var(--right)); padding-left: max(24px, var(--left)); }
+  #reports, .page .entries { display: grid; grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); gap: 10px; align-items: start; }
+  #reports li, .page .entries li { margin: 0; }
+  .page > .add-row, #search-row, #evening { max-width: 640px; }
+  #save-project, #new-draft, #older { width: auto; min-width: 320px; }
+}
+/* Two pages of the report beside each other, as in a book. Made larger, one has the whole width. */
+@media (min-width: 1240px) {
+  .checking { max-width: 1480px; }
+  .sheets:not(.large):has(> :nth-child(2)) { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+  .sheets:not(.large) button + button { margin-top: 0; }
+  .sheets.large button { width: 100%; }
+  .sheets:not(:has(> :nth-child(2))) { width: 100%; max-width: 980px; margin-right: auto; margin-left: auto; }
 }
 
 /* Room beside the photo for its details. */
 @media (min-width: 900px) and (min-height: 501px), (min-width: 520px) and (max-height: 500px) {
-  #sheet { max-width: 980px; }
-  #sheet[open] { display: grid; grid-template-columns: 3fr 2fr; grid-template-rows: auto auto 1fr auto; column-gap: 16px; }
+  #sheet { max-width: min(1320px, 100vw - 48px); }
+  #sheet[open] { display: grid; grid-template-columns: minmax(0, 1fr) clamp(200px, 36%, 400px); grid-template-rows: auto auto 1fr auto; column-gap: 16px; }
   #sheet > * { grid-column: 2; }
-  #sheet .preview { grid-column: 1; grid-row: 1 / 5; min-height: min(60vh, 560px); margin: 0; }
+  #sheet .preview { grid-column: 1; grid-row: 1 / 5; min-height: min(76vh, 900px); margin: 0; }
   /* The plan with all photos beside it */
-  #plan { max-width: 1120px; }
+  #plan { max-width: min(1640px, 100vw - 48px); }
   #plan[open] { display: grid; grid-template-columns: minmax(0, 1fr) clamp(240px, 36%, 340px); grid-template-rows: auto auto minmax(0, 1fr); column-gap: 16px; }
   #plan > * { grid-column: 2; }
   #plan-board { grid-column: 1; grid-row: 1 / 4; }
@@ -661,7 +714,9 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
 }
 @media (min-width: 700px) and (min-height: 501px) {
   dialog { margin: auto; border-radius: 32px; padding-bottom: 14px; }
+  #plan[open], #earlier[open] { height: calc(100% - 48px - var(--top)); }
 }
+@media (min-width: 960px) and (min-height: 501px) { #earlier { max-width: 900px; } }
 /* A bar this wide has room for its text beside the button. */
 @media (min-width: 800px), (min-width: 520px) and (max-height: 500px) {
   .bar { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
@@ -671,6 +726,12 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
   #undo { margin: 0; }
   .bar .primary { width: auto; min-width: 280px; }
   .steps { flex: none; }
+  #several { display: flex; align-items: center; gap: 12px; }
+  #several .notice { display: contents; }
+  #several-status { flex: 1; }
+  #several .steps { order: 1; padding: 0; }
+  #several .steps button { flex: none; width: 64px; }
+  #several-done { order: 2; min-height: 48px; }
 }
 
 /* Little height: a phone held sideways, or the keyboard is open. */
@@ -695,6 +756,9 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
   #done .outcome { grid-column: 1; grid-row: 1 / 7; align-self: center; margin: 0; }
   #first-page img { max-width: 40vw; max-height: calc(100vh - 60px); }
   .notice { font-size: 13px; }
+  #several { gap: 8px; }
+  #several .steps button { width: clamp(46px, 8vw, 64px); }
+  #sheet, #plan { max-width: none; }
   #sheet { height: 100%; padding-top: 8px; padding-bottom: calc(8px + var(--bottom)); border-radius: 0; }
   #sheet .preview { min-height: 0; }
   #sheet .actions { gap: 6px; }
@@ -702,7 +766,7 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
   #sheet-stamp { padding-top: 2px; }
   .caption { min-height: 0; margin: 6px 0; }
   #sheet-caption { max-height: none; padding: 8px 60px 8px 14px; overflow: auto; }
-  #phrases-text { max-height: 24px; }
+  #phrases-text { max-height: 32px; }
   #sheet-quick { right: 6px; bottom: 6px; width: 44px; height: 44px; }
   /* The photo gets the full height, with the buttons at its sides. */
   .editor[open] { flex-direction: row; padding-top: calc(8px + var(--top)); padding-bottom: calc(8px + var(--bottom)); }
@@ -713,6 +777,25 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
   #crop .tools { align-items: center; }
   .tools label, .tools button { width: 48px; min-height: 40px; }
 }
+
+/* ---- A computer with a mouse ---- */
+
+@media (hover: hover) and (pointer: fine) {
+  :is(button:not(:disabled, .row), .add label, .actions label, .pick, .tools label, .segments label > span, summary, .tick-off, #cover-photos label, #plan-photos label):hover { background-image: linear-gradient(var(--hover) 0 0); }
+  .pick:hover { border-radius: 50%; }
+  /* Inside the round corners of its panel */
+  .row:is(button, label) { position: relative; }
+  .row:is(button, label):hover::after { content: ""; position: absolute; inset: 4px; border-radius: 18px; background: var(--hover); pointer-events: none; }
+  :is(.primary:not(:disabled), .segments :checked + span, [aria-pressed="true"]):hover { background-image: linear-gradient(var(--hover-dark) 0 0); }
+  .editor :is(button, label):hover { background-image: linear-gradient(rgb(255 255 255 / .12) 0 0); }
+  .thumb:hover img, #open-plan:hover img { filter: brightness(1.06); }
+  .use:hover { border-radius: 24px; }
+  /* No keyboard on the screen takes the lower half, so these can be in the middle. */
+  #words, #return, #under { max-width: 520px; margin: auto; padding-top: 14px; border-radius: 32px; }
+}
+/* While files are held over the page */
+#drop-here { position: fixed; inset: calc(12px + var(--top)) 12px 12px; z-index: 3; display: grid; place-content: center; justify-items: center; gap: 12px; border: 4px dashed var(--on-vest); border-radius: 32px; background: rgb(200 244 35 / .92); color: var(--on-vest); font-size: 22px; font-weight: 700; text-align: center; pointer-events: none; }
+#drop-here svg { width: 64px; height: 64px; }
 
 /* ---- Movement ---- */
 

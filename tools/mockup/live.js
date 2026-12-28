@@ -19,6 +19,7 @@ if (!addressed("check")) {
     if (source !== parent) return;
     if (data?.kind === "correct") correct(data.id);
     if (data?.kind === "chat") fromChat(data.project);
+    if (data?.kind === "history") openHistory();
   });
   import("./samples.js").then(({ photos }) => parent.postMessage({ kind: "samples", photos: [0, 1, 3].map((i) => photos[i]?.jpeg).filter(Boolean) }, "*"));
   window.addEventListener("mock-change", () => { clearTimeout(liveTimer); liveTimer = setTimeout(showLive, 350); });

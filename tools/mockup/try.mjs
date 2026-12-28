@@ -43,7 +43,7 @@ async function load(route) {
   const file = `${outside}/${createHash("sha256").update(url).digest("hex").slice(0, 16)}`;
   if (!loading.has(url)) loading.set(url, existsSync(file) ? null : download(route, file));
   await loading.get(url);
-  await route.fulfill({ path: file, headers: { "content-type": readFileSync(`${file}.type`, "utf8"), "access-control-allow-origin": "*" } });
+  await route.fulfill({ path: file, contentType: readFileSync(`${file}.type`, "utf8"), headers: { "access-control-allow-origin": "*" } });
 }
 
 async function open(options, folded = false) {
@@ -348,8 +348,8 @@ async function several() {
   await phone.locator("#open-history").click();
   await phone.locator("#reports li").nth(2).waitFor();
   await phone.locator("#join").click();
-  await phone.locator(".tick-off").nth(0).click();
-  await phone.locator(".tick-off").nth(1).click();
+  await phone.locator("#reports .tick-off").nth(0).click();
+  await phone.locator("#reports .tick-off").nth(1).click();
   await picture("join");
   ok("two are ticked", (await phone.locator("#join-status").textContent()) === "2 ticked, 3 of 40 photos", await phone.locator("#join-status").textContent());
   await phone.locator("#make-one").click();
@@ -444,6 +444,54 @@ async function chatting() {
   ok("or added to it", (await captions()).length === 6);
 }
 
+// Several photos get one caption and one heading.
+async function atOnce() {
+  const { page, phone, picture } = await open(computer);
+  const pdfChanges = changing(page);
+  const words = () => phone.locator("#photos > li textarea").evaluateAll((all) => all.map((text) => text.value).join("|"));
+  await phone.locator("#select").click();
+  await phone.locator("#photos li:not(.head) .tick-off").nth(0).click();
+  await phone.locator("#photos li:not(.head) .tick-off").nth(1).click();
+  await picture("at-once");
+  ok("two photos chosen", (await phone.locator("#several-status").textContent()) === "2 photos chosen", await phone.locator("#several-status").textContent());
+  await phone.locator("#several-caption").click();
+  await phone.locator("#phrases-text").fill("Before the concrete");
+  await pdfChanges(() => phone.locator("#phrases-close").click());
+  ok("one caption for both", (await words()) === "Level 2|Before the concrete|Before the concrete|Level 2, east side|Water pipe|New water pipe and valve", await words());
+  await phone.locator("#select").click();
+  await phone.locator("#photos li:not(.head) .tick-off").nth(1).click();
+  await phone.locator("#several-heading").click();
+  await phone.locator("#under-text").fill("Columns");
+  await pdfChanges(() => phone.locator("#under-form [type=submit]").click());
+  ok("and a heading for one of them", (await words()) === "Level 2|Before the concrete|Level 2, east side|Water pipe|New water pipe and valve|Columns|Before the concrete", await words());
+}
+
+// The app on a computer, and the list that the owner gets each evening
+async function wide() {
+  const { page, phone, picture } = await open({ viewport: { width: 1440, height: 900 } });
+  await phone.locator("#title").fill("Weekly progress, level 2");
+  await page.click("#wide");
+  await page.waitForTimeout(500);
+  await picture("wide");
+  const columns = await phone.locator("#form > *").evaluateAll((parts) => new Set(parts.filter((part) => part.offsetWidth).map((part) => Math.round(part.getBoundingClientRect().left))).size);
+  ok("a computer has more columns", columns >= 2 && (await phone.locator("#title").inputValue()) === "Weekly progress, level 2", columns);
+  await page.locator("#pdf").evaluate((e) => e.scrollIntoView({ behavior: "instant" }));
+  await picture("wide-below");
+  await page.click("#sent-reports");
+  await phone.locator("#reports li").nth(2).waitFor();
+  ok("the list opens the sent reports", await page.locator("#app").evaluate((e) => e.getBoundingClientRect().top < 100));
+  await picture("wide-reports");
+  await phone.locator("#history-back").click();
+  await phone.locator("#open-members").click();
+  await phone.locator("#evening-time").waitFor();
+  ok("and comes at six", (await phone.locator("#evening-time").inputValue()) === "18:00" && (await phone.locator("#evening-on").isChecked()));
+  await phone.locator("#evening-on").uncheck();
+  await phone.locator("#evening-note", { hasText: "The bot does not send it." }).waitFor();
+  await picture("wide-members");
+  await page.click(".views button:first-child");
+  ok("back on the phone", (await page.locator("#frame").evaluate((e) => e.clientWidth)) < 400);
+}
+
 // The numbers of the photos on the plan, which stays with the project
 async function placing() {
   const { page, phone, picture } = await open(calm);
@@ -526,7 +574,7 @@ async function dark() {
 
 // Five at a time: with more of them, the pages wait too long for each other.
 const wanted = process.argv.slice(3);
-const all = [writing, sending, helping, returning, translating, several, comparing, chatting, placing, waiting, around, small, dark]
+const all = [writing, sending, helping, returning, translating, several, comparing, chatting, atOnce, wide, placing, waiting, around, small, dark]
   .filter(({ name }) => !wanted.length || wanted.includes(name));
 await Promise.all(Array.from({ length: 5 }, async () => {
   for (let next = all.shift(); next; next = all.shift()) {

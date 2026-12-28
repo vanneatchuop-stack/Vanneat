@@ -2,7 +2,7 @@
 # Checks the whole app: the server, the pages on a phone, and the finished PDF.
 #
 #   ./tests/all.sh                     every check, about half a minute
-#   ./tests/all.sh devices             also opens every page on 17 kinds of screen
+#   ./tests/all.sh devices             also opens every page on 21 kinds of screen, from a small phone to a large computer
 #   ./tests/all.sh devices pictures    and keeps a picture of each of them
 #
 # Needs Node and Google Chrome. Everything runs on this computer with a made-up bot
@@ -34,10 +34,12 @@ jobs=()
 if [ "${1:-}" = devices ]; then
   shots=${2:+ shots}
   jobs+=("devices-1 devices.mjs fold,small,android,iphone,max$shots" "devices-2 devices.mjs bigtext,sideSmall,side,desk$shots"
-    "devices-3 devices.mjs deskwide,foldopen,ipad,ipadside$shots" "devices-4 devices.mjs split,kmphone,dark,kmsmall$shots")
+    "devices-3 devices.mjs deskwide,foldopen,ipad,ipadside$shots" "devices-4 devices.mjs split,kmphone,dark,kmsmall$shots"
+    "devices-5 devices.mjs pcsmall,pc,pcmax,pcwide$shots")
 fi
 for file in run-[akwy01].mjs run-[!akwy01].mjs; do jobs+=("${file%.mjs} $file"); done
-jobs+=("drag drag.mjs 24" "layout layout.mjs" "clip clip.mjs" "server server.mjs")
+for name in several computer evening server layout clip; do jobs+=("$name $name.mjs"); done
+jobs+=("drag drag.mjs 24")
 printf '%s\n' "${jobs[@]}" | xargs -L 1 -P "${AT_ONCE:-8}" "$BASH" -c 'run "$@"' run
 
 bad=0

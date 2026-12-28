@@ -1,4 +1,5 @@
-import { setText, t, translate } from "./i18n.js";
+import { growAll } from "./grow.js";
+import { setText, translate } from "./i18n.js";
 
 // Common captions for any kind of photo report, so that most photos need no typing.
 // Each is [English, Khmer].
@@ -24,7 +25,7 @@ const MAX_OWN = 40;
 
 const $ = (id) => document.getElementById(id);
 const page = $("phrases");
-let current; // { text, own, language, onText(text), onOwn(own) }
+let current; // { text, own, language, onText(text), onOwn(own), onClose() }
 
 // ---- Phrases in a caption: "Front view. Work finished" ----
 
@@ -49,9 +50,12 @@ function remove(text, { index, 0: found }) {
 
 // ---- The list ----
 
-export function openPhrases({ number, ...rest }) {
+// For the photo with this number, or for so many photos at once. differ says that those have different captions.
+export function openPhrases({ number, count, differ = false, ...rest }) {
   current = rest;
-  setText($("phrases-photo"), "photoNumber", number);
+  if (number) setText($("phrases-photo"), "photoNumber", number);
+  else setText($("phrases-photo"), "severalCount", count);
+  $("phrases-note").hidden = !differ;
   $("own-phrase").value = "";
   page.showModal();
   show();
@@ -59,9 +63,11 @@ export function openPhrases({ number, ...rest }) {
 }
 
 function show() {
-  $("phrases-text").textContent = current.text.trim() || t("caption");
-  $("phrases-text").classList.toggle("empty", !current.text.trim());
-  $("phrases-text").scrollTop = $("phrases-text").scrollHeight; // phrases are added at the end
+  if ($("phrases-text").value !== current.text) {
+    $("phrases-text").value = current.text;
+    growAll();
+    $("phrases-text").scrollTop = $("phrases-text").scrollHeight; // phrases are added at the end
+  }
   const place = current.language === "km" ? 1 : 0;
   const groups = Object.entries(PHRASES).map(([name, list]) => [name, list.map((phrase) => phrase[place])]);
   if (current.own.length) groups.unshift(["ownPhrases", current.own]);
@@ -89,10 +95,15 @@ function toggle(phrase) {
   const found = find(current.text, phrase);
   const text = found ? remove(current.text, found) : add(current.text, phrase);
   if (text.length > MAX_CAPTION) return;
+  setCaption(text);
+}
+
+function setCaption(text) {
   current.text = text;
   current.onText(text);
   show();
 }
+$("phrases-text").addEventListener("input", ({ target }) => setCaption(target.value));
 
 function setOwn(own) {
   current.own = own;
@@ -114,6 +125,7 @@ $("add-phrase").addEventListener("submit", (event) => {
 });
 
 $("phrases-close").addEventListener("click", () => page.close());
+page.addEventListener("close", () => current.onClose?.());
 page.addEventListener("click", (event) => {
   if (event.target === page && event.clientY < page.getBoundingClientRect().top) page.close(); // tapped outside
 });

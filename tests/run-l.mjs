@@ -111,9 +111,9 @@ const places = () => page.evaluate(() => [...document.querySelectorAll('#paper .
   return [new Set(boxes.map(([left]) => left)).size, new Set(boxes.map(([, top]) => top)).size, inside].join('x');
 }));
 const shown = {};
-for (const n of [2, 3, 4, 6, 8]) {
+for (const n of [2, 3, 4, 6, 8, 9]) {
   await page.check(`#per-page [value="${n}"]`);
   shown[n] = await places();
 }
-ok('the paper shows its places', eq(shown, { 2: ['1x2xtrue', '2x1xtrue'], 3: ['1x3xtrue', '3x1xtrue'], 4: ['2x2xtrue', '2x2xtrue'], 6: ['2x3xtrue', '3x2xtrue'], 8: ['2x4xtrue', '4x2xtrue'] }), JSON.stringify(shown));
+ok('the paper shows its places', eq(shown, { 2: ['1x2xtrue', '2x1xtrue'], 3: ['1x3xtrue', '3x1xtrue'], 4: ['2x2xtrue', '2x2xtrue'], 6: ['2x3xtrue', '3x2xtrue'], 8: ['2x4xtrue', '4x2xtrue'], 9: ['3x3xtrue', '3x3xtrue'] }), JSON.stringify(shown));
 ok('no errors',!errs.length,errs.join());summary();await b.close();srv.close();

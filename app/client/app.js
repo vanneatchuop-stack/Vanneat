@@ -3,7 +3,8 @@ import { nextNumber } from "../shared/number.js";
 import { projectKey, scopeOf } from "../shared/project.js";
 import { api } from "./api.js";
 import { showProgress } from "./busy.js";
-import { openCrop } from "./crop.js";
+import { setUpFiles, setUpFullScreen } from "./computer.js";
+import { openCrop, turned } from "./crop.js";
 import { describeAll } from "./describe.js";
 import { dropOther, keepOther, loadDraft, loadNames, loadOther, saveDraft, saveNames } from "./draft.js";
 import { loadDrafts, othersThan, setUpDrafts, showHowMany } from "./drafts.js";
@@ -26,12 +27,13 @@ import { glide, makeSortable } from "./reorder.js";
 import { makePdf } from "./report.js";
 import { openRequest } from "./request.js";
 import { sendPdf } from "./sending.js";
+import { askHeading, choosePhotos, chosen, isChoosing, setUpSeveral, under } from "./several.js";
 import { canShare, shareReport } from "./share.js";
 import { openPad, showSignature } from "./sign.js";
 import { sameFile } from "./spots.js";
 import { fetchReport } from "./stored.js";
 import { openTeam, setUpTeam } from "./team.js";
-import { getLanguage, hasText, setLanguage, setText, t, translate } from "./i18n.js";
+import { getLanguage, hasText, setLanguage, setText, short, t, translate } from "./i18n.js";
 
 const MAX_PHOTOS = 40;
 const MAX_LOGOS = 3;
@@ -108,6 +110,7 @@ $("undo").addEventListener("click", () => undo());
 const clearInvalid = () => form.querySelectorAll(".invalid").forEach((el) => el.classList.remove("invalid"));
 
 function show(screen) {
+  choosePhotos(false);
   for (const el of [form, check, $("done"), $("history"), $("drafts"), $("projects"), $("members"), $("request"), $("signed"), $("outside"), $("private")]) {
     el.hidden = el !== screen;
   }
@@ -177,6 +180,7 @@ function refresh() {
   showPlaces($("paper"), Number(choice("per-page")));
   $("describe").hidden = !describing && !withoutCaption().length;
   $("describe").setAttribute("aria-pressed", Boolean(describing));
+  $("select").hidden = count < 2;
   $("count").textContent = count ? `${count} / ${MAX_PHOTOS}` : "";
   $("hint").hidden = count > 0;
   $("add").hidden = count >= MAX_PHOTOS;
@@ -217,6 +221,7 @@ function today() {
 }
 
 function clearList() {
+  choosePhotos(false);
   describing?.abort();
   coverCard = null;
   for (const img of list.querySelectorAll("img")) URL.revokeObjectURL(img.src);
@@ -527,10 +532,7 @@ $("place-photos").addEventListener("click", placePhotos);
 $("open-plan").addEventListener("click", placePhotos);
 $("plan").addEventListener("close", showBackButton);
 
-$("plan-file").addEventListener("change", async (event) => {
-  const [file] = event.target.files;
-  event.target.value = "";
-  if (!file) return;
+async function usePlanFile(file) {
   try {
     setPlan(await toPlan(file));
   } catch (err) {
@@ -539,6 +541,11 @@ $("plan-file").addEventListener("change", async (event) => {
   }
   changed();
   if (cards().length) placePhotos();
+}
+$("plan-file").addEventListener("change", ({ target }) => {
+  const [file] = target.files;
+  target.value = "";
+  if (file) usePlanFile(file);
 });
 
 // ---- Photos ----
@@ -726,18 +733,20 @@ function pickPhrases(card) {
     text: wordsOf(card).value,
     language: reportLanguage(),
     own: phrases,
+    onOwn: keepPhrases,
     onText(text) {
       wordsOf(card).value = text;
       if (card === selected) $("sheet-caption").value = text;
       growAll();
       changed();
     },
-    onOwn(own) {
-      phrases = own;
-      save();
-    },
   });
   showBackButton();
+}
+
+function keepPhrases(own) {
+  phrases = own;
+  save();
 }
 $("phrases").addEventListener("close", showBackButton);
 
@@ -745,7 +754,7 @@ $("phrases").addEventListener("close", showBackButton);
 let adding = 0; // how many times at once
 function hold(change) {
   adding += change;
-  for (const el of [submit, $("picker"), $("camera")]) el.disabled = adding > 0;
+  for (const el of [submit, $("picker"), $("camera"), $("select")]) el.disabled = adding > 0;
 }
 
 // No other report can take the place of this one meanwhile, or the photos would end up there.
@@ -776,20 +785,29 @@ async function importPhotos(files, fromCamera, use) {
   return failed;
 }
 
-async function addPhotos(event) {
-  const files = [...event.target.files];
-  event.target.value = ""; // so the same photo can be picked again
+async function addPhotos(files, fromCamera = false) {
   const room = MAX_PHOTOS - cards().length;
   let first;
-  const failed = await importPhotos(files.slice(0, room), event.target.id === "camera", (photo) => {
+  const failed = await importPhotos(files.slice(0, room), fromCamera, (photo) => {
     const card = addCard(photo);
     first ??= card;
   });
   if (!failed && files.length > room) sayError("tooMany", MAX_PHOTOS);
   first?.scrollIntoView({ block: "center" });
 }
-$("picker").addEventListener("change", addPhotos);
-$("camera").addEventListener("change", addPhotos);
+for (const input of [$("picker"), $("camera")]) {
+  input.addEventListener("change", () => {
+    const files = [...input.files];
+    input.value = ""; // so the same photo can be picked again
+    addPhotos(files, input === $("camera"));
+  });
+}
+
+// On a computer, photos can also be dropped on the form. One that is dropped on the row with the plan is the plan.
+setUpFiles({
+  isReady: () => !form.hidden && !form.inert && !adding && !isChoosing() && !document.querySelector("dialog[open]"),
+  use: (files, place) => (place.closest("#plan-row") ? usePlanFile(files[0]) : addPhotos(files)),
+});
 
 // ---- Captions by AI ----
 
@@ -857,6 +875,120 @@ $("describe").addEventListener("click", () => {
   document.activeElement.blur(); // closes the keyboard, and lets the AI write in that box too
   if (describing) describing.abort();
   else describe();
+});
+
+// ---- Several photos at once ----
+
+setUpSeveral(showBackButton);
+
+// Remembers the list as it is now. What this returns brings it back.
+function remember() {
+  const rows = [...list.children].map((row) => ({ row, partner: row.partner, words: wordsOf(row).value }));
+  return () => {
+    list.replaceChildren(...rows.map(({ row }) => row));
+    for (const { row, partner, words } of rows) {
+      row.partner = partner;
+      wordsOf(row).value = words;
+    }
+    translate(list); // the language may have changed since
+    growAll();
+    changed();
+  };
+}
+
+// Takes photos out of the list or moves them. A heading that has no photos any more goes too.
+function rearrange(change) {
+  const headings = [...list.children].filter((row) => !row.photo && under(row).length);
+  glide([...list.children], () => {
+    change();
+    for (const row of headings) if (!under(row).length) row.remove();
+  });
+  changed();
+}
+
+$("several-caption").addEventListener("click", () => {
+  const wanted = chosen();
+  const before = wanted.map((card) => wordsOf(card).value);
+  const isSame = before.every((text) => text === before[0]);
+  const start = isSame ? before[0] : "";
+  const undo = remember();
+  openPhrases({
+    ...(wanted.length > 1 ? { count: wanted.length } : { number: cards().indexOf(wanted[0]) + 1 }),
+    differ: !isSame, text: start, language: reportLanguage(), own: phrases, onOwn: keepPhrases,
+    onText(text) {
+      for (const [i, card] of wanted.entries()) wordsOf(card).value = text === start ? before[i] : text;
+      growAll();
+      changed();
+    },
+    onClose() {
+      if (wanted.every((card, i) => wordsOf(card).value === before[i])) return;
+      choosePhotos(false);
+      say("captioned", wanted.length);
+      offerUndo(undo);
+    },
+  });
+  showBackButton();
+});
+
+// The photos go below the others with that heading, or with a new heading to the end of the list. They stay in their
+// order, and the other one of a pair comes along.
+$("several-heading").addEventListener("click", () => {
+  const wanted = chosen();
+  const headings = [...list.children].filter((row) => !row.photo && wordsOf(row).value.trim());
+  askHeading(headings.map((row) => ({ row, text: wordsOf(row).value.trim() })), ({ row = makeHeading(""), text }) => {
+    const undo = remember();
+    choosePhotos(false);
+    const inside = under(row);
+    const moving = cards().filter((card) => (wanted.includes(card) || wanted.includes(card.partner)) && !inside.includes(card));
+    rearrange(() => {
+      if (!row.isConnected) list.append(row);
+      (inside.at(-1) ?? row).after(...moving);
+      wordsOf(row).value = text;
+    });
+    growAll();
+    row.scrollIntoView({ block: "center" });
+    say("underHeading", wanted.length, short(text));
+    offerUndo(undo);
+  });
+  showBackButton();
+});
+$("under").addEventListener("close", showBackButton);
+
+$("several-turn").addEventListener("click", async () => {
+  const wanted = chosen();
+  let failed = 0;
+  form.inert = true;
+  stay(true);
+  for (const [i, card] of wanted.entries()) {
+    setText($("several-status"), "turning", i + 1, wanted.length);
+    try {
+      setPhoto(card, await turned(card.photo));
+    } catch (err) {
+      console.error(err);
+      failed++;
+    }
+  }
+  form.inert = false;
+  stay(false);
+  changed();
+  if (failed) {
+    choosePhotos(false);
+    sayError("badPhotos", failed);
+  } else if (isChoosing()) setText($("several-status"), "severalCount", wanted.length); // for another turn
+});
+
+$("several-remove").addEventListener("click", () => {
+  const wanted = chosen();
+  const undo = remember();
+  choosePhotos(false);
+  rearrange(() => {
+    for (const card of wanted) {
+      separate(card);
+      card.remove();
+    }
+  });
+  say("removedSeveral", wanted.length);
+  offerUndo(undo);
 });
 
 // ---- One photo, large ----
@@ -991,7 +1123,9 @@ function topLayer() {
   if ($("earlier").open) return leaveEarlier;
   if ($("phrases").open) return () => $("phrases").close();
   if ($("team").open) return () => $("team").close();
+  if ($("under").open) return () => $("under").close();
   if (sheet.open) return () => sheet.close();
+  if (!form.hidden && isChoosing() && !form.inert) return () => choosePhotos(false);
   if (!$("history").hidden && isPicking()) return () => pick(false);
   if (!$("history").hidden || !$("members").hidden) return leavePage;
   if (!$("projects").hidden || !$("drafts").hidden) return () => show(form);
@@ -1003,6 +1137,15 @@ function showBackButton() {
   if (topLayer()) tg?.BackButton?.show();
   else tg?.BackButton?.hide();
 }
+
+// A computer's keys: Escape goes back too, and the arrows show the other photos in the sheet.
+addEventListener("keydown", (event) => {
+  if (event.target.matches("input:not([type=checkbox]), textarea")) return;
+  const open = [...document.querySelectorAll("dialog[open]")];
+  if (event.key === "Escape" && !open.length) topLayer()?.(); // a dialog closes by itself
+  const steps = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+  if (steps && open.length === 1 && sheet.open && neighbour(steps)) openSheet(neighbour(steps));
+});
 
 // ---- Several unfinished reports ----
 
@@ -1631,6 +1774,7 @@ async function start() {
   tg.disableVerticalSwipes?.(); // scrolling and dragging must not close the app
   tg.BackButton?.onClick(() => topLayer()?.());
   applyTheme();
+  setUpFullScreen();
   tg.onEvent("themeChanged", applyTheme);
   tg.onEvent("shareMessageFailed", ({ error }) => {
     if (error !== "USER_DECLINED") tg.showAlert(t("notShared")); // else the user just closed the list
@@ -1640,15 +1784,16 @@ async function start() {
   const draft = await loadDraft();
   setLanguage(["en", "km"].includes(draft?.language) ? draft.language : usual);
   const name = [user?.first_name, user?.last_name].filter(Boolean).join(" ");
-  // Opened with the button under a report to sign, under one that was sent back, or under photos in the chat
-  const [toCheck, toCorrect, withPhotos, project] = ["check", "edit", "photos", "project"].map((key) => new URLSearchParams(location.search).get(key));
+  // Opened with the button under a report to sign, under one that was sent back, under photos in the chat, or under the
+  // list of new reports
+  const [toCheck, toCorrect, withPhotos, project, history] = ["check", "edit", "photos", "project", "history"].map((key) => new URLSearchParams(location.search).get(key));
   if (toCheck) {
     const own = draft?.signatures?.author;
     openRequest(toCheck, user, own?.words === name ? own.strokes : undefined, { show, refused, onLayer: showBackButton });
     return;
   }
   fillForm(draft, name);
-  const isAsked = Boolean(toCorrect || withPhotos);
+  const isAsked = Boolean(toCorrect || withPhotos || history);
   if (sent && !isAsked) showSent();
   else show(form);
   if (draft?.waiting) {
@@ -1660,6 +1805,7 @@ async function start() {
   if (form.hidden) return;
   if (toCorrect) correct(toCorrect);
   if (withPhotos) fromChat(project ? Number(project) : undefined);
+  if (history) openHistory();
 }
 
 // Shows a report that was kept on this phone, or without one an empty form for the user with this name.

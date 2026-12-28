@@ -17,7 +17,7 @@ const bad = new Map();
 const names = new Set();
 let slowest = 0;
 for (let n = 0; n < 20000; n++) {
-  const [paper, perPage, same, long] = [pick(['portrait', 'landscape']), pick([2, 3, 4, 6, 8]), random() < 0.4 && pick(SHAPES), random() < 0.2];
+  const [paper, perPage, same, long] = [pick(['portrait', 'landscape']), pick([2, 3, 4, 6, 8, 9]), random() < 0.4 && pick(SHAPES), random() < 0.2];
   // A third of the reports have headings, a third have joined photos, and some have words that are too long for a page.
   const [headings, pairs, endless] = [random() < 0.33 && pick([0.1, 0.25, 0.6]), random() < 0.33 && pick([0.1, 0.4, 1]), random() < 0.02];
   let grouped = false;
@@ -80,8 +80,10 @@ for (let n = 0; n < 20000; n++) {
         check('no words beside joined photos', !photoWidth || (!joined && !second));
       }
       if (plain && !long && !endless && !cells.some(({ shape }) => shape > 2)) {
-        const number = [1, 2, 3, 4, 6, 8].find((k) => k >= Math.min(perPage, cells.length));
-        check('as many beside each other as the paper wants', r.boxes.length === COLUMNS[paper][number] || (r === rows.at(-1) && r.boxes.length < COLUMNS[paper][number]));
+        const number = [1, 2, 3, 4, 6, 8, 9].find((k) => k >= Math.min(perPage, cells.length));
+        // Nine on a wide page can stand in two rows, five and four, to leave room for the signatures.
+        const across = number === 9 && paper === 'landscape' && rows[0].boxes.length === 5 && rows.length <= 2 ? 5 : COLUMNS[paper][number];
+        check('as many beside each other as the paper wants', r.boxes.length === across || (r === rows.at(-1) && r.boxes.length < across));
       }
     });
   });
@@ -115,9 +117,16 @@ for (const [name, got, wanted] of [
   ['six, landscape', rowsOf(wide(6), 'landscape', 6), '3+3'],
   ['eight', rowsOf(wide(8), 'portrait', 8), '2+2+2+2'],
   ['eight, landscape', rowsOf(wide(8), 'landscape', 8), '4+4'],
+  ['nine', rowsOf(wide(9), 'portrait', 9), '3+3+3'],
+  ['nine, above the signatures', rowsOf(wide(9), 'portrait', 9, 55, 96), '3+3+3'],
+  ['nine, landscape', rowsOf(wide(9), 'landscape', 9), '3+3+3'],
+  ['nine, landscape, above the signatures', rowsOf(wide(9), 'landscape', 9, 55, 96), '5+4'],
+  ['nine upright', rowsOf(Array(9).fill(U), 'portrait', 9), '3+3+3'],
+  ['nine upright, landscape, above the signatures', rowsOf(Array(9).fill(U), 'landscape', 9, 55, 96), '5+4'],
+  ['twenty on pages for nine', rowsOf(wide(20), 'portrait', 9), '3+3+3|3+3+3|2'],
   ['five on a page for six', rowsOf(wide(5), 'landscape', 6), '3+2'],
   ['five upright, above the signatures', rowsOf(Array(5).fill(U), 'landscape', 6, 55, 96), '3b+2b'],
-  ['one more starts a new page', [2, 3, 4, 6, 8].map((n) => rowsOf(wide(n + 1), 'landscape', n).split('|')[1]).join(), '1,1,1b,1,1'],
+  ['one more starts a new page', [2, 3, 4, 6, 8, 9].map((n) => rowsOf(wide(n + 1), 'landscape', n).split('|')[1]).join(), '1,1,1b,1,1,1'],
   ['seven mixed photos with a summary and signatures', rowsOf(mixed, 'portrait', 8, 110, 78), '2+2b+2+1'],
   ['a long summary leaves room for fewer', rowsOf(wide(8), 'portrait', 6, 300), '2+2|2+2'],
   ['or for none', rowsOf(wide(2), 'landscape', 6, 475), '|2'],

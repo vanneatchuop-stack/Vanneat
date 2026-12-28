@@ -34,7 +34,7 @@ async function move(from, to) {
   await touch('touchEnd');
 }
 
-ok('without a plan there is only a line in the options', await text('#plan-note') === 'Choose a picture of the plan.' && await page.isHidden('#place-photos') && await page.isHidden('#open-plan'));
+ok('without a plan there is only a line in the options', await text('#plan-note') === 'Choose or take a photo of the plan.' && await page.isHidden('#place-photos') && await page.isHidden('#open-plan'));
 await page.fill('#title', 'Level 3');
 await page.fill('#project', 'Tower');
 await page.setInputFiles('#plan-file', 'plan.png');

@@ -1,4 +1,6 @@
-const MAX_POSTS = 15; // Cloudflare's free plan allows 50 outgoing calls per request
+// Cloudflare's free plan allows 50 outgoing calls per request.
+const MAX_POSTS = 15;
+const MAX_GROUP_CHECKS = 30;
 
 export async function telegram(env, method, body) {
   const isForm = body instanceof FormData;
@@ -17,6 +19,25 @@ export async function botName(env) {
   const token = env.TELEGRAM_BOT_TOKEN;
   if (!botNames.has(token)) botNames.set(token, (await telegram(env, "getMe", {})).username);
   return botNames.get(token);
+}
+
+export const isPresent = (member) =>
+  ["creator", "administrator", "member"].includes(member.status) ||
+  (member.status === "restricted" && member.is_member);
+
+export async function isMember(env, chatId, userId) {
+  try {
+    return isPresent(await telegram(env, "getChatMember", { chat_id: chatId, user_id: userId }));
+  } catch {
+    return false; // Telegram would not say, so do not let them in
+  }
+}
+
+// Those of the groups that this user is in: [{ id, title }]
+export async function groupsWith(env, userId, groups) {
+  const asked = groups.slice(0, MAX_GROUP_CHECKS);
+  const inside = await Promise.all(asked.map(({ id }) => isMember(env, id, userId)));
+  return asked.filter((_, i) => inside[i]);
 }
 
 export const fullName = (user) => [user.first_name, user.last_name].filter(Boolean).join(" ");

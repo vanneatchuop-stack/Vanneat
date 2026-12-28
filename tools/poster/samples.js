@@ -13,7 +13,8 @@ const say = (en, kh) => {
   english[kh] = en;
   return km ? kh : en;
 };
-const photo = (jpeg, caption, taken, more) => ({ jpeg, caption, taken, place: { lat: 11.5564, lon: 104.9282 }, marks: [], ...more });
+// written is what the AI says about it.
+const photo = (jpeg, caption, taken, more) => ({ jpeg, caption, written: { en: caption, km: caption }, taken, place: { lat: 11.5564, lon: 104.9282 }, marks: [], ...more });
 const label = (color, text, points) => ({ tool: "text", color, text, lines: [text], points });
 
 export const photos = [
@@ -25,7 +26,7 @@ export const photos = [
       label("blue", "1.5 m", [262, 440, 500, 569]),
     ],
   }),
-  photo(foundation, say("Building", "តួអគារ"), "2026-10-02T08:10", { pair: true }), // before
+  photo(foundation, say("Building", "តួអគារ"), "2026-10-02T08:10", { pair: true, written: { en: "Foundation", km: "គ្រឹះអគារ" } }), // before
   photo(building, say("Building", "តួអគារ"), "2026-12-25T08:05"), // and after
 ];
 

@@ -24,16 +24,27 @@ let now; // { photo, onDone, whole, image, marks, before, frame }: what is on th
 // A photo that was turned or cropped has a crop: { whole, turns, box, outside }, with the JPEG of the
 // whole photo, its frame (see frame.js) and the marks that are not on it any more: [{ at, mark }],
 // where at is the place among all marks, so that none comes back on top of another.
-export async function openCrop(photo, onDone) {
+async function open(photo) {
   const { whole = photo.jpeg, turns, box, outside = [] } = photo.crop ?? WHOLE;
   const image = await loadImage(new Blob([whole], { type: "image/jpeg" }));
-  if (dialog.open) return;
   const before = { turns, box };
   const marks = [...(photo.marks ?? [])];
   for (const { at, mark } of outside) marks.splice(at, 0, mark);
-  now = { photo, onDone, whole, image, marks, before, frame: before };
+  return { photo, whole, image, marks, before, frame: before };
+}
+
+export async function openCrop(photo, onDone) {
+  const opened = await open(photo);
+  if (dialog.open) return;
+  now = { ...opened, onDone };
   dialog.showModal();
   showPhoto();
+}
+
+// The photo, turned once more to the right
+export async function turned(photo) {
+  const opened = await open(photo);
+  return changedPhoto({ ...opened, frame: toTheRight(opened.frame) });
 }
 
 dialog.addEventListener("close", () => {

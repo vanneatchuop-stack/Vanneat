@@ -1,6 +1,6 @@
-// Turns the pictures <folder>/frame-0000.png and so on into a film: H.264 in an MP4 without sound, which Telegram plays by itself.
+// Turns the pictures <folder>/frame-0000.png and so on into a film: H.264 in an MP4. Without sound, Telegram plays it by itself.
 //
-//   swift film.swift <folder> <pictures per second> <film.mp4>
+//   swift film.swift <folder> <pictures per second> <film.mp4> [<sound.wav>]
 import AVFoundation
 import ImageIO
 
@@ -32,8 +32,32 @@ let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sour
   kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: width, kCVPixelBufferHeightKey as String: height,
 ])
 writer.add(input)
+
+// The sound
+var speak: () -> Void = {}
+if CommandLine.arguments.count > 4 {
+  let asset = AVURLAsset(url: URL(fileURLWithPath: CommandLine.arguments[4]))
+  let reader = try AVAssetReader(asset: asset)
+  let output = AVAssetReaderTrackOutput(track: asset.tracks(withMediaType: .audio)[0], outputSettings: [AVFormatIDKey: kAudioFormatLinearPCM])
+  reader.add(output)
+  let voice = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+    AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48000, AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 96000,
+  ])
+  voice.expectsMediaDataInRealTime = false
+  writer.add(voice)
+  speak = {
+    guard reader.startReading() else { fatalError("\(reader.error!)") }
+    while let part = output.copyNextSampleBuffer() {
+      while !voice.isReadyForMoreMediaData { usleep(2000) }
+      voice.append(part)
+    }
+    voice.markAsFinished()
+  }
+}
 guard writer.startWriting() else { fatalError("\(writer.error!)") }
 writer.startSession(atSourceTime: .zero)
+let speaking = DispatchGroup()
+DispatchQueue.global().async(group: speaking) { speak() } // at the same time, because the film has both side by side
 
 for (i, name) in names.enumerated() {
   autoreleasepool {
@@ -56,6 +80,7 @@ for (i, name) in names.enumerated() {
   }
 }
 input.markAsFinished()
+speaking.wait()
 let done = DispatchSemaphore(value: 0)
 writer.finishWriting { done.signal() }
 done.wait()

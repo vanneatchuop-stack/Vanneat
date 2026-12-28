@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Photo Report live mock-up</title>
-<meta name="claude:search" content="Working mock-up of a phone app that turns photos into a PDF report. You fill in the report on a phone screen, with title, saved projects, report number, logos, photos, captions written by AI, and text, arrows and pictures on the photos. A plan shows where each photo was taken, with the numbers of the photos on it. Without internet, a report goes out by itself later. The finished PDF and the group chat message update beside it, and a second person checks the report on their own phone, and signs it or sends it back with a note. Several reports can be unfinished at once, and the reports of a week become one. A report in Khmer gets an English copy, translated by AI, and a report that was sent can be corrected or taken back. Each project counts its own report numbers. Photos that are sent to the bot in the chat become a report too. Lime, black and concrete grey. Also: photo report app prototype, site progress report demo, photo report preview.">
+<meta name="claude:search" content="Working mock-up of a phone app that turns photos into a PDF report. You fill in the report on a phone screen, with title, saved projects, report number, logos, photos, captions written by AI, and text, arrows and pictures on the photos. A plan shows where each photo was taken, with the numbers of the photos on it. Without internet, a report goes out by itself later. The finished PDF and the group chat message update beside it, and a second person checks the report on their own phone, and signs it or sends it back with a note. Several reports can be unfinished at once, and the reports of a week become one. A report in Khmer gets an English copy, translated by AI, and a report that was sent can be corrected or taken back. Each project counts its own report numbers. Photos that are sent to the bot in the chat become a report too. Several photos can be changed at once, with one caption or heading for all of them. Each evening, the owner gets a list of the new reports. The app can also be shown as it looks on a computer, in three columns. Lime, black and concrete grey. Also: photo report app prototype, site progress report demo, photo report preview.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;600;700&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#c8f423,#12140f);--ink:light-dark(#12140f,#f1f4ea);--dim:light-dark(#3a4710,#b4bba6);--case:light-dark(#12140f,#2b2f25);--on-case:#f1f4ea;--card:light-dark(#fff,#23261e);--soft:light-dark(#e9ebe5,#34382d);--mark:light-dark(#12140f,#c8f423);--on-mark:light-dark(#c8f423,#12140f)}
@@ -16,6 +16,9 @@ header,main{max-width:1240px;margin:0 auto;padding:0 16px}
 header{padding-block:28px 20px}
 h1{margin:0;font-size:clamp(30px,5vw,44px);line-height:1.05;font-weight:700;text-wrap:balance}
 header p{margin:10px 0 0;color:var(--dim);max-width:60ch}
+.views{display:none;gap:4px;margin-top:18px;padding:4px;border-radius:26px;background:var(--card)}
+.views button{min-height:44px;padding:0 20px;border:0;border-radius:22px;background:none;color:inherit;font:inherit;font-weight:600;cursor:pointer}
+.views [aria-pressed=true]{background:var(--mark);color:var(--on-mark)}
 nav{display:none}
 main{display:grid;grid-template-columns:minmax(0,min(390px,46%)) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:start;padding-bottom:40px}
 .phone{padding:10px;border-radius:44px;background:var(--case);color:var(--on-case)}
@@ -32,7 +35,7 @@ section h2{margin:0 0 10px;font-size:20px;line-height:1.25;font-weight:700}
 section h2+p{margin:-6px 0 12px;color:var(--dim)}
 #pages{display:grid;gap:14px;min-height:200px}
 #pages canvas{display:block;width:100%;height:auto;border-radius:4px;background:#fff;box-shadow:0 18px 40px -18px rgb(0 0 0/.55)}
-#chat,#photos{margin-top:28px}
+#chat,#photos,#daily{margin-top:28px}
 .message{display:grid;grid-template-columns:52px 1fr;gap:4px 14px;max-width:480px;padding:14px;border-radius:22px 22px 22px 6px;background:var(--card)}
 .message svg{width:52px;height:52px;padding:14px;border-radius:50%;background:var(--mark);color:var(--on-mark);fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .message b{align-self:center;overflow-wrap:anywhere;line-height:1.35}
@@ -40,10 +43,21 @@ section h2+p{margin:-6px 0 12px;color:var(--dim)}
 .message button{grid-column:1/-1;min-height:48px;margin-top:10px;padding:0 20px;border:0;border-radius:24px;background:var(--mark);color:var(--on-mark);font:inherit;font-weight:600;cursor:pointer}
 .sent{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;max-width:360px;margin:0 0 8px auto;border-radius:18px 18px 6px 18px;overflow:hidden}
 .sent img{display:block;width:100%;aspect-ratio:1;object-fit:cover}
-#ask b{grid-column:1/-1}
+#ask b,#list b{grid-column:1/-1}
+#list b{white-space:pre-line}
 .flash{animation:flash .9s}
 @keyframes flash{40%{transform:scale(1.03)}}
 :focus-visible{outline:3px solid var(--ink);outline-offset:2px}.phone :focus-visible{outline-color:#c8f423}
+@media(min-width:900px){
+  .views{display:inline-flex}
+  body.wide :is(header,main){max-width:1560px}
+  .wide main{grid-template-columns:minmax(0,1fr)}
+  .wide .phone{padding-top:0;border-radius:22px}
+  .wide .phone iframe{display:block;height:clamp(560px,calc(100vh - 90px),980px);border-radius:12px}
+  .wide main>:last-child{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);grid-template-rows:auto auto 1fr;column-gap:clamp(20px,4vw,56px)}
+  .wide #pdf{grid-row:1/4}
+  .wide #chat{margin-top:0}
+}
 @media(max-width:680px){
   main{grid-template-columns:minmax(0,1fr);gap:28px}
   .phone{margin-inline:-8px}
@@ -57,12 +71,13 @@ section h2+p{margin:-6px 0 12px;color:var(--dim)}
 <body>
 <header>
   <h1>Photo Report live mock-up</h1>
-  <p>Type in the phone and the PDF changes with it. The people, projects and photos are samples, and nothing is sent. The Wi-Fi sign above the phone takes its internet away, so you can see what the app does then.</p>
+  <p>Type in the app and the PDF changes with it. The people, projects and photos are samples, and nothing is sent. The Wi-Fi sign above the app takes its internet away, so you can see what it does then.</p>
+  <div class="views" role="group" aria-label="Show the app on"><button type="button" aria-pressed="true">Phone</button><button type="button" aria-pressed="false" id="wide">Computer</button></div>
 </header>
 <nav><a href="#app">App</a><a href="#pdf">PDF</a><a href="#chat">Message</a></nav>
 <main>
   <div class="phone" id="app">
-    <div><button id="back" type="button" hidden>Back</button><span id="whose" style="grid-column:2">Photo Report</span><button id="internet" type="button" aria-pressed="true" aria-label="Internet on the phone" title="Internet on the phone"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 9a14 14 0 0 1 19 0M6 12.8a9 9 0 0 1 12 0M9.3 16.5a4.2 4.2 0 0 1 5.4 0M12 20h.01"/><path class="cut" d="M4 3l16 18"/></svg></button></div>
+    <div><button id="back" type="button" hidden>Back</button><span id="whose" style="grid-column:2">Photo Report</span><button id="internet" type="button" aria-pressed="true" aria-label="Internet" title="Internet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 9a14 14 0 0 1 19 0M6 12.8a9 9 0 0 1 12 0M9.3 16.5a4.2 4.2 0 0 1 5.4 0M12 20h.01"/><path class="cut" d="M4 3l16 18"/></svg></button></div>
     <iframe id="frame" title="The Photo Report app"></iframe>
     <iframe id="other" title="The app on the phone of the person who checks the report" hidden></iframe>
   </div>
@@ -89,6 +104,20 @@ section h2+p{margin:-6px 0 12px;color:var(--dim)}
         <button type="button" data-project="2">Riverside Tower</button>
         <button type="button" data-project="1">Market Street School</button>
         <button type="button" data-project="0">Another project</button>
+      </div>
+    </section>
+    <section id="daily">
+      <h2>Each evening, the owner gets a list</h2>
+      <div class="message" id="list">
+        <b>New reports: 2
+របាយការណ៍ថ្មី៖ 2</b>
+        <p><strong>Riverside Tower</strong>
+RT-006  Slab preparation, level 3
+Site supervisor  |  📷 1</p>
+        <p><strong>Market Street School</strong>
+012  វឌ្ឍនភាពការងារប្រចាំសប្តាហ៍
+Site supervisor  |  📷 2</p>
+        <button type="button" id="sent-reports">Sent reports</button>
       </div>
     </section>
   </div>
@@ -220,6 +249,17 @@ section h2+p{margin:-6px 0 12px;color:var(--dim)}
     tell(frame, { kind: "chat", project: Number(target.dataset.project) });
     $("app").scrollIntoView();
   });
+  $("sent-reports").addEventListener("click", () => {
+    show(frame);
+    tell(frame, { kind: "history" });
+    $("app").scrollIntoView();
+  });
+  for (const view of document.querySelectorAll(".views button")) {
+    view.addEventListener("click", () => { // the same app, with everything that was typed
+      document.body.classList.toggle("wide", view.id === "wide");
+      for (const other of document.querySelectorAll(".views button")) other.setAttribute("aria-pressed", other === view);
+    });
+  }
   $("back").addEventListener("click", () => {
     if (goesBack.get(other.hidden ? frame : other)) tell(other.hidden ? frame : other, { kind: "back" });
     else show(frame);

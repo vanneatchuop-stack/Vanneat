@@ -9,9 +9,10 @@ export const MARGIN = 30; // around each page
 
 // How many photos stand beside each other, for each number of photos on a page
 export const COLUMNS = {
-  portrait: { 1: 1, 2: 1, 3: 1, 4: 2, 6: 2, 8: 2 },
-  landscape: { 1: 1, 2: 2, 3: 3, 4: 2, 6: 3, 8: 4 },
+  portrait: { 1: 1, 2: 1, 3: 1, 4: 2, 6: 2, 8: 2, 9: 3 },
+  landscape: { 1: 1, 2: 2, 3: 3, 4: 2, 6: 3, 8: 4, 9: 3 },
 };
+const NUMBERS = Object.keys(COLUMNS.portrait).map(Number);
 
 const GAP = 12; // between two boxes
 const GROUP_GAP = 24; // between two groups in one row
@@ -240,7 +241,8 @@ function fillInTurn(items, { width, space, first, last, columns }, perPage) {
       if (!isLast && count > usualColumns && count % usualColumns) continue; // the last row would not be full
       const page = {
         width, free: (pages.length ? space : first) - (isLast ? last : 0),
-        columns: !isLast && count < usualColumns ? [[count]] : columns, // so that this row is full, too
+        // so that all rows are full, except on the last page
+        columns: isLast ? columns : count < usualColumns ? [[count]] : columns.filter(([n]) => count % n === 0),
         // Few photos on a last page do not get larger than those before them.
         highest: (isLast && tallest) || width * 0.9,
       };
@@ -327,12 +329,14 @@ export function arrange(cells, page, perPage) {
   const isWide = width > space;
   const across = COLUMNS[isWide ? "landscape" : "portrait"];
   // Only a few photos get as large as if that number had been chosen.
-  const number = [1, 2, 3, 4, 6, 8].find((n) => n >= Math.min(cells.length, perPage));
+  const number = NUMBERS.find((n) => n >= Math.min(cells.length, perPage));
   const usual = across[number];
   const isGrouped = cells.some(({ heading, joined }) => heading || joined);
   // On a wide page, small groups and pairs may look better side by side, with more photos in a row than usual.
   const more = isGrouped && isWide ? [2, 3, 4, 5].filter((n) => n > usual && n <= Math.max(4, usual + 1)) : [];
-  const columns = [[usual, ...more], ...[3, 2, 1].filter((n) => n < usual && number % n === 0).map((n) => [n])]; // with full rows
+  const fewer = [3, 2, 1].filter((n) => n < usual && number % n === 0); // with full rows
+  // Three rows of a wide page can leave no room for the signatures. Then nine photos stand in two.
+  const columns = [[usual, ...more], ...[...(isWide && number === 9 ? [5] : []), ...fewer].map((n) => [n])];
   let second = false;
   const items = cells.map((cell, i) => {
     const joined = Boolean(!second && cell.joined && cells[i + 1] && !cells[i + 1].heading);

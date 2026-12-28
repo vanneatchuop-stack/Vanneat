@@ -3,9 +3,9 @@ import { projectKey, scopeOf } from "../shared/project.js";
 import { suggestCaption } from "./caption.js";
 import { askToSign, canReach, checkedReport } from "./checks.js";
 import { directory } from "./directory.js";
-import { BOOK, sendFilm, sendGuide, STEPS } from "./guide.js";
+import { sendBook, sendSteps, sendStepsPage } from "./guide.js";
 import { collect, forget, imageIn, inbox } from "./inbox.js";
-import { botName, captionOf, fullName, pdfFile, post, storedPdf, telegram } from "./telegram.js";
+import { botName, captionOf, fullName, groupsWith, isMember, isPresent, pdfFile, post, storedPdf, telegram } from "./telegram.js";
 import { translate } from "./translate.js";
 import { receive } from "./upload.js";
 
@@ -15,7 +15,6 @@ const LOGIN_MAX_AGE = 24 * 60 * 60; // seconds
 const HISTORY_PAGE = 30;
 const MAX_LOGOS = 3;
 const MAX_IMAGE_TEXT = 1_950_000; // characters of base64; a row in the database holds 2 MB
-const MAX_GROUP_CHECKS = 30; // Cloudflare's free plan allows 50 outgoing calls per request
 
 // Everything in app/public/ (the mini app) is served before this code runs.
 export default {
@@ -70,9 +69,6 @@ async function webhook(request, env, origin) {
 }
 
 const isGroup = (chat) => chat.type === "group" || chat.type === "supergroup";
-const isPresent = (member) =>
-  ["creator", "administrator", "member"].includes(member.status) ||
-  (member.status === "restricted" && member.is_member);
 
 // The bot was added to a group or removed from one. Only the owner can connect a group.
 async function membershipChanged(env, { chat, from, new_chat_member }) {
@@ -97,16 +93,20 @@ async function greet(env, message, origin) {
   }
   // Someone who starts sees how to make a report in three steps, and someone who asks for help sees everything.
   const [, command] = /^\/(start|help)\b/.exec(text ?? "") ?? [];
-  if (command === "start") await sendFilm(env, chat.id, `${reply}\n\n${SEND_PHOTOS}`, appButtons(origin, true), origin);
+  if (command === "start") await sendSteps(env, chat.id, `${reply}\n\n${SEND_PHOTOS}`, appButtons(origin, true), origin);
   else if (command === "help") {
-    await sendGuide(env, chat.id, STEPS, "A report in three steps\nរបាយការណ៍ក្នុង ៣ ជំហាន", appButtons(origin), origin);
-    await sendGuide(env, chat.id, BOOK, EVERYTHING, appButtons(origin), origin);
+    await sendStepsPage(env, chat.id, "A report in three steps\nរបាយការណ៍ក្នុង ៣ ជំហាន", appButtons(origin), origin);
+    await sendBook(env, chat.id, EVERYTHING, appButtons(origin), origin);
   } else await telegram(env, "sendMessage", { chat_id: chat.id, text: reply, reply_markup: appButtons(origin, true) });
 }
 
 const SEND_PHOTOS = "Or send your photos here, and the bot makes a report with them. /help shows more.\n" +
   "ឬផ្ញើរូបថតមកទីនេះ ហើយ bot នឹងបង្កើតរបាយការណ៍ជាមួយវា។ វាយ /help ដើម្បីមើលបន្ថែម។";
-const EVERYTHING = "Everything that the app can do, and a sample report\nមុខងារទាំងអស់របស់កម្មវិធី និងគំរូរបាយការណ៍";
+// Below the pages, and below the film
+const EVERYTHING = [
+  "Everything that the app can do, and a sample report\nមុខងារទាំងអស់របស់កម្មវិធី និងគំរូរបាយការណ៍",
+  "How to use the app, as a film with sound\nរបៀបប្រើកម្មវិធី ជាវីដេអូមានសំឡេង",
+];
 
 const appButtons = (origin, withGuide = false) => ({
   inline_keyboard: [
@@ -118,7 +118,7 @@ const appButtons = (origin, withGuide = false) => ({
 async function buttonTapped(env, query, origin) {
   if (!["guide", "forget"].includes(query.data)) return ownerDecides(env, query, origin);
   if (query.data === "forget") await forget(env, query);
-  else if (await mayUse(env, query.from)) await sendGuide(env, query.from.id, BOOK, EVERYTHING, appButtons(origin), origin);
+  else if (await mayUse(env, query.from)) await sendBook(env, query.from.id, EVERYTHING, appButtons(origin), origin);
   await telegram(env, "answerCallbackQuery", { callback_query_id: query.id });
 }
 
@@ -217,25 +217,13 @@ async function groupMessage(env, message) {
 
 const isOwner = async (env, user) => user !== undefined && user.id === (await directory(env).owner());
 
-async function isMember(env, chatId, userId) {
-  try {
-    return isPresent(await telegram(env, "getChatMember", { chat_id: chatId, user_id: userId }));
-  } catch {
-    return false; // Telegram would not say, so do not let them in
-  }
-}
-
 // The owner and the people the owner added.
 const mayUse = async (env, user) =>
   (await isOwner(env, user)) ||
   directory(env).admit(user.id, user.username, fullName(user));
 
 // The connected groups that this user is in, which they can post reports to.
-async function groupsOf(env, user) {
-  const connected = (await directory(env).groups()).slice(0, MAX_GROUP_CHECKS);
-  const inside = await Promise.all(connected.map((group) => isMember(env, group.id, user.id)));
-  return connected.filter((_, i) => inside[i]);
-}
+const groupsOf = async (env, user) => groupsWith(env, user.id, await directory(env).groups());
 
 // "@dara_sok", "t.me/dara_sok" or "123456789"
 function readMember(text) {
@@ -259,9 +247,10 @@ async function setup(env, user, { owner, groups }) {
   });
 }
 
-// The owner sees, adds and removes the people who may use the bot.
+// The owner sees, adds and removes the people who may use the bot, and says when the list of new
+// reports comes each day: so many minutes after midnight in UTC, or null for never.
 async function members(request, env, pathname) {
-  const { who, id } = await request.json().catch(() => ({}));
+  const { who, id, at } = await request.json().catch(() => ({}));
   if (pathname === "/api/members/add") {
     const member = readMember(who);
     if (!member) return new Response("That is not a username or ID.", { status: 400 });
@@ -271,13 +260,17 @@ async function members(request, env, pathname) {
     if (member.userId) await welcome(env, member.userId, new URL(request.url).origin);
   }
   if (pathname === "/api/members/remove") await directory(env).removeMember(Number(id));
-  return Response.json({ members: await directory(env).members() });
+  if (pathname === "/api/members/evening") {
+    if (at !== null && !(Number.isInteger(at) && at >= 0 && at < 24 * 60)) return new Response("That is not a time.", { status: 400 });
+    await directory(env).setEvening(at);
+  }
+  return Response.json({ members: await directory(env).members(), evening: await directory(env).evening() });
 }
 
 // Telegram only allows this for someone who has already pressed Start.
 async function welcome(env, userId, origin) {
   const text = "You can now make photo reports. Tap the button to start.\nឥឡូវនេះអ្នកអាចបង្កើតរបាយការណ៍រូបថតបានហើយ។ សូមចុចប៊ូតុងដើម្បីចាប់ផ្តើម។";
-  await sendFilm(env, userId, `${text}\n\n${SEND_PHOTOS}`, appButtons(origin, true), origin).catch(() => {});
+  await sendSteps(env, userId, `${text}\n\n${SEND_PHOTOS}`, appButtons(origin, true), origin).catch(() => {});
 }
 
 // The team's saved projects: lists them, returns one to fill in a report with, saves or removes one.
@@ -412,7 +405,7 @@ async function report(env, user, access, info, pdf, origin) {
     await directory(env).saveReport({
       id, userId: user.id, number, title, date, fileId, details,
       groups: posted, // a team only sees what was really posted
-      author: author || user.first_name || "",
+      author: author || user.first_name || "", origin,
     });
     if (asked) await directory(env).askCheck(asked);
     else await directory(env).dropCheck(id);
