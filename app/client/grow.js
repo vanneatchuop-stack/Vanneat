@@ -13,6 +13,13 @@ export function growAll() {
   for (const box of document.querySelectorAll("textarea")) if (box.offsetParent) grow(box);
 }
 
+// For a text box, or all of them in a part of the page, that can take up several lines, but has no place for a line break.
+export function keepOneLine(el) {
+  el.addEventListener("input", ({ target }) => {
+    if (target.value.includes("\n")) target.value = target.value.replace(/\s*\n\s*/g, " ");
+  });
+}
+
 if (!native) {
   document.addEventListener("input", (event) => event.target.matches("textarea") && grow(event.target));
   addEventListener("resize", growAll);

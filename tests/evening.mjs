@@ -83,7 +83,9 @@ ok('a tap opens the report in a large group', eq(list.text.match(/<a href="[^"]*
 ok('a button opens all of them', eq(list.reply_markup.inline_keyboard[0][0].web_app, { url: 'https://bot.example/?history=1' }));
 ok('nothing is told twice', eq(await evening(), []));
 await send('team', 'Columns', { who: asDara, project: 'Riverside Tower', number: '002', groups: [TEAM], photos: 4 });
-ok('a corrected report is new', plain((await evening())[0]) === 'New reports: 1\nរបាយការណ៍ថ្មី៖ 1\n\nRiverside Tower\n002  Columns\nDara &lt;b&gt;  |  📷 4');
+const NONE = 'No new report since / គ្មានរបាយការណ៍ថ្មី ចាប់តាំងពី';
+const corrected = plain((await evening())[0]);
+ok('a corrected report is new, and a project without one is named', corrected === `New reports: 1\nរបាយការណ៍ថ្មី៖ 1\n\nRiverside Tower\n002  Columns\nDara &lt;b&gt;  |  📷 4\n\n${NONE}\n28/12/2026  Annex`, corrected);
 
 // ---- When something is in the way ----
 await send('more', 'One more');
@@ -97,15 +99,45 @@ await send('blocked', 'Blocked');
 state.fail = (m) => m.chat_id === OWNER;
 ok('the owner has blocked the bot', eq(await evening(), []) && planned() > Date.now() && state.alarm === planned());
 state.fail = null;
+
+// ---- Projects without a new report ----
+const daysAgo = async (days, id, options) => {
+  await send(id, id, { ...options, details: { ...options.details } });
+  env.db.prepare('UPDATE reports SET sent_at = sent_at - ?, date = ? WHERE id = ?').run(days * DAY, `2026-12-${28 - days}`, id);
+};
+env.db.exec('DELETE FROM reports');
+await daysAgo(3, 'Columns', { project: 'School <A> & "B"' });
+await daysAgo(5, 'Fence', { project: 'Old Bridge', who: asDara, groups: [TEAM] });
+await daysAgo(4, 'Fence again', { project: ' old  bridge', who: asDara, groups: ['-5'] });
+await daysAgo(9, 'Too long ago', { project: 'Finished' });
+await daysAgo(2, 'Not for the owner', { project: 'Secret', who: asDara, groups: ['-6'] });
+await daysAgo(2, 'Seen before', { project: 'Hidden today', groups: [TEAM] });
+await daysAgo(2, 'No project', {});
+await daysAgo(1, 'Copied today', { project: 'Copied' });
+await send('new for others', 'x', { project: 'HIDDEN today', who: asDara, groups: ['-6'] });
+await send('new copy', 'x', { project: 'Copied', details: { copy: { of: 'Copied today' } } });
+ok('nothing if the only new reports are those of others', eq(await evening(), []));
+await env.dir.saveReport({ id: 'again', userId: DARA, groups: ['-6'], number: '', title: 'x', date: '2026-12-28', author: '', fileId: 'F', details: JSON.stringify({ project: 'HIDDEN today', photos: [] }) });
+await send('today', 'Roof', { project: 'Annex' });
+const after = plain((await evening())[0]);
+ok('those of the last week, the longest ago first', after.endsWith(`Annex\nRoof\nTest  |  📷 1\n\n${NONE}\n24/12/2026  old  bridge\n25/12/2026  School &lt;A&gt; &amp; &quot;B&quot;\n27/12/2026  Copied`), after);
+await send('today', 'Roof', { project: 'Annex' });
+for (const project of ['Old Bridge', 'school <a> & "b"', 'COPIED', 'Hidden today']) await send(`new ${project}`, 'y', { project });
+ok('none is missing', !plain((await evening())[0]).includes('No new report'));
+env.db.exec("DELETE FROM reports WHERE id != 'Columns'");
+env.db.exec("UPDATE reports SET sent_at = sent_at - 864000000");
+for (let i = 1; i <= 14; i++) await daysAgo(i % 6 + 1, `Tower ${i}`, { project: `${i} ${'គម្រោង '.repeat(20)}`.slice(0, 100) });
 for (let i = 1; i <= 120; i++) await env.dir.saveReport({ id: `many${i}`, userId: OWNER, number: String(i), title: `${i} ${'ចំណងជើង '.repeat(22)}`.slice(0, 200), date: '2026-12-28', fileId: 'F', details: JSON.stringify({ project: `P${i}${'x'.repeat(95)}`, photos: [] }), groups: [], author: 'A'.repeat(80), origin: 'https://bot.example' });
 const [long, ...none] = await evening();
 const shown = long.text.match(/📷/g).length;
-ok('a long list is cut before Telegram refuses it', !none.length && plain(long).length <= 4096 && plain(long).startsWith('New reports: 120') && plain(long).endsWith(`and ${120 - shown} more / និង ${120 - shown} ទៀត`) && shown > 5, `${plain(long).length} characters, ${shown} reports`);
+const [, late] = plain(long).split(NONE);
+ok('a long list is cut before Telegram refuses it', !none.length && plain(long).length <= 4096 && plain(long).startsWith('New reports: 120') && plain(long).includes(`and ${120 - shown} more / និង ${120 - shown} ទៀត\n\n${NONE}`) && shown > 3, `${plain(long).length} characters, ${shown} reports`);
+ok('and so are the projects without a new one', late.trim().split('\n').length === 11 && late.endsWith('\nand 4 more / និង 4 ទៀត'), late);
 await post('members/evening', { at: null });
 ok('switched off', planned() === undefined && !env.m.has('eveningTold') && (await env.dir.evening()) === null);
 await send('meanwhile', 'Meanwhile');
 await post('members/evening', { at: 30 });
-ok('switched on again, it has only the last day', hourOf(planned()) === '00:30' && !plain((await evening())[0]).includes('From another day'));
+ok('switched on again, it has only the last day', hourOf(planned()) === '00:30' && !plain((await evening())[0]).includes('Tower '));
 
 // ---- The switch on the owner's page ----
 await page.reload();

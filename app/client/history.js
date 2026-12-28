@@ -1,7 +1,8 @@
 import { api } from "./api.js";
 import { busyPage } from "./busy.js";
-import { setText, short, t, translate } from "./i18n.js";
-import { joinReports } from "./join.js";
+import { lineName, setText, short, t, translate } from "./i18n.js";
+import { joinReports, weeksOf } from "./join.js";
+import { localTime } from "./photo.js";
 import { canShare, shareReport } from "./share.js";
 import { fetchReport } from "./stored.js";
 
@@ -9,7 +10,7 @@ const $ = (id) => document.getElementById(id);
 const list = $("reports");
 let busy;
 let oldest; // when the last report in the list was sent
-let handlers; // { open(report, asNew, message), makeEnglish(id, load, onStep), tookBack(id, message), confirmed(...), refused(), onPick(), maxPhotos }
+let handlers; // { open(report, asNew, message), makeEnglish(id, load, onStep), tookBack(id, message), confirmed(...), refused(), onLayer(), maxPhotos }
 let busyJoining;
 const picked = new Map(); // the reports to join, by their id
 
@@ -21,6 +22,7 @@ export function setUpHistory(callbacks) {
 
 export async function loadHistory() {
   clearTimeout(searchTimer);
+  onlyWeek = false;
   list.replaceChildren();
   $("older").hidden = true;
   $("search").value = "";
@@ -28,7 +30,7 @@ export async function loadHistory() {
   pick(false);
   await loadPage({ fresh: true });
   $("search-row").hidden = !list.children.length;
-  $("join").hidden = list.children.length < 2;
+  $("join").hidden = $("weekly").hidden = list.children.length < 2;
 }
 
 // Adds older reports to the list, or starts it again with the ones that match the search.
@@ -117,6 +119,7 @@ export const isPicking = () => $("history").classList.contains("picking");
 
 // Lets the user tick reports, instead of opening them.
 export function pick(on) {
+  if (!on && onlyWeek) return loadHistory(); // shows all of them again
   picked.clear();
   $("history").classList.toggle("picking", on);
   $("join").setAttribute("aria-pressed", on);
@@ -124,12 +127,14 @@ export function pick(on) {
   for (const details of list.querySelectorAll("details")) details.open = false;
   for (const box of list.querySelectorAll("input")) box.checked = false;
   showPicked();
-  handlers.onPick();
+  handlers.onLayer();
 }
 $("join").addEventListener("click", () => pick(!isPicking()));
 
+const photosIn = (reports) => reports.reduce((sum, report) => sum + report.photos, 0);
+
 function showPicked() {
-  const photos = [...picked.values()].reduce((sum, report) => sum + report.photos, 0);
+  const photos = photosIn([...picked.values()]);
   const tooMany = photos > handlers.maxPhotos;
   if (!picked.size) $("join-status").replaceChildren();
   else if (tooMany) setText($("join-status"), "joinTooMany", photos, handlers.maxPhotos);
@@ -141,19 +146,71 @@ function showPicked() {
 const DAY = 24 * 60 * 60 * 1000;
 const day = (date) => t("longDate", ...date.split("-").map(Number));
 
+// Opens these reports as a new one. status is where the page says how far it is.
+async function openJoined(wanted, status) {
+  const reports = [];
+  const sorted = [...wanted].sort((a, b) => a.sentAt - b.sentAt);
+  for (const [i, { id }] of sorted.entries()) { // one at a time, because each can have 20 MB
+    setText(status, "joining", i + 1, wanted.length);
+    reports.push(await fetchReport("history", id));
+  }
+  const dates = reports.map(({ date }) => date).filter(Date.parse).sort();
+  const isWeek = Date.parse(dates.at(-1)) - Date.parse(dates[0]) < 7 * DAY;
+  const [first, last] = [dates[0], dates.at(-1)].map((date) => date?.split("-").slice(1).reverse().join("/"));
+  const message = isWeek && first !== last ? ["weekJoined", reports.length, first, last] : "joined";
+  await handlers.open(joinReports(reports, { title: t(isWeek ? "weekly" : "heading"), day, lineName }), true, message);
+}
+
 $("make-one").addEventListener("click", () => {
-  const wanted = [...picked.values()].sort((a, b) => a.sentAt - b.sentAt);
-  busyJoining(["joining", 1, wanted.length], async () => {
-    const reports = [];
-    for (const [i, { id }] of wanted.entries()) { // one at a time, because each can have 20 MB
-      setText($("join-status"), "joining", i + 1, wanted.length);
-      reports.push(await fetchReport("history", id));
-    }
-    const dates = reports.map(({ date }) => Date.parse(date)).filter(Boolean);
-    const isWeek = Math.max(...dates) - Math.min(...dates) < 7 * DAY;
-    await handlers.open(joinReports(reports, { title: t(isWeek ? "weekly" : "heading"), day }), true, "joined");
-    return null;
+  const wanted = [...picked.values()];
+  busyJoining(["joining", 1, wanted.length], () => openJoined(wanted, $("join-status")));
+});
+
+// ---- A weekly report, without ticking any ----
+
+const weekDialog = $("week");
+let onlyWeek = false; // the list has only the reports of one week
+
+$("weekly").addEventListener("click", () => busy("loading", async () => {
+  const { reports } = await (await api("history", { since: Date.now() - 15 * DAY })).json();
+  const weeks = weeksOf(reports, localTime(new Date()).slice(0, 10));
+  if (!weeks.length) return "noWeek";
+  if (weeks.length === 1) return makeWeek(weeks[0]);
+  $("week-list").replaceChildren(...weeks.map(weekRow));
+  weekDialog.showModal();
+  handlers.onLayer();
+  return null;
+}));
+
+async function makeWeek(reports) {
+  if (photosIn(reports) <= handlers.maxPhotos) return openJoined(reports, $("history-status"));
+  // More than one report can hold, so the user says which ones to leave out.
+  pick(true);
+  onlyWeek = true;
+  for (const report of reports) picked.set(report.id, report);
+  list.replaceChildren(...reports.map(row));
+  $("search-row").hidden = $("older").hidden = true;
+  showPicked();
+}
+
+function weekRow(reports) {
+  const item = $("project-row").content.firstElementChild.cloneNode(true);
+  const part = (kind) => item.querySelector(`.${kind}`);
+  const name = reports[0].project || t("noProject");
+  part("avatar").textContent = [...name][0].toUpperCase();
+  part("name").textContent = name;
+  setText(part("about"), "weekAbout", reports.length, photosIn(reports));
+  for (const kind of ["lines", "remove"]) part(kind).remove();
+  part("use").addEventListener("click", () => {
+    weekDialog.close();
+    busy("loading", () => makeWeek(reports));
   });
+  return item;
+}
+
+$("week-close").addEventListener("click", () => weekDialog.close());
+weekDialog.addEventListener("click", (event) => {
+  if (event.target === weekDialog && event.clientY < weekDialog.getBoundingClientRect().top) weekDialog.close(); // tapped outside
 });
 
 function reopen({ id }, asNew) {

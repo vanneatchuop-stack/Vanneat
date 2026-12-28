@@ -62,13 +62,15 @@
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html { scroll-padding: 16px 0 120px; -webkit-text-size-adjust: 100%; }
+html { scroll-padding: calc(16px + var(--top)) 0 120px; -webkit-text-size-adjust: 100%; }
 /* Until app.js has run, Telegram's own colour avoids a flash of the wrong brightness. */
 html:not([data-theme]) { --page: var(--tg-theme-secondary-bg-color, #e9ebe5); }
 body {
   margin: 0; background: var(--page); color: var(--text);
   font: 16px/1.45 "Google Sans", system-ui, sans-serif; -webkit-tap-highlight-color: transparent;
 }
+/* On the full screen Telegram's own buttons float at the top. What is scrolled up disappears behind this strip, not between them. */
+body::before { content: ""; position: fixed; inset: 0 0 auto; z-index: 2; height: var(--top); background: linear-gradient(var(--page) 80%, transparent); pointer-events: none; }
 h1, h2, p { margin: 0; }
 h1 { font-size: 30px; line-height: 1.15; font-weight: 700; }
 h2 { font-size: 22px; line-height: 1.2; font-weight: 700; }
@@ -132,7 +134,8 @@ header { display: flex; justify-content: space-between; align-items: center; gap
 }
 
 .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.wide { grid-column: 1 / -1; }
+.wide, #own-lines > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+#own-lines .field { justify-content: start; } /* a short answer stays below its name, however long the one beside it is */
 .field {
   display: flex; flex-direction: column; justify-content: space-between; min-width: 0;
   padding: 12px 16px 4px; border-radius: 22px; background: var(--panel); cursor: text;
@@ -252,15 +255,15 @@ summary::after {
 
 /* ---- Photos ---- */
 
-.photos .heading { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 20px 4px 8px; }
-.photos h2 { margin-right: auto; }
+.photos .heading { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 44px; margin: 20px 4px 8px; }
+.photos .heading div { display: flex; gap: 6px; margin-left: auto; }
 .photos .heading button { position: relative; display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--panel); }
 /* Lets the AI write captions, and stops it. */
 .photos #describe { background: var(--vest); color: var(--on-vest); }
 .photos .heading [aria-pressed="true"] { background: var(--chosen); color: var(--on-chosen); }
 /* #place-photos opens the plan. Its number says how many photos are not on it yet. */
 #describe[aria-pressed="true"] > :first-child, #describe[aria-pressed="false"] > :last-child { display: none; }
-#count { padding: 4px 12px; border-radius: 14px; background: var(--panel); font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+#count { padding: 4px 10px; border-radius: 14px; background: var(--panel); font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #count:empty { display: none; }
 
 #photos { list-style: none; margin: 0; padding: 0; counter-reset: photo; }
@@ -308,7 +311,7 @@ summary::after {
 /* Ticking photos, to change several at once: each card is a box, and the bar at the bottom has what can be done. */
 .choosing #photos { -webkit-user-select: none; user-select: none; }
 .choosing #photos :is(.handle, .tags, .drop, .badge), .choosing #add { visibility: hidden; }
-.choosing .bar > :not(#several), .choosing .heading > button:not(#select) { display: none; }
+.choosing .bar > :not(#several), .choosing .heading button:not(#select) { display: none; }
 #photos .tick-off { border-radius: inherit; }
 #several { flex: 1; min-width: 0; }
 #several .notice { min-height: 44px; }
@@ -459,10 +462,12 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
 .blue i { background: #0a84ff; }
 
 /* At the top, where the keyboard does not cover it. */
-#words, #return, #under { margin: 0 auto auto; padding: calc(14px + var(--top)) var(--right) 14px var(--left); border-radius: 0 0 32px 32px; }
-#words header, #return header, #under header { padding-left: 4px; }
-#words .link, #return .link, #under .link { background: var(--vest); color: var(--on-vest); }
-#under .field { margin-top: 10px; }
+#words, #return, #under, #line-names { margin: 0 auto auto; padding: calc(14px + var(--top)) var(--right) 14px var(--left); border-radius: 0 0 32px 32px; }
+:is(#words, #return, #under, #line-names) header { padding-left: 4px; }
+:is(#words, #return, #under, #line-names) .link { background: var(--vest); color: var(--on-vest); }
+:is(#under, #line-names) .field { margin-top: 10px; }
+#line-note { margin: 8px 4px 12px; }
+#line-list { max-height: 40vh; overflow: auto; }
 #under-list { max-height: 40vh; margin-top: 12px; overflow: auto; }
 #under-list:empty { display: none; }
 #words-text, #return-text { display: block; width: 100%; max-height: 30vh; margin-top: 10px; padding: 12px 16px; border: 0; border-radius: 22px; background: var(--panel); font-size: 17px; font-weight: 600; }
@@ -477,7 +482,7 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
 .page-note { margin: 0 4px 14px; color: var(--muted); font-size: 15px; }
 #search-row { display: flex; align-items: center; gap: 8px; }
 #search-box { flex: 1; min-width: 0; }
-#join { display: grid; place-items: center; flex: none; width: 52px; height: 52px; padding: 0; border: 0; border-radius: 26px; background: var(--panel); }
+#weekly, #join { display: grid; place-items: center; flex: none; width: 52px; height: 52px; padding: 0; border: 0; border-radius: 26px; background: var(--panel); }
 #join[aria-pressed="true"] { background: var(--chosen); color: var(--on-chosen); }
 #join-note { margin-top: 12px; }
 #reports, .entries { list-style: none; margin: 0 0 12px; padding: 0; }
@@ -514,19 +519,20 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
 .entries .name { font-weight: 700; }
 .entries .remove { flex: none; background: var(--soft); }
 .entries .drop { width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; color: var(--muted); font-size: 24px; line-height: 1; }
-/* The whole project is a button, up to the one that removes it. */
+/* The whole project is a button, up to the ones for its lines and to remove it. */
+.entries .lines { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin-right: -6px; padding: 0; border: 0; border-radius: 50%; background: var(--soft); }
 .entries li:has(.use) { padding: 0 12px 0 0; }
 .use { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; padding: 10px 0 10px 12px; border: 0; border-radius: 24px; background: none; text-align: left; }
 .use > span { flex: 1; min-width: 0; }
 .use span span { display: block; overflow-wrap: anywhere; line-height: 1.35; }
 /* Who checks the report. The first one is this phone. */
-#team[open] { display: flex; flex-direction: column; }
-#team > * { flex: none; }
-#team header { padding-left: 4px; }
-#team .choices { flex: 0 1 auto; min-height: 0; margin: 10px -14px 0; padding: 0 14px; overflow: auto; }
-#team ul { margin: 0; }
+:is(#team, #week)[open] { display: flex; flex-direction: column; }
+:is(#team, #week) > * { flex: none; }
+:is(#team, #week) header { padding-left: 4px; }
+:is(#team, #week) .choices { flex: 0 1 auto; min-height: 0; margin: 10px -14px 0; padding: 0 14px; overflow: auto; }
+:is(#team, #week) ul { margin: 0; }
 #team .page-status { margin: 4px; }
-#team .page-note { margin: 8px 4px 4px; }
+:is(#team, #week) .page-note { margin: 8px 4px 4px; }
 .use .chosen { flex: none; }
 .use:not([aria-pressed="true"]) .chosen { visibility: hidden; }
 #save-project, #new-draft { margin-bottom: 14px; overflow-wrap: anywhere; }
@@ -639,6 +645,7 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
 
 /* ---- Every size of screen ---- */
 
+@media (max-width: 379px) { #project-list .avatar { display: none; } } /* there are two buttons beside the name */
 @media (max-width: 430px) { /* so that two logos fit beside the buttons */
   .pages { gap: 6px; }
   .pages > button, #add-logo { width: 46px; height: 46px; }
@@ -660,10 +667,10 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
 @media (max-width: 300px) { .photo-tools > * { width: 42px; height: 42px; } #date, #number { font-size: 16px; } .tools { gap: 2px; } .tools > div { padding: 4px 1px; } .look { padding: 12px 4px; } .look .segments { padding: 4px 2px; } }
 
 /* Tablets, computers and phones held sideways: the details on the left, the photos on the right. */
-@media (min-width: 800px) {
+@media (min-width: 700px) {
   #form {
     display: grid; grid-template-columns: minmax(300px, 2fr) 3fr; grid-template-rows: repeat(5, auto) 1fr auto; column-gap: 24px;
-    max-width: 1120px; align-items: start;
+    max-width: none; align-items: start;
   }
   #form > * { grid-column: 1; }
   #form > header, #form > .bar { grid-column: 1 / -1; }
@@ -671,9 +678,15 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
   .photos .heading { margin-top: 0; }
   #form > .bar { align-self: end; }
 }
+/* A tablet held upright: the logos and buttons need more than the narrow column on the left. */
+@media (min-width: 700px) and (max-width: 1040px) and (min-height: 501px) {
+  #form > .pages { grid-column: 1 / -1; }
+  #form > .photos { grid-row: 3 / 7; }
+}
+@media (min-width: 960px) { #form { padding-right: max(24px, var(--right)); padding-left: max(24px, var(--left)); } }
 /* A large window: where the report goes and all options have a column of their own. */
 @media (min-width: 1240px) {
-  #form { grid-template-columns: minmax(320px, 1fr) minmax(460px, 1.6fr) minmax(340px, 1fr); max-width: 1640px; padding-right: max(24px, var(--right)); padding-left: max(24px, var(--left)); }
+  #form { grid-template-columns: minmax(320px, 1fr) minmax(460px, 1.6fr) minmax(340px, 1fr); max-width: 1640px; }
   #form > .rest { grid-column: 3; grid-row: 2 / 7; }
   .rest > :first-child { margin-top: 0; }
   #photos li { grid-template-columns: 168px minmax(0, 1fr) 52px; }
@@ -682,28 +695,42 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
 }
 
 /* Lists in as many columns as there is room for */
-@media (min-width: 960px) {
-  .page:not(.checking) { max-width: 1240px; padding-right: max(24px, var(--right)); padding-left: max(24px, var(--left)); }
-  #reports, .page .entries { display: grid; grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); gap: 10px; align-items: start; }
+@media (min-width: 700px) {
+  .page:not(.checking) { max-width: 1240px; }
+  #reports, .page .entries { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 10px; align-items: start; }
   #reports li, .page .entries li { margin: 0; }
-  .page > .add-row, #search-row, #evening { max-width: 640px; }
   #save-project, #new-draft, #older { width: auto; min-width: 320px; }
 }
+@media (min-width: 960px) {
+  .page { padding-right: max(24px, var(--right)); padding-left: max(24px, var(--left)); }
+  #reports, .page .entries { grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); }
+  .page > .add-row, #search-row, #evening { max-width: 640px; }
+}
+/* The report as wide as the screen, but each page in one piece */
+@media (min-width: 800px) {
+  .checking { max-width: 1040px; }
+  .sheets.large button { width: 170%; }
+}
+@media (min-width: 800px) and (max-width: 1239px) and (min-height: 501px) {
+  .sheets:not(.large) button { width: min(100%, (100vh - var(--top) - 208px) * var(--shape)); margin-right: auto; margin-left: auto; }
+}
 /* Two pages of the report beside each other, as in a book. Made larger, one has the whole width. */
-@media (min-width: 1240px) {
+@media (min-width: 1240px), (min-width: 1100px) and (min-aspect-ratio: 11/10) {
   .checking { max-width: 1480px; }
   .sheets:not(.large):has(> :nth-child(2)) { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+  .sheets:not(.large) button:not(:only-child) { width: 100%; }
   .sheets:not(.large) button + button { margin-top: 0; }
   .sheets.large button { width: 100%; }
   .sheets:not(:has(> :nth-child(2))) { width: 100%; max-width: 980px; margin-right: auto; margin-left: auto; }
 }
 
-/* Room beside the photo for its details. */
-@media (min-width: 900px) and (min-height: 501px), (min-width: 520px) and (max-height: 500px) {
+/* Room beside the photo for its details. Upright, a tablet still counts as upright when its keyboard is open. */
+@media (min-width: 900px) and (min-height: 501px) and (min-aspect-ratio: 11/10), (min-width: 520px) and (max-height: 500px) {
   #sheet { max-width: min(1320px, 100vw - 48px); }
-  #sheet[open] { display: grid; grid-template-columns: minmax(0, 1fr) clamp(200px, 36%, 400px); grid-template-rows: auto auto 1fr auto; column-gap: 16px; }
+  #sheet[open] { display: grid; grid-template-columns: minmax(0, 1fr) clamp(200px, 36%, 400px); grid-template-rows: auto auto minmax(0, 1fr) auto; column-gap: 16px; }
   #sheet > * { grid-column: 2; }
   #sheet .preview { grid-column: 1; grid-row: 1 / 5; min-height: min(76vh, 900px); margin: 0; }
+  #sheet-caption { max-height: none; overflow: auto; }
   /* The plan with all photos beside it */
   #plan { max-width: min(1640px, 100vw - 48px); }
   #plan[open] { display: grid; grid-template-columns: minmax(0, 1fr) clamp(240px, 36%, 340px); grid-template-rows: auto auto minmax(0, 1fr); column-gap: 16px; }
@@ -714,11 +741,18 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
 }
 @media (min-width: 700px) and (min-height: 501px) {
   dialog { margin: auto; border-radius: 32px; padding-bottom: 14px; }
+  dialog:not(.editor) { top: var(--top); }
   #plan[open], #earlier[open] { height: calc(100% - 48px - var(--top)); }
+  #words, #return, #under, #line-names { margin-top: 12px; padding-top: 14px; border-radius: 32px; }
+}
+/* A tablet held upright has its room above and below the photo. */
+@media (min-width: 700px) and (min-height: 501px) and (max-aspect-ratio: 11/10) {
+  #sheet, #plan, #earlier { max-width: min(880px, 100vw - 48px); }
+  #sheet .preview { min-height: min(52vh, 66vw, 100vh - var(--top) - 340px); }
 }
 @media (min-width: 960px) and (min-height: 501px) { #earlier { max-width: 900px; } }
 /* A bar this wide has room for its text beside the button. */
-@media (min-width: 800px), (min-width: 520px) and (max-height: 500px) {
+@media (min-width: 700px), (min-width: 520px) and (max-height: 500px) {
   .bar { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
   .bar .notice, .goes-to { flex: 1; }
   .notice:has(p:empty) { display: none; }
@@ -765,7 +799,7 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
   #sheet .actions button, #sheet .actions label { min-height: 44px; padding: 2px 6px; }
   #sheet-stamp { padding-top: 2px; }
   .caption { min-height: 0; margin: 6px 0; }
-  #sheet-caption { max-height: none; padding: 8px 60px 8px 14px; overflow: auto; }
+  #sheet-caption { padding: 8px 60px 8px 14px; }
   #phrases-text { max-height: 32px; }
   #sheet-quick { right: 6px; bottom: 6px; width: 44px; height: 44px; }
   /* The photo gets the full height, with the buttons at its sides. */
@@ -791,7 +825,7 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
   .thumb:hover img, #open-plan:hover img { filter: brightness(1.06); }
   .use:hover { border-radius: 24px; }
   /* No keyboard on the screen takes the lower half, so these can be in the middle. */
-  #words, #return, #under { max-width: 520px; margin: auto; padding-top: 14px; border-radius: 32px; }
+  #words, #return, #under, #line-names { max-width: 520px; margin: auto; padding-top: 14px; border-radius: 32px; }
 }
 /* While files are held over the page */
 #drop-here { position: fixed; inset: calc(12px + var(--top)) 12px 12px; z-index: 3; display: grid; place-content: center; justify-items: center; gap: 12px; border: 4px dashed var(--on-vest); border-radius: 32px; background: rgb(200 244 35 / .92); color: var(--on-vest); font-size: 22px; font-weight: 700; text-align: center; pointer-events: none; }

@@ -1,4 +1,5 @@
 import { api } from "./api.js";
+import { inEnglish, lineName } from "./i18n.js";
 import { fit, letterSize, markSpace } from "./marks.js";
 import { loadImage } from "./photo.js";
 import { measureLabel } from "./raster.js";
@@ -13,9 +14,10 @@ const ROOM = { title: 200, project: 100, location: 200, author: 80, checker: 80 
 export const isKhmer = (text) => /[\u1780-\u17ff]/.test(text ?? "");
 
 // Every text with Khmer letters, once
-function khmerIn({ overview, headings = [], photos, ...report }) {
+function khmerIn({ overview, headings = [], lines = [], photos, ...report }) {
   const words = photos.flatMap(({ caption, marks = [] }) => [caption, ...marks.map(({ text }) => text)]);
-  return [...new Set([...Object.keys(ROOM).map((name) => report[name]), overview, ...headings.map(({ text }) => text), ...words])].filter(isKhmer);
+  return [...new Set([...Object.keys(ROOM).map((name) => report[name]), overview, ...headings.map(({ text }) => text),
+    ...lines.flatMap(({ name, value }) => [lineName(name, inEnglish), value]), ...words])].filter(isKhmer);
 }
 export const hasKhmer = (report) => khmerIn(report).length > 0;
 
@@ -65,7 +67,8 @@ export async function toEnglish(report, known, onStep) {
     missed,
     report: {
       ...report, ...Object.fromEntries(Object.entries(ROOM).map(([name, max]) => [name, line(report[name], max)])),
-      overview: say(report.overview, 1000), headings: report.headings?.map(({ at, text }) => ({ at, text: line(text, 100) })),
+      overview: say(report.overview, 2000), lines: report.lines?.map(({ name, value }) => ({ name: line(lineName(name, inEnglish), 40), value: line(value, 200) })),
+      headings: report.headings?.map(({ at, text }) => ({ at, text: line(text, 100) })),
       photos: await Promise.all(report.photos.map(async (photo) => ({
         ...photo, caption: say(photo.caption, 500), marks: await relabel(photo, (text) => say(text, 200)),
       }))),

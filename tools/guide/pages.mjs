@@ -10,10 +10,10 @@ const MORE = [
 // Where the photos were taken, in parts of the plan. The fourth one belongs to the third.
 export const SPOTS = [[0.225, 0.36], [0.5, 0.36], [0.78, 0.36]];
 
-// What to choose in the app for each picture. plain leaves out the headings and before and after, so that the page is
-// full. english is the copy that the app makes once a report is sent.
+// What to choose in the app for each picture. lines are those of the project, with what to write there. plain leaves out
+// the headings and before and after, so that the page is full. english is the copy that the app makes once a report is sent.
 export const PAGES = {
-  report: {},
+  report: { lines: { "អាកាសធាតុ": "មេឃស្រឡះ", "ចំនួនកម្មករ": "24", "ម៉ោងធ្វើការ": "7:00 – 17:00" } },
   cover: { cover: true },
   plan: { plan: true },
   two: { perPage: 2 },
@@ -41,11 +41,26 @@ export async function placePhotos(page, spots) {
   }
 }
 
+// Chooses the lines of a project in the list of saved projects, which stays open.
+export async function chooseLines(page, project, names) {
+  await page.locator("#open-projects").click();
+  const row = page.locator("#project-list li", { hasText: project });
+  await row.locator(".lines").click();
+  for (const name of names) await page.locator("#line-list button", { hasText: name }).click();
+  await page.locator("#line-form button[type=submit]").click();
+  await row.filter({ hasText: names.at(-1) }).waitFor();
+}
+
 // Saves the first page of such a report as <folder>/page-<name>.jpg.
 export async function takePage(open, name, folder) {
-  const { cover, english, more = 0, paper = "portrait", perPage = 4, plain, plan } = PAGES[name];
+  const { cover, english, lines, more = 0, paper = "portrait", perPage = 4, plain, plan } = PAGES[name];
   const page = await open("km");
   const before = await page.locator(".thumb").count();
+  if (lines) {
+    await chooseLines(page, "Riverside Tower", Object.keys(lines));
+    await page.locator("#projects-back").click();
+    for (const [name, words] of Object.entries(lines)) await page.locator("#own-lines label", { hasText: name }).locator("textarea").fill(words);
+  }
   if (plain) {
     while (await page.locator("#photos .head .drop").count()) await page.locator("#photos .head .drop").first().click();
     await page.locator("#photos .before .join").click();
@@ -84,10 +99,11 @@ export async function takePage(open, name, folder) {
 const POINTS = [
   { x: 0.385, y: 0.05, words: "ចំណងជើង គម្រោង<br>លេខ និងទីតាំង" },
   { x: 0.605, y: 0.063, words: "ឡូហ្គោរបស់អ្នក" },
-  { x: 0.2, y: 0.124, words: "ចំណងជើងរង" },
-  { x: 0.725, y: 0.345, words: "ព្រួញ អក្សរ និងរូបភាព<br>លើរូបថត" },
-  { x: 0.365, y: 0.402, words: "ការពិពណ៌នា ម៉ោង<br>និងទីតាំងថតរូប" },
-  { x: 0.498, y: 0.6, words: "មុន និងក្រោយ" },
+  { x: 0.24, y: 0.132, words: "ព័ត៌មានបន្ថែម<br>ដូចជាអាកាសធាតុ" },
+  { x: 0.17, y: 0.173, words: "ចំណងជើងរង" },
+  { x: 0.8, y: 0.389, words: "ព្រួញ អក្សរ និងរូបភាព<br>លើរូបថត" },
+  { x: 0.35, y: 0.45, words: "ការពិពណ៌នា ម៉ោង<br>និងទីតាំងថតរូប" },
+  { x: 0.498, y: 0.644, words: "មុន និងក្រោយ" },
   { x: 0.375, y: 0.9, words: "ហត្ថលេខា" },
   { x: 0.4, y: 0.965, words: "ឈ្មោះឯកសារ ទំព័រ<br>និងកាលបរិច្ឆេទ" },
 ];
@@ -96,7 +112,7 @@ export const CHOICES = [["cover", "ទំព័រក្រប"], ["plan", "ប�
 
 const LEFT = 48, WIDTH = 452, SMALL = 132; // of the large page, and the height of the small ones
 const A4 = Math.SQRT2;
-const point = (i, style) => `<span style="${style}; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; box-sizing: border-box; border: 2px solid #12140f; border-radius: 50%; background: #c8f423; color: #12140f; font-size: 18px; line-height: 1; font-weight: 700">${"១២៣៤៥៦៧៨"[i]}</span>`;
+const point = (i, style) => `<span style="${style}; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; box-sizing: border-box; border: 2px solid #12140f; border-radius: 50%; background: #c8f423; color: #12140f; font-size: 18px; line-height: 1; font-weight: 700">${"១២៣៤៥៦៧៨៩"[i]}</span>`;
 
 // The page, 794 by 1123. src(name) is the address of a picture.
 export const reportPage = (src) => `<div style="position: relative; width: 794px; height: 1123px; box-sizing: border-box; overflow: hidden; background: #12140f; color: #ffffff; font-family: 'Google Sans', 'Noto Sans Khmer', Arial, sans-serif">

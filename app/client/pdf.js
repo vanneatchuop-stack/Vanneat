@@ -25,8 +25,10 @@ const LOGO_H = 44;
 const LOGO_GAP = 14;
 const LOGO_SHARE = 0.45; // of the page width, for all logos together
 const MANY = 6; // photos on a page: from this number on they are printed small and need fewer pixels
+const MOST_LARGE = 40; // photos in a report: more of them get fewer pixels too, because Telegram gives a bot no file above 20 MB
 const PLAN_SHARE = 0.7; // a plan that is smaller than this, of its size on an empty page, gets the next page
 const PLAN_GAP = 14; // below a plan
+const [COLUMN_WIDTH, COLUMN_GAP] = [118, 14]; // of the lines of a project beside each other, at least
 const POINT_LETTERS = 10; // as large as the number at the photo
 
 const LINK = rgb(0.04, 0.4, 0.72);
@@ -195,7 +197,7 @@ function recorded(page, unseen) {
   };
 }
 
-// report: { paper, perPage, cover: { photo, project, about }, title, details, summary, date, file, logos, plan,
+// report: { paper, perPage, cover: { photo, project, about }, title, details, lines: [{ name, value }], summary, date, file, logos, plan,
 // photos: [{ jpeg, caption, taken, place, marks, pair, spot }], headings: [{ at, text }], signers: [{ role, name, signature, signed }],
 // labels: { number(n), page(i, n), contents, summary, plan, continued(heading), before, after, sign } }
 // With a cover, the photo with that index stands large on a page before the others. file is the name at the bottom.
@@ -203,7 +205,7 @@ function recorded(page, unseen) {
 // has this many others before it. A signature is a list of strokes, and signed says when it was written.
 // A plan is a JPEG, which stands before the photos with the numbers of those that have a spot on it (see spots.js).
 // Returns { pdf, pages: [{ width, height, steps: [{ name, args, edge }] }] }. preview.js can show the pages.
-export async function createPdf({ paper, perPage, cover, title, details, summary, date, file, logos, plan, photos, headings, signers, labels }) {
+export async function createPdf({ paper, perPage, cover, title, details, lines, summary, date, file, logos, plan, photos, headings, signers, labels }) {
   const [pageWidth, pageHeight] = PAPERS[paper];
   const fullWidth = pageWidth - MARGIN * 2;
   const bottom = MARGIN + FOOTER;
@@ -217,7 +219,7 @@ export async function createPdf({ paper, perPage, cover, title, details, summary
   const unseen = () => (unseenFont ??= embedUnseen(doc));
   // Text can only be measured once the browser has its font.
   await document.fonts.load('10px "Google Sans"', [
-    title, details, summary, date, file, labels.number(photos.length), labels.page(1, 1), labels.summary, labels.sign, labels.continued(""),
+    title, details, ...lines.flatMap(({ name, value }) => [name, value]), summary, date, file, labels.number(photos.length), labels.page(1, 1), labels.summary, labels.sign, labels.continued(""),
     labels.contents, labels.plan, cover?.project, cover?.about,
     ...signers.flatMap(({ role, name, signed }) => [role, name, signed]), ...photos.map(({ caption }) => caption),
     ...headings.map((heading) => heading.text),
@@ -234,7 +236,7 @@ export async function createPdf({ paper, perPage, cover, title, details, summary
   const headerWidth = header.reduce((sum, { width }) => sum + width + LOGO_GAP, -LOGO_GAP);
   const headerHeight = Math.max(0, ...header.map(({ height }) => height));
   const images = [];
-  const areSmall = numberFor(photos.length, perPage) >= MANY;
+  const areSmall = photos.length > MOST_LARGE || numberFor(photos.length, perPage) >= MANY;
   for (const [i, { jpeg }] of photos.entries()) {
     const isLarge = !areSmall || i === cover?.photo; // the one on the cover
     images.push(await embed(doc, isLarge ? jpeg : await toSmall(jpeg), "image/jpeg"));
@@ -274,6 +276,25 @@ export async function createPdf({ paper, perPage, cover, title, details, summary
     start: { x: MARGIN, y }, end: { x: pageWidth - MARGIN, y }, thickness: 1, color: RULE,
   });
   y -= 10;
+  if (lines.length) {
+    // In columns, and in as few rows as fit, each about as long as the others
+    const most = Math.floor((fullWidth + COLUMN_GAP) / (COLUMN_WIDTH + COLUMN_GAP));
+    const columns = Math.ceil(lines.length / Math.ceil(lines.length / most));
+    const width = (fullWidth - COLUMN_GAP * (columns - 1)) / columns;
+    for (let i = 0; i < lines.length; i += columns) {
+      const row = lines.slice(i, i + columns).map((line) => ({
+        label: text(bold, line.name, { size: 8, width, color: MUTED }), words: text(body, line.value, { size: 10.5, width }),
+      }));
+      const labelHeight = Math.max(...row.map(({ label }) => label.height));
+      for (const [n, { label, words }] of row.entries()) {
+        const x = MARGIN + n * (width + COLUMN_GAP);
+        await label.draw(page, x, y);
+        await words.draw(page, x, y - labelHeight - 1);
+      }
+      y -= labelHeight + Math.max(...row.map(({ words }) => words.height)) + 7;
+    }
+    y -= 4;
+  }
   if (summary) {
     const label = text(bold, labels.summary, { size: 8, width: fullWidth, color: MUTED });
     const words = text(body, summary, { size: 10.5, width: fullWidth, breaks: Math.max(0, Math.floor((y - bottom) / 18) - 8) });

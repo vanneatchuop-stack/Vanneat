@@ -51,7 +51,7 @@ await page.keyboard.press('Enter');
 await isNow('stands above its photo', 'a b #Level 2 c d e f');
 ok('Enter closes the keyboard', await page.evaluate(() => document.activeElement === document.body));
 ok('that photo needs no other one', !(await has('c', '.title')) && await has('d', '.title'));
-ok('a heading is not a photo', await text('#count') === '6 / 40');
+ok('a heading is not a photo', await text('#count') === '6 / 80');
 await dragAll([['Level 2', 'a', '#Level 2 a b c d e f'], ['Level 2', 'd', 'a b c d #Level 2 e f']]);
 await (await part('Level 2', '.handle')).focus();
 await page.keyboard.press('ArrowUp');

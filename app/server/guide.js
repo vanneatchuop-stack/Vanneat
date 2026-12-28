@@ -6,7 +6,7 @@ import { telegram } from "./telegram.js";
 const STEPS = ["steps.jpg"];
 const BOOK = ["guide.jpg", "report.jpg"];
 const STEPS_FILM = { name: "film", duration: 23 };
-const BOOK_FILM = { name: "film-guide", duration: 151 };
+const BOOK_FILM = { name: "film-guide", duration: 167 };
 const SIZE = { width: 720, height: 1280 };
 
 async function find(env, file, origin, method = "GET") {

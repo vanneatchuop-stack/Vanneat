@@ -16,7 +16,7 @@ const picture = (m, name, id) => m?.method === 'sendPhoto' && m.chat_id === id &
 // A film as a file, and the same film by the id under which Telegram keeps it
 const uploaded = (m, id, [name, content, seconds, small]) => m?.method === 'sendVideo' && m.chat_id === id && m.name === name && m.buf?.toString() === content && eq([m.width, m.height, m.duration, m.supports_streaming, m.small], ['720', '1280', seconds, 'true', small]);
 const again = (m, id, [name]) => m?.method === 'sendVideo' && m.chat_id === id && !m.buf && m.video.startsWith(`${name} `);
-const SHORT = ['film.mp4', 'FILM', '23', ['film.jpg', 'SMALL']], LONG = ['film-guide.mp4', 'LONG FILM', '151', ['film-guide.jpg', 'SMALL TOO']];
+const SHORT = ['film.mp4', 'FILM', '23', ['film.jpg', 'SMALL']], LONG = ['film-guide.mp4', 'LONG FILM', '167', ['film-guide.jpg', 'SMALL TOO']];
 const book = (m, id) => m?.method === 'sendMediaGroup' && m.chat_id === id && eq(m.pages, ['GUIDE', 'REPORT']) && m.media.every((page) => page.type === 'photo') && m.text.startsWith('Everything that the app can do') && !m.media[1].caption;
 const buttons = (m) => (m.reply_markup?.inline_keyboard ?? []).map(([b]) => b.web_app?.url ?? b.callback_data);
 const APP = 'https://bot.example/';

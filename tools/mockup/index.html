@@ -117,6 +117,8 @@ Site supervisor  |  📷 1</p>
         <p><strong>Market Street School</strong>
 012  វឌ្ឍនភាពការងារប្រចាំសប្តាហ៍
 Site supervisor  |  📷 2</p>
+        <p><strong>No new report since / គ្មានរបាយការណ៍ថ្មី ចាប់តាំងពី</strong>
+<span id="last-day"></span>  Old Market Bridge</p>
         <button type="button" id="sent-reports">Sent reports</button>
       </div>
     </section>
@@ -249,6 +251,7 @@ Site supervisor  |  📷 2</p>
     tell(frame, { kind: "chat", project: Number(target.dataset.project) });
     $("app").scrollIntoView();
   });
+  $("last-day").textContent = new Date(Date.now() - 2 * 864e5).toLocaleDateString("en-GB");
   $("sent-reports").addEventListener("click", () => {
     show(frame);
     tell(frame, { kind: "history" });

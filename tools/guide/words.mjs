@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 export const ROWS = [
   { height: 99, cells: [
     { name: "form", words: [["២", "ចុច Report| បញ្ចូលចំណងជើង"]] },
-    { name: "projects", words: [["folder", "គម្រោងដែលបាន|រក្សាទុក"]] },
+    { name: "projects", words: [["folder", "គម្រោង"], ["lines", "ព័ត៌មាន|បន្ថែម"]] },
     { name: "drafts", words: [["drafts", "របាយការណ៍|មិនទាន់រួច"]] },
   ] },
   { height: 93, cells: [
@@ -22,7 +22,7 @@ export const ROWS = [
   { height: 94, cells: [
     { name: "draw", words: [["crop", "បង្វិល| ច្រឹប"], ["arrow", "គូរ| និងសរសេរ"]] },
     { name: "earlier", words: [["earlier", "រូបថតមុន| ពីរបាយការណ៍ចាស់"]] },
-    { name: "several", words: [["join", "កែរូបថតច្រើន|ជាមួយគ្នា"]] },
+    { name: "several", words: [["by-time", "តម្រៀប|តាមម៉ោង"], ["join", "កែច្រើន"]] },
   ] },
   { height: 100, cells: [
     { name: "sign", words: [["pen", "ហត្ថលេខា"], ["checker", "អ្នកពិនិត្យ"]] },
@@ -35,7 +35,7 @@ export const ROWS = [
     { name: "history", words: [["clock", "របាយការណ៍|ដែលបានផ្ញើ"]] },
   ] },
   { height: 93, cells: [
-    { name: "join", words: [["join", "បញ្ចូលគ្នា|ប្រចាំសប្តាហ៍"]] },
+    { name: "join", words: [["week", "ប្រចាំសប្តាហ៍"], ["join", "បញ្ចូលគ្នា"]] },
     { name: "request", words: [["phone", "អ្នកពិនិត្យ"], ["return", "បញ្ជូនត្រឡប់"]] },
     { name: "computer", words: [["computer", "ប្រើលើកុំព្យូទ័រ|ក៏បាន"]] },
   ] },

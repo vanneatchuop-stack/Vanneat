@@ -15,7 +15,7 @@ const QUIET = 2500; // milliseconds without another photo before the bot asks wh
 const PHOTOS_KEPT = 30 * DAY;
 const UPLOADS_KEPT = 30 * DAY;
 const UPLOAD_TIME = 2 * MINUTE; // after this long without an answer, the bot no longer works on an upload
-const MAX_PHOTOS = 40; // in a report
+const MAX_PHOTOS = 80; // in a report
 const EVENING = 11 * 60; // minutes after midnight in UTC, which is 18:00 in Cambodia
 const MAX_OF_DAY = 200; // new reports, far more than the list can show
 
@@ -29,7 +29,10 @@ const SEARCHED = `lower(replace(number || char(10) || title || char(10) || autho
 
 // In a report or project, group_id holds the ids of all its groups, with commas between them.
 const IN_GROUP = "instr(',' || group_id || ',', ',' || ? || ',')";
+const seenBy = (groupIds) => `(user_id = ? ${groupIds.map(() => `OR ${IN_GROUP}`).join(" ")})`; // a user's own reports, and those in their groups
 const withGroups = ({ group_id, ...row }) => ({ ...row, groups: group_id.split(",").filter(Boolean) });
+const withLines = ({ line_names, ...project }) => ({ ...withGroups(project), lines: JSON.parse(line_names ?? "[]") });
+const PROJECTS = "SELECT projects.*, line_names FROM projects LEFT JOIN project_lines ON project_id = id";
 
 // When it is so many minutes after midnight the next time, in UTC
 function nextTime(minutes) {
@@ -73,6 +76,8 @@ export class Directory extends DurableObject {
     this.sql.exec("CREATE TABLE IF NOT EXISTS project_logos (project_id INTEGER NOT NULL, png TEXT NOT NULL)");
     // The plan of a project, a JPEG in base64
     this.sql.exec("CREATE TABLE IF NOT EXISTS project_plans (project_id INTEGER PRIMARY KEY, jpeg TEXT NOT NULL)");
+    // What the team also fills in for a project, such as the weather: the names of the lines, as JSON
+    this.sql.exec("CREATE TABLE IF NOT EXISTS project_lines (project_id INTEGER PRIMARY KEY, line_names TEXT NOT NULL)");
     // Reports that wait for the signature of someone else, user_id. group_id has the groups that get the signed one,
     // and data is the JSON needed to make the PDF again, with the author's signature. A row goes once it is signed.
     this.sql.exec(`CREATE TABLE IF NOT EXISTS checks (
@@ -258,8 +263,8 @@ export class Directory extends DurableObject {
     await this.setNextAlarm();
   }
 
-  // Tells the owner about the reports since the last time that they may see: their own, and those in their groups.
-  // Nothing comes on a day without any.
+  // Tells the owner about the reports since the last time that they may see: their own, and those in their groups. It also
+  // names the projects without a new one. Nothing comes on a day without any.
   async tellOwner() {
     const [owner, now] = [await this.owner(), Date.now()];
     const since = (await this.store.get("eveningTold")) ?? now - DAY;
@@ -269,8 +274,25 @@ export class Directory extends DurableObject {
     const groups = (await groupsWith(this.env, owner, await this.groups())).map(({ id }) => id);
     const found = (await this.reports(owner, groups, now, MAX_OF_DAY)).filter((report) => report.sent_at >= since && !report.copy);
     if (found.length) {
-      await tellReports(this.env, owner, found.map((report) => ({ ...report, link: this.linkTo(report.id, groups) })), await this.store.get("origin"));
+      const reports = found.map((report) => ({ ...report, link: this.linkTo(report.id, groups) }));
+      await tellReports(this.env, owner, reports, this.projectsWithoutNew(owner, groups, since), await this.store.get("origin"));
     }
+  }
+
+  // The projects that had a report in the week before this time and none since, those without one the longest first:
+  // [{ project, date }], with the date of the last one. A new report counts even if this user may not see it.
+  projectsWithoutNew(userId, groupIds, since) {
+    const reports = this.sql.exec(
+      `SELECT details ->> 'project' AS project, date, sent_at, ${seenBy(groupIds)} AS seen FROM reports
+       WHERE sent_at >= ? AND details ->> '$.copy' IS NULL ORDER BY sent_at DESC`, userId, ...groupIds, since - 7 * DAY,
+    ).toArray();
+    const last = new Map(); // the last report of each project, or null if it is new
+    for (const report of reports) {
+      const key = projectKey(report.project);
+      if (report.sent_at >= since) last.set(key, null);
+      else if (key && report.seen && !last.has(key)) last.set(key, report);
+    }
+    return [...last.values()].filter(Boolean).reverse();
   }
 
   // The address of a message with this report in one of the groups. Only large groups, whose ids start with -100, have one.
@@ -322,19 +344,19 @@ export class Directory extends DurableObject {
   // ---- Saved projects ----
 
   async projects() {
-    return this.sql.exec("SELECT * FROM projects ORDER BY name COLLATE NOCASE").toArray().map(withGroups);
+    return this.sql.exec(`${PROJECTS} ORDER BY name COLLATE NOCASE`).toArray().map(withLines);
   }
 
   async project(id) {
-    const [project] = this.sql.exec("SELECT * FROM projects WHERE id = ?", id).toArray();
+    const [project] = this.sql.exec(`${PROJECTS} WHERE id = ?`, id).toArray();
     if (!project) return null;
     const logos = this.sql.exec("SELECT png FROM project_logos WHERE project_id = ? ORDER BY rowid", id).toArray();
     const [plan] = this.sql.exec("SELECT jpeg FROM project_plans WHERE project_id = ?", id).toArray();
-    return { ...withGroups(project), logos: logos.map(({ png }) => png), plan: plan?.jpeg ?? null };
+    return { ...withLines(project), logos: logos.map(({ png }) => png), plan: plan?.jpeg ?? null };
   }
 
   // Saving a name that is already there changes that project. Only the person who saved it
-  // and the owner may do that or remove it; both return false for anyone else.
+  // and the owner may do that, choose its lines or remove it; these return false for anyone else.
   async saveProject(userId, isOwner, { name, location, groups, logos, plan }) {
     const find = () => this.sql.exec("SELECT id, user_id FROM projects WHERE name = ?", name).toArray()[0];
     const earlier = find();
@@ -355,12 +377,24 @@ export class Directory extends DurableObject {
     for (const table of ["project_logos", "project_plans"]) this.sql.exec(`DELETE FROM ${table} WHERE project_id = ?`, projectId);
   }
 
+  async setLines(userId, isOwner, id, names) {
+    if (!this.mayChange(userId, isOwner, id)) return false;
+    this.sql.exec("INSERT OR REPLACE INTO project_lines (project_id, line_names) SELECT id, ? FROM projects WHERE id = ?", JSON.stringify(names), id);
+    return true;
+  }
+
   async removeProject(userId, isOwner, id) {
-    const [project] = this.sql.exec("SELECT user_id FROM projects WHERE id = ?", id).toArray();
-    if (project && project.user_id !== userId && !isOwner) return false;
+    if (!this.mayChange(userId, isOwner, id)) return false;
     this.sql.exec("DELETE FROM projects WHERE id = ?", id);
+    this.sql.exec("DELETE FROM project_lines WHERE project_id = ?", id);
     this.dropImages(id);
     return true;
+  }
+
+  // Also true for a project that is gone
+  mayChange(userId, isOwner, id) {
+    const [project] = this.sql.exec("SELECT user_id FROM projects WHERE id = ?", id).toArray();
+    return !project || project.user_id === userId || isOwner;
   }
 
   // ---- Report numbers ----
@@ -392,7 +426,7 @@ export class Directory extends DurableObject {
   // The last number of everything that counts this user's reports, also of each project that they know: [scope, last]
   async numbers(userId, groupIds) {
     const names = this.sql.exec(
-      `SELECT name FROM projects UNION SELECT details ->> 'project' FROM reports WHERE user_id = ? ${groupIds.map(() => `OR ${IN_GROUP}`).join(" ")}`,
+      `SELECT name FROM projects UNION SELECT details ->> 'project' FROM reports WHERE ${seenBy(groupIds)}`,
       userId, ...groupIds,
     ).toArray().map(({ name }) => name).filter(projectKey);
     const scopes = [...names.map((name) => scopeOf(name)), ...groupIds.map((id) => scopeOf("", [id])), scopeOf("", [], userId)];
@@ -649,8 +683,8 @@ export class Directory extends DurableObject {
          (SELECT name FROM checks WHERE report_id = reports.id) AS waiting,
          (SELECT json_object('name', name, 'note', note) FROM returned WHERE report_id = reports.id) AS returned,
          EXISTS (SELECT 1 FROM posts WHERE report_id = reports.id AND chat_id != cast(reports.user_id AS TEXT)) AS elsewhere,
-         details ->> '$.copy' IS NOT NULL AS copy, title || author || details GLOB '*[\u1780-\u17ff]*' AS khmer FROM reports
-       WHERE (user_id = ? ${groupIds.map(() => `OR ${IN_GROUP}`).join(" ")}) AND sent_at < ?
+         details ->> '$.copy' IS NOT NULL AS copy, details ->> '$.joined' IS NOT NULL AS joined, title || author || details GLOB '*[\u1780-\u17ff]*' AS khmer FROM reports
+       WHERE ${seenBy(groupIds)} AND sent_at < ?
        ${words.map(() => `AND instr(${SEARCHED}, lower(?)) > 0`).join(" ")} ORDER BY sent_at DESC LIMIT ?`,
       userId, ...groupIds, before, ...words, limit,
     ).toArray().map(withGroups);

@@ -4,6 +4,7 @@ import { captionOf, telegram } from "./telegram.js";
 // What the bot says by itself, when an alarm rings.
 const MAX_BUTTONS = 8;
 const MAX_TEXT = 3400; // characters. Telegram takes 4096, and one more report can have up to 600.
+const MAX_MISSING = 10; // projects without a new report
 
 // The button below a report that opens it in the app, to check and sign it.
 export const signButton = (origin, id) => ({
@@ -44,13 +45,22 @@ export async function askForProject(env, userId, { count, projects, earlier, ori
 const safe = (text) => String(text).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const lengthOf = (parts) => parts.join("\n\n").replace(/<[^>]*>/g, "").length;
 
-// A list of new reports for the owner, by project: [{ number, title, project, author, photos, waiting, link }]
-export async function tellReports(env, owner, reports, origin) {
+const more = (count) => `and ${count} more / និង ${count} ទៀត`;
+
+// A list of new reports for the owner, by project: [{ number, title, project, author, photos, waiting, link }]. Below it
+// are the projects that had none: [{ project, date }], with the date of the last one.
+export async function tellReports(env, owner, reports, missing, origin) {
   const projects = Map.groupBy(reports.toReversed(), ({ project }) => projectKey(project)); // the first one of the day comes first
   const none = projects.get("");
   projects.delete("");
   if (none) projects.set("", none); // reports without a project come last
   const parts = [`<b>New reports: ${reports.length}\nរបាយការណ៍ថ្មី៖ ${reports.length}</b>`];
+  const end = missing.length ? [[
+    "<b>No new report since / គ្មានរបាយការណ៍ថ្មី ចាប់តាំងពី</b>",
+    ...missing.slice(0, MAX_MISSING).map(({ project, date }) => [date.split("-").reverse().join("/"), safe(project)].filter(Boolean).join("  ")),
+    missing.length > MAX_MISSING && more(missing.length - MAX_MISSING),
+  ].filter(Boolean).join("\n")] : [];
+  const isFull = () => lengthOf([...parts, ...end]) > MAX_TEXT;
   let left = reports.length;
   for (const [key, found] of projects) {
     const name = `<b>${key ? safe(found[0].project) : "No project / គ្មានគម្រោង"}</b>\n`;
@@ -62,13 +72,13 @@ export async function tellReports(env, owner, reports, origin) {
         waiting && safe(`Waiting for ${waiting} to sign / រង់ចាំ ${waiting} ចុះហត្ថលេខា`),
       ].filter(Boolean).join("\n"));
       left--;
-      if (lengthOf(parts) > MAX_TEXT) break;
+      if (isFull()) break;
     }
-    if (lengthOf(parts) > MAX_TEXT) break;
+    if (isFull()) break;
   }
-  if (left) parts.push(`and ${left} more / និង ${left} ទៀត`);
+  if (left) parts.push(more(left));
   await telegram(env, "sendMessage", {
-    chat_id: owner, text: parts.join("\n\n"), parse_mode: "HTML", link_preview_options: { is_disabled: true },
+    chat_id: owner, text: [...parts, ...end].join("\n\n"), parse_mode: "HTML", link_preview_options: { is_disabled: true },
     reply_markup: origin && { inline_keyboard: [[{ text: "Sent reports / របាយការណ៍ដែលបានផ្ញើ", web_app: { url: `${origin}/?history=1` } }]] },
   });
 }

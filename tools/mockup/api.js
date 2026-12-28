@@ -3,7 +3,7 @@ import { createPdf } from "./pdf.js";
 import { formatPlace, formatTaken, toGlance, toJpeg } from "./photo.js";
 import * as samples from "./samples.js";
 import { fileName } from "../shared/file-name.js";
-import { scopeOf } from "../shared/project.js";
+import { projectKey, scopeOf } from "../shared/project.js";
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const failure = (status, message) => Object.assign(new Error(message), { status });
@@ -37,10 +37,10 @@ const hasKhmer = ({ title, project, location, author, overview, headings, photos
 
 const logosOf = (report) => samples.projects.find((p) => p.name === report.project).logos; // for the sample reports
 
-let projects = samples.projects.map((p) => ({ ...p, logos: p.logos.map(toBase64), plan: p.plan && toBase64(p.plan) }));
+let projects = samples.projects.map((p) => ({ lines: [], ...p, logos: p.logos.map(toBase64), plan: p.plan && toBase64(p.plan) }));
 const projectList = () => ({
   projects: [...projects].sort((a, b) => a.name.localeCompare(b.name))
-    .map(({ id, name, location, groups: ids }) => ({ id, name, location, groups: titles(ids), mine: true })),
+    .map(({ id, name, location, groups: ids, lines }) => ({ id, name, location, groups: titles(ids), lines, mine: true })),
 });
 
 // The phone of the person who checks a report gets that report from the page around both phones.
@@ -89,7 +89,9 @@ const answers = {
     parent.postMessage({ kind: "returned", id, note }, "*");
     return {};
   },
-  setup: () => ({ bot: "your_bot", owner: true, groups, numbers: [...numbers] }),
+  setup: () => ({
+    bot: "your_bot", owner: true, groups, numbers: [...numbers], lines: projects.map(({ name, lines }) => [projectKey(name), lines]),
+  }),
   place: () => ({ name: "Street 12, Phnom Penh" }),
   members: membersPage,
   "members/evening": ({ at }) => { evening = at; return membersPage(); },
@@ -105,24 +107,28 @@ const answers = {
   "projects/open": ({ id }) => projects.find((p) => p.id === id),
   "projects/save"(project) {
     const earlier = projects.find((p) => p.name.toLowerCase() === project.name.toLowerCase());
-    projects = [...projects.filter((p) => p !== earlier), { ...project, id: earlier?.id ?? Date.now() }];
+    projects = [...projects.filter((p) => p !== earlier), { ...project, lines: earlier?.lines ?? [], id: earlier?.id ?? Date.now() }];
+    return projectList();
+  },
+  "projects/lines"({ id, lines }) {
+    projects.find((p) => p.id === id).lines = lines;
     return projectList();
   },
   "projects/remove"({ id }) {
     projects = projects.filter((p) => p.id !== id);
     return projectList();
   },
-  history: ({ search = "" }) => ({
+  history: ({ search = "", since = 0 }) => ({
     more: false,
-    reports: reports.filter((r) => {
+    reports: reports.filter((r) => r.sentAt >= since).filter((r) => {
       const text = [r.number, r.title, r.project, r.location, r.author, r.date, r.date.split("-").reverse().join("/")].join("\n").toLowerCase();
       return search.toLowerCase().split(/\s+/).every((word) => text.includes(word));
     }).sort((a, b) => b.sentAt - a.sentAt)
       .map((report) => {
-        const { id, number, project, title, date, author, groups: ids, mine, sentAt, waiting, returned, photos, copy } = report;
+        const { id, number, project, title, date, author, groups: ids, mine, sentAt, waiting, returned, photos, copy, joined } = report;
         return {
           id, number, project, title, date, author, groups: titles(ids), mine, sentAt, waiting, returned, photos: photos.length,
-          canTakeBack: mine && Boolean(ids.length || waiting) && !returned, isCopy: Boolean(copy), hasKhmer: hasKhmer(report),
+          canTakeBack: mine && Boolean(ids.length || waiting) && !returned, isCopy: Boolean(copy), isJoined: Boolean(joined), hasKhmer: hasKhmer(report),
         };
       }),
   }),
@@ -149,7 +155,7 @@ const answers = {
     // Only its pictures matter: they come back out when the report is opened.
     const labels = { number: String, page: () => "", continued: String, summary: "", sign: "" };
     return (await createPdf({
-      paper: "landscape", perPage: 6, title: report.title, details: "", summary: "", date: "", file: "", logos: logosOf(report), photos, headings: [], signers: [], labels,
+      paper: "landscape", perPage: 6, title: report.title, details: "", lines: [], summary: "", date: "", file: "", logos: logosOf(report), photos, headings: [], signers: [], labels,
     })).pdf;
   },
 };

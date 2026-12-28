@@ -60,10 +60,10 @@ ok('everyone has their own photos', !(await inbox({}, asDara)).photos.length && 
 ok('too large', news.length === 1 && news[0].text.startsWith('This file is too large') && (await inbox()).photos.length === 3);
 [, news] = await since(async () => { await message(OWNER, { document: { file_id: 'x', mime_type: 'application/pdf' } }); await message(OWNER, { text: 'hello' }); });
 ok('other files and words are answered as before', news.length === 2 && news.every((m) => m.text.startsWith('Tap the button')) && (await inbox()).photos.length === 3);
-[, news] = await since(async () => { for (let i = 0; i < 45; i++) await photo('tall.jpg', `P${i}`, DARA); await wait(3000); });
-ok('many photos: a report takes 40', news[0].text.startsWith('45 photos') && (await inbox({}, asDara)).photos.length === 40);
+[, news] = await since(async () => { for (let i = 0; i < 85; i++) await photo('tall.jpg', `P${i}`, DARA); await wait(3000); });
+ok('many photos: a report takes 80', news[0].text.startsWith('85 photos') && (await inbox({}, asDara)).photos.length === 80);
 [, news] = await since(async () => { await post('inbox/done', { ids: (await inbox({}, asDara)).photos.map((p) => p.id) }, asDara); await wait(3000); });
-ok('and the bot asks again about the rest', news[0].method === 'editMessageText' && news[0].text.startsWith('✅ 40 photos are in your report.') && !news[0].reply_markup && news[1].method === 'sendMessage' && news[1].text.startsWith('5 photos are ready'), JSON.stringify(news.map((m) => m.text)));
+ok('and the bot asks again about the rest', news[0].method === 'editMessageText' && news[0].text.startsWith('✅ 80 photos are in your report.') && !news[0].reply_markup && news[1].method === 'sendMessage' && news[1].text.startsWith('5 photos are ready'), JSON.stringify(news.map((m) => m.text)));
 [, news] = await since(async () => { await hook({ callback_query: { id: 'q', from: { id: DARA }, data: 'forget', message: { chat: { id: DARA }, message_id: news[1].message_id } } }); await wait(3000); });
 ok('or not at all', eq(news.map((m) => m.method), ['editMessageText', 'answerCallbackQuery']) && news[0].text.startsWith('The photos are not used.') && !(await inbox({}, asDara)).photos.length);
 

@@ -26,11 +26,11 @@ const BOT = "@PhotoReportbyCVN_Bot";
 // The scenes in their order. Each has the words of a picture of the guide, by its name and the mark beside the words.
 const SCENES = {
   start: null, // these are not above a picture there
-  form: ["form", "២"], projects: ["projects", "folder"], drafts: ["drafts", "drafts"],
+  form: ["form", "២"], projects: ["projects", "folder"], lines: ["projects", "lines"], drafts: ["drafts", "drafts"],
   photos: ["photos", "៣"], chat: ["chat", "chat"], ai: ["ai", "star"], quick: ["ai", "quick"], heading: ["pair", "heading"], pair: ["pair", "pair"],
   plan: ["plan", "plan"], photo: ["photo", "edit"], crop: ["draw", "crop"], draw: ["draw", "arrow"], earlier: ["earlier", "earlier"],
-  several: ["several", "join"], sign: ["sign", "pen"], checker: ["sign", "checker"], paper: ["paper", "paper"],
-  groups: ["groups", "៤"], check: ["check", "៥"], offline: ["offline", "offline"], history: ["history", "clock"], join: ["join", "join"],
+  sort: ["several", "by-time"], several: ["several", "join"], sign: ["sign", "pen"], checker: ["sign", "checker"], paper: ["paper", "paper"],
+  groups: ["groups", "៤"], check: ["check", "៥"], offline: ["offline", "offline"], history: ["history", "clock"], week: ["join", "week"], join: ["join", "join"],
   request: ["request", "phone"], return: ["request", "return"], computer: ["computer", "computer"],
 };
 
@@ -70,6 +70,17 @@ async function form(film) {
   await film.scene("projects", { hold: 0.6 });
   await film.tap("#open-projects", { hold: 1 });
   await film.tap(`#project-list li:has-text("${PROJECT}") .use`, { hold: 1.3 });
+
+  await page.locator("#open-projects").click();
+  await film.scene("lines", { hold: 0.6 });
+  await film.tap(`#project-list li:has-text("${PROJECT}") .lines`, { hold: 0.5 });
+  for (const name of ["អាកាសធាតុ", "ចំនួនកម្មករ"]) await film.tap(`#line-list button:has-text("${name}")`, { hold: 0.1 });
+  await film.tap("#line-form button[type=submit]", { hold: 0.7 });
+  await film.tap("#projects-back", { hold: 0.2 });
+  for (const [i, words] of ["មេឃស្រឡះ", "24"].entries()) {
+    await film.tap(`#own-lines textarea >> nth=${i}`, { hold: 0 });
+    await film.write(`#own-lines textarea >> nth=${i}`, words, { seconds: 0.4, hold: i ? 1 : 0.1 });
+  }
 }
 
 const hideOwn = (page) => page.addStyleTag({ content: "#open-members { display: none !important; }" }); // only the owner sees it
@@ -233,6 +244,16 @@ async function onePhoto(film) {
   await film.tap("#earlier-photos button", { hold: 1.3 });
 }
 
+// Without the headings, the photos of the sample report are not in the order in which they were taken.
+async function sorting(film) {
+  const { page } = film;
+  while (await page.locator("#photos .drop").count()) await page.locator("#photos .drop").first().click();
+  await fill(page, "#photos textarea >> nth=0", "សសរ"); // so that it no longer says that a heading is gone
+  await top(page, ".photos", 14);
+  await film.scene("sort", { hold: 0.8 });
+  await film.tap("#by-time", { hold: 1.6 });
+}
+
 async function several(film) {
   const { page } = film;
   await emptyReport(page);
@@ -308,11 +329,28 @@ async function sending(film) {
   await film.tap("#make-one", {
     hold: 1.5,
     async until() {
-      await isAdded(page, 3);
-      await page.locator("#photos .join").first().click(); // two of the photos are before and after only in the sample report
+      await isJoined(page);
       await top(page, ".photos", 14);
     },
   });
+}
+
+// Two of the photos in the reports that become one are before and after only in the sample report.
+async function isJoined(page) {
+  await isAdded(page, 3);
+  await page.locator("#photos .join").first().click();
+}
+
+async function weekly(film) {
+  const { page } = film;
+  await hideOwn(page);
+  await page.addStyleTag({ content: "#other-count { display: none !important; }" }); // the sample report, which waits meanwhile
+  await page.locator("#open-history").click();
+  await page.locator("#reports li").nth(1).waitFor();
+  await film.scene("week", { hold: 0.8 });
+  await film.tap("#weekly", { until: () => isAdded(page, 3), hold: 1.2 });
+  await isJoined(page);
+  await film.scroll(".photos", 14, { seconds: 0.7, hold: 1.2 });
 }
 
 async function offline(film) {
@@ -378,9 +416,9 @@ async function checking(film) {
 }
 
 const FILMING = [
-  [["start"], starting], [["form", "projects"], form], [["drafts"], drafts], [["photos", "ai", "quick", "heading", "pair"], photos], [["chat"], chatting],
-  [["plan"], plan], [["photo", "crop", "draw", "earlier"], onePhoto], [["several"], several], [["sign", "checker", "paper", "groups"], signing],
-  [["check", "history", "join"], sending], [["offline"], offline], [["request", "return"], checking],
+  [["start"], starting], [["form", "projects", "lines"], form], [["drafts"], drafts], [["photos", "ai", "quick", "heading", "pair"], photos], [["chat"], chatting],
+  [["plan"], plan], [["photo", "crop", "draw", "earlier"], onePhoto], [["sort"], sorting], [["several"], several], [["sign", "checker", "paper", "groups"], signing],
+  [["check", "history", "join"], sending], [["week"], weekly], [["offline"], offline], [["request", "return"], checking],
 ];
 
 // ---- Putting it together ----

@@ -13,8 +13,10 @@ export { Directory } from "./directory.js";
 
 const LOGIN_MAX_AGE = 24 * 60 * 60; // seconds
 const HISTORY_PAGE = 30;
+const MOST_AT_ONCE = 200; // sent reports, when the app asks for all since a certain time
 const MAX_LOGOS = 3;
 const MAX_IMAGE_TEXT = 1_950_000; // characters of base64; a row in the database holds 2 MB
+const MAX_LINES = 6; // of a project
 
 // Everything in app/public/ (the mini app) is served before this code runs.
 export default {
@@ -236,7 +238,7 @@ function readMember(text) {
 
 // ---- Requests from the mini app ----
 
-// What the app needs when it opens: the user's groups and the last report numbers.
+// What the app needs when it opens: the user's groups, the last report numbers and what to fill in for each project.
 async function setup(env, user, { owner, groups }) {
   if (owner) await directory(env).nameOwner(fullName(user));
   return Response.json({
@@ -244,6 +246,7 @@ async function setup(env, user, { owner, groups }) {
     owner,
     groups: groups.sort((a, b) => a.title.localeCompare(b.title)),
     numbers: await directory(env).numbers(user.id, groups.map((g) => g.id)),
+    lines: (await directory(env).projects()).filter((p) => p.lines.length).map((p) => [projectKey(p.name), p.lines]),
   });
 }
 
@@ -273,7 +276,7 @@ async function welcome(env, userId, origin) {
   await sendSteps(env, userId, `${text}\n\n${SEND_PHOTOS}`, appButtons(origin, true), origin).catch(() => {});
 }
 
-// The team's saved projects: lists them, returns one to fill in a report with, saves or removes one.
+// The team's saved projects: lists them, returns one to fill in a report with, saves or removes one or sets its lines.
 // A project may have groups that this user is not in. They are not told about those.
 async function projects(request, env, user, { owner, groups }, pathname) {
   const body = await request.json().catch(() => ({}));
@@ -281,8 +284,8 @@ async function projects(request, env, user, { owner, groups }, pathname) {
   if (pathname === "/api/projects/open") {
     const found = await directory(env).project(Number(body.id));
     if (!found) return new Response("Project not found.", { status: 404 });
-    const { name, location, logos, plan } = found;
-    return Response.json({ name, location, logos, plan, groups: found.groups.filter((id) => titles.has(id)) });
+    const { name, location, logos, plan, lines } = found;
+    return Response.json({ name, location, logos, plan, lines, groups: found.groups.filter((id) => titles.has(id)) });
   }
   if (pathname === "/api/projects/save") {
     const project = readProject(body);
@@ -290,13 +293,18 @@ async function projects(request, env, user, { owner, groups }, pathname) {
     if (!project.groups.every((id) => titles.has(id))) return new Response("You are not in one of the groups.", { status: 410 });
     if (!(await directory(env).saveProject(user.id, owner, project))) return new Response("Saved by someone else.", { status: 409 });
   }
+  if (pathname === "/api/projects/lines") {
+    const names = Array.isArray(body.lines) ? [...new Set(body.lines.map((name) => tidy(name, 40)).filter(Boolean))] : [];
+    if (names.length > MAX_LINES) return new Response("Those are too many lines.", { status: 400 });
+    if (!(await directory(env).setLines(user.id, owner, Number(body.id), names))) return new Response("Saved by someone else.", { status: 409 });
+  }
   if (pathname === "/api/projects/remove" && !(await directory(env).removeProject(user.id, owner, Number(body.id)))) {
     return new Response("Saved by someone else.", { status: 409 });
   }
   return Response.json({
     projects: (await directory(env).projects()).map((p) => ({
       id: p.id, name: p.name, location: p.location, mine: owner || p.user_id === user.id,
-      groups: p.groups.map((id) => titles.get(id)).filter(Boolean),
+      groups: p.groups.map((id) => titles.get(id)).filter(Boolean), lines: p.lines,
     })),
   });
 }
@@ -304,12 +312,13 @@ async function projects(request, env, user, { owner, groups }, pathname) {
 // The ids of the groups that the user ticked, each of them once.
 const readGroups = (ids) => (Array.isArray(ids) ? [...new Set(ids.map(String))] : []);
 
+const tidy = (value, max) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+
 function readProject({ name, location, groups, logos = [], plan = null }) {
-  const text = (value, max) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
   const isImage = (value, start) => typeof value === "string" && value.length <= MAX_IMAGE_TEXT && value.startsWith(start) && /^[A-Za-z0-9+/]+={0,2}$/.test(value);
-  if (!text(name, 100) || !Array.isArray(logos) || logos.length > MAX_LOGOS) return null;
+  if (!tidy(name, 100) || !Array.isArray(logos) || logos.length > MAX_LOGOS) return null;
   if (!logos.every((png) => isImage(png, "iVBORw0KGgo")) || (plan !== null && !isImage(plan, "/9j/"))) return null;
-  return { name: text(name, 100), location: text(location, 200), groups: readGroups(groups), logos, plan };
+  return { name: tidy(name, 100), location: tidy(location, 200), groups: readGroups(groups), logos, plan };
 }
 
 // Turns a position into the name of the place, using OpenStreetMap. It only gets the
@@ -434,20 +443,22 @@ function readInfo(info) {
 // ---- Sent reports ----
 
 async function history(request, env, user, { groups }) {
-  const { before, search } = await request.json().catch(() => ({}));
+  const { before, search, since } = await request.json().catch(() => ({}));
+  const most = since ? MOST_AT_ONCE : HISTORY_PAGE;
   // Every word has to be somewhere in the report. Phones can put invisible spaces between Khmer words.
   const words = String(search ?? "").slice(0, 80).replaceAll("\u200b", "").split(/\s+/).filter(Boolean).slice(0, 8);
   const found = await directory(env).reports(
-    user.id, groups.map((g) => g.id), Number(before) || Date.now() + 1, HISTORY_PAGE + 1, words,
+    user.id, groups.map((g) => g.id), Number(before) || Date.now() + 1, most + 1, words,
   );
   const titles = new Map(groups.map((g) => [g.id, g.title]));
   return Response.json({
-    more: found.length > HISTORY_PAGE,
-    reports: found.slice(0, HISTORY_PAGE).map((r) => ({
+    more: found.length > most,
+    reports: found.slice(0, most).filter((r) => !(r.sent_at < since)).map((r) => ({
       id: r.id, project: r.project ?? "", number: r.number, title: r.title, date: r.date, author: r.author, sentAt: r.sent_at,
       groups: r.groups.map((id) => titles.get(id)).filter(Boolean), mine: r.user_id === user.id, photos: r.photos,
       waiting: r.waiting ?? "", returned: r.returned ? JSON.parse(r.returned) : undefined, // { name, note }
-      canTakeBack: r.user_id === user.id && Boolean(r.elsewhere) && !r.returned, isCopy: Boolean(r.copy), hasKhmer: Boolean(r.khmer),
+      canTakeBack: r.user_id === user.id && Boolean(r.elsewhere) && !r.returned, isCopy: Boolean(r.copy), isJoined: Boolean(r.joined),
+      hasKhmer: Boolean(r.khmer),
     })),
   });
 }

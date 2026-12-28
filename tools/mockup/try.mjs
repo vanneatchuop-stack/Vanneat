@@ -351,7 +351,7 @@ async function several() {
   await phone.locator("#reports .tick-off").nth(0).click();
   await phone.locator("#reports .tick-off").nth(1).click();
   await picture("join");
-  ok("two are ticked", (await phone.locator("#join-status").textContent()) === "2 ticked, 3 of 40 photos", await phone.locator("#join-status").textContent());
+  ok("two are ticked", (await phone.locator("#join-status").textContent()) === "2 ticked, 3 of 80 photos", await phone.locator("#join-status").textContent());
   await phone.locator("#make-one").click();
   await phone.locator("#form").waitFor();
   await page.waitForTimeout(900);
@@ -479,6 +479,7 @@ async function wide() {
   await picture("wide-below");
   await page.click("#sent-reports");
   await phone.locator("#reports li").nth(2).waitFor();
+  ok("the list names a project without a report", /No new report since.*\n\d\d\/\d\d\/\d{4}  Old Market Bridge/.test(await page.locator("#list").textContent()));
   ok("the list opens the sent reports", await page.locator("#app").evaluate((e) => e.getBoundingClientRect().top < 100));
   await picture("wide-reports");
   await phone.locator("#history-back").click();
@@ -490,6 +491,38 @@ async function wide() {
   await picture("wide-members");
   await page.click(".views button:first-child");
   ok("back on the phone", (await page.locator("#frame").evaluate((e) => e.clientWidth)) < 400);
+}
+
+// The lines of a project, the photos in the order of time, and the report of a week
+async function collecting() {
+  const { page, phone, picture } = await open(computer);
+  const pdfChanges = changing(page);
+  const lines = () => phone.locator("#own-lines label").evaluateAll((all) => all.map((row) => `${row.querySelector("span").textContent}: ${row.querySelector("textarea").value}`).join("|"));
+  ok("the lines of the project", (await lines()) === "Weather: Sunny, 31 °C|Workers: 24|Machines: 1 crane, 2 excavators", await lines());
+  await pdfChanges(() => phone.locator("#own-lines textarea").nth(1).fill("30"));
+  await phone.locator("#open-projects").click();
+  await phone.locator("#project-list .lines").nth(1).click();
+  await phone.locator("#line-list button", { hasText: "Visitors" }).click();
+  await phone.locator("#line-text").fill("Concrete trucks");
+  await phone.locator("#line-text").press("Enter");
+  await picture("lines");
+  await phone.locator("#line-form .link").click();
+  await phone.locator("#project-list li", { hasText: "Visitors, Concrete trucks" }).waitFor();
+  await picture("projects");
+  await phone.locator("#projects-back").click();
+  ok("more of them", (await lines()) === "Weather: Sunny, 31 °C|Workers: 30|Machines: 1 crane, 2 excavators|Visitors: |Concrete trucks: ", await lines());
+  const words = () => phone.locator("#photos > li textarea").evaluateAll((all) => all.map((text) => text.value).join("|"));
+  await pdfChanges(() => phone.locator("#by-time").click());
+  ok("the photos in the order of time", (await words()) === "Level 2||Rebar for the slab. Checked, OK|Level 2, east side|Water pipe|New water pipe and valve" && (await phone.locator("#by-time").isHidden()), await words());
+  await picture("by-time");
+  await phone.locator("#open-history").click();
+  await phone.locator("#reports li").nth(2).waitFor();
+  await picture("reports");
+  await phone.locator("#weekly").click();
+  await phone.locator("#status", { hasText: "2 reports, from" }).waitFor();
+  await page.waitForTimeout(700);
+  await picture("weekly");
+  ok("the report of the week", (await phone.locator("#title").inputValue()) === "Weekly report" && (await phone.locator("#photos li:not(.head)").count()) === 3 && (await phone.locator("#summary").inputValue()).includes("Weather: Rain until 10:00  |  Workers: 18"), await phone.locator("#summary").inputValue());
 }
 
 // The numbers of the photos on the plan, which stays with the project
@@ -574,7 +607,7 @@ async function dark() {
 
 // Five at a time: with more of them, the pages wait too long for each other.
 const wanted = process.argv.slice(3);
-const all = [writing, sending, helping, returning, translating, several, comparing, chatting, atOnce, wide, placing, waiting, around, small, dark]
+const all = [writing, sending, helping, returning, translating, several, comparing, chatting, atOnce, wide, collecting, placing, waiting, around, small, dark]
   .filter(({ name }) => !wanted.length || wanted.includes(name));
 await Promise.all(Array.from({ length: 5 }, async () => {
   for (let next = all.shift(); next; next = all.shift()) {

@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { withPhone } from "../poster/phone.mjs";
 import { canvasPage, finger, logo, printBook, qrCode, saveForChat, spread } from "../poster/sheet.mjs";
 import { sample } from "../samples/sample.mjs";
-import { PAGES, placeOf, placePhotos, reportPage, SPOTS, takePage } from "./pages.mjs";
+import { chooseLines, PAGES, placeOf, placePhotos, reportPage, SPOTS, takePage } from "./pages.mjs";
 import { FIRST, icon, inOneLine, isStep, ROWS, TITLE as HEADING } from "./words.mjs";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -26,9 +26,8 @@ async function report({ page, from, tall, shoot }) {
   await tall(800, 365);
   await shoot("form", from(".pages", 6), "#title", 0.93);
   await tall(800);
-  await page.locator("#open-projects").click();
-  await page.locator("#project-list li").nth(1).waitFor();
-  await shoot("projects", from("#save-project", 3), "#project-list li:nth-child(1)", 0.62);
+  await chooseLines(page, "Riverside Tower", ["អាកាសធាតុ", "ចំនួនកម្មករ"]);
+  await shoot("projects", from("#project-list", 6), "#project-list li:nth-child(1) .use", 0.9);
   await page.locator("#projects-back").click();
   await page.locator("#open-drafts").click();
   await page.locator("#new-draft").click();
@@ -94,16 +93,11 @@ async function plan({ page, tall, shoot }) {
   await shoot("plan", (height) => board.y + (board.height - height) / 2, await placeOf(page, SPOTS[1]), 1);
 }
 
-// Two photos are ticked, and the buttons change both.
-async function severalPhotos({ page, tall, shoot }) {
-  await tall(340);
-  await page.locator("#select").click();
-  for (const i of [0, 1]) await page.locator("#photos li:not(.head) .tick-off").nth(i).click();
-  await page.evaluate(() => { // the tick of the second one right above the buttons
-    const [box, bar] = [document.querySelectorAll("#photos li:not(.head) .tick-off input")[1], document.querySelector("#several")].map((e) => e.getBoundingClientRect());
-    scrollBy(0, box.bottom + 10 - bar.top);
-  });
-  await shoot("several", (height) => 340 - height, "#several-caption");
+// The buttons above the photos. Without the headings the photos are not in the order of time, so the one for that is there.
+async function severalPhotos({ page, from, scrollTo, shoot }) {
+  while (await page.locator("#photos .drop").count()) await page.locator("#photos .drop").first().click();
+  await scrollTo(".photos", 100);
+  await shoot("several", from("#by-time", 6), "#by-time");
 }
 
 async function withoutInternet({ page, tall, shoot }) {
@@ -151,16 +145,10 @@ async function sending({ page, topOf, from, tall, shoot }) {
   await page.locator("#reports summary").nth(1).click();
   const lastButton = await page.locator("#reports li:nth-child(2) details button:visible").last().boundingBox();
   await shoot("history", (height) => lastButton.y + lastButton.height + 6 - height, "#reports li:nth-child(2) .edit", 0.7);
-  await page.locator("#join").click();
-  await page.locator("#reports .tick-off").nth(1).click();
-  await page.locator("#reports .tick-off").nth(2).click();
-  await tall(500, 430);
-  await page.evaluate(() => { // a ticked one right above the button
-    const [report, bar] = [document.querySelectorAll("#reports li")[1], document.querySelector("#make-one").closest(".bar")].map((e) => e.getBoundingClientRect());
-    scrollBy(0, report.bottom + 8 - bar.top);
-  });
-  await shoot("join", (height) => 500 - height, "#make-one", 0.78);
+  await page.locator("#reports summary").nth(1).click();
   await tall(800);
+  await page.evaluate(() => scrollTo(0, 0));
+  await shoot("join", from("#search-row", 6), "#weekly");
 
   // Their phone, on top of this one
   await page.evaluate(() => {

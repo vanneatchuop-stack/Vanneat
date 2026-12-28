@@ -3,6 +3,7 @@ import { nextNumber } from "../shared/number.js";
 import { projectKey, scopeOf } from "../shared/project.js";
 import { api } from "./api.js";
 import { showProgress } from "./busy.js";
+import { byTime } from "./by-time.js";
 import { setUpFiles, setUpFullScreen } from "./computer.js";
 import { openCrop, turned } from "./crop.js";
 import { describeAll } from "./describe.js";
@@ -13,10 +14,11 @@ import { leaveEarlier, openEarlier, setUpEarlier } from "./earlier.js";
 import { hasKhmer, isKhmer, toEnglish } from "./english.js";
 import { setUpFolds, showLine } from "./fold.js";
 import { fontFile } from "./font.js";
-import { growAll } from "./grow.js";
+import { growAll, keepOneLine } from "./grow.js";
 import { isPicking, loadHistory, pick, setUpHistory } from "./history.js";
 import { showMarks } from "./marks.js";
 import { loadMembers, setUpMembers } from "./members.js";
+import { fillLines, linesNow, showLines } from "./own-lines.js";
 import { showPlaces } from "./paper.js";
 import { openPhrases } from "./phrases.js";
 import { currentPlace, formatPlace, formatTaken, localTime, readStamp, toJpeg, toLogo, toPlan, toThumb } from "./photo.js";
@@ -35,7 +37,7 @@ import { fetchReport } from "./stored.js";
 import { openTeam, setUpTeam } from "./team.js";
 import { getLanguage, hasText, setLanguage, setText, short, t, translate } from "./i18n.js";
 
-const MAX_PHOTOS = 40;
+const MAX_PHOTOS = 80;
 const MAX_LOGOS = 3;
 const MOST_OPENED = 3; // times that the app sends a report by itself after it was closed
 const tg = window.Telegram?.WebApp;
@@ -65,11 +67,13 @@ let signatures = {}; // { author, checker }, each { strokes, words, at }: what w
 let asked = null; // { id, name } of the person who signs as checker on their own phone, in Telegram's words
 let returned = null; // { name, note } of the person who sent the report back instead of signing it
 let copy = null; // { of, names, usual } of an English copy: the id of its original, the names there, and the form as it was before
+let isJoined = false; // it was made from several reports, so it is no part of a weekly one
 let coverCard = null; // the card of the photo chosen for the cover page; without one it is the first
 let phrases = []; // the user's own quick captions
 let groups = []; // { id, title } of each group that also gets the report, in the order they were ticked
 let directory = null; // { bot, owner, groups: [{ id, title }] }, once the server has answered
 let lastNumbers = new Map(); // the last number of each project and group, and of the user's own chat, as scopeOf calls them
+let projectLines = null; // the names of the lines that a project has beside the usual ones, by projectKey, once they are known
 
 // ---- Messages ----
 
@@ -150,12 +154,15 @@ function headingsNow() {
 // Everything on the screen, for fillForm
 const draftNow = () => ({
   language: getLanguage(),
-  sent, waiting, reportId, numberFixed, logos, plan, signatures, asked, returned, copy, groups, other: $("other").checked, cover: coverIndex(),
+  sent, waiting, reportId, numberFixed, logos, plan, signatures, asked, returned, copy, isJoined, groups, other: $("other").checked, cover: coverIndex(),
   stamp: $("stamp").checked, sign: $("sign").checked,
   paper: choice("paper"), perPage: choice("per-page"), suffix: $("suffix").value, phrases,
   ...Object.fromEntries(Object.entries(fields).map(([k, el]) => [k, el.value])),
-  photos: cards().map(photoOf), headings: headingsNow(),
+  lines: linesNow(), photos: cards().map(photoOf), headings: headingsNow(),
 });
+
+// The lines that say something
+const withWords = (lines = []) => lines.map(({ name, value }) => ({ name, value: value.trim() })).filter(({ value }) => value);
 
 // Resolves to whether the phone has kept the report.
 async function save() {
@@ -166,13 +173,14 @@ async function save() {
 }
 
 // Whether there is something that starting over would clear.
-const started = () => Boolean(list.children.length || fields.title.value || fields.summary.value);
+const started = () => Boolean(list.children.length || fields.title.value || fields.summary.value || withWords(linesNow()).length);
 
 function refresh() {
   const count = cards().length;
   cards().forEach(refreshCard);
   showReturned();
   $("copy-note").hidden = !copy;
+  showOwnLines();
   showFolds();
   showSignatures();
   showCover();
@@ -181,11 +189,17 @@ function refresh() {
   $("describe").hidden = !describing && !withoutCaption().length;
   $("describe").setAttribute("aria-pressed", Boolean(describing));
   $("select").hidden = count < 2;
+  $("by-time").hidden = rowsByTime().every((row, i) => row === list.children[i]);
   $("count").textContent = count ? `${count} / ${MAX_PHOTOS}` : "";
   $("hint").hidden = count > 0;
   $("add").hidden = count >= MAX_PHOTOS;
   $("restart").hidden = !started();
   if ($("restart").hidden) $("saved").hidden = true;
+}
+
+// The lines of the project, however its name got into the form. An English copy only has those of the original.
+function showOwnLines() {
+  if (projectLines) showLines(copy ? [] : projectLines.get(projectKey(fields.project.value)) ?? []);
 }
 
 // What is in the folded parts of the form
@@ -238,7 +252,9 @@ function startOver() {
   clearList();
   signatures.checker = undefined;
   returned = null;
+  isJoined = false;
   fields.title.value = fields.summary.value = "";
+  fillLines([]);
   fields.date.value = today();
   reportId = crypto.randomUUID();
   numberFixed = false;
@@ -258,6 +274,7 @@ async function loadDirectory() {
   try {
     directory = await (await api("setup")).json();
     lastNumbers = new Map(directory.numbers);
+    projectLines = new Map(directory.lines);
   } catch (err) {
     if (err.status === 403) show($("private"));
     console.warn("groups not loaded", err); // the app still works without them
@@ -275,6 +292,7 @@ function checkGroups() {
     save();
   }
   showGroups();
+  showOwnLines();
   suggestNumber();
 }
 
@@ -396,11 +414,12 @@ fields.checker.addEventListener("input", () => { if (!fields.checker.value.trim(
 function wordsToSign(signer) {
   if (signer === "author") return copy ? copy.names.author : fields.author.value.trim();
   const { number, ...signed } = fields;
+  const lines = withWords(linesNow());
   return JSON.stringify([
     Object.values(signed).map((el) => el.value.trim()), $("stamp").checked, headingsNow(),
     cards().map(photoOf).map(({ jpeg, caption, taken, place, pair, marks = [], spot }) =>
       [jpeg.byteLength, caption, taken, place, pair, marks.map((mark) => ({ ...mark, jpeg: mark.jpeg?.byteLength })), ...(spot ? [spot] : [])]),
-    ...(placed().length ? [plan.byteLength] : []),
+    ...(placed().length ? [plan.byteLength] : []), ...(lines.length ? [lines] : []),
   ]);
 }
 
@@ -754,7 +773,7 @@ $("phrases").addEventListener("close", showBackButton);
 let adding = 0; // how many times at once
 function hold(change) {
   adding += change;
-  for (const el of [submit, $("picker"), $("camera"), $("select")]) el.disabled = adding > 0;
+  for (const el of [submit, $("picker"), $("camera"), $("select"), $("by-time")]) el.disabled = adding > 0;
 }
 
 // No other report can take the place of this one meanwhile, or the photos would end up there.
@@ -953,6 +972,7 @@ $("several-heading").addEventListener("click", () => {
   showBackButton();
 });
 $("under").addEventListener("close", showBackButton);
+$("week").addEventListener("close", showBackButton);
 
 $("several-turn").addEventListener("click", async () => {
   const wanted = chosen();
@@ -988,6 +1008,27 @@ $("several-remove").addEventListener("click", () => {
     }
   });
   say("removedSeveral", wanted.length);
+  offerUndo(undo);
+});
+
+// ---- In the order of time ----
+
+// The list with the photos in the order in which they were taken, for each heading on its own
+function rowsByTime() {
+  const groups = [[]];
+  for (const row of list.children) {
+    if (!row.photo) groups.push([[row]], []); // a heading stays where it is
+    else if (row.partner && row.partner === groups.at(-1).at(-1)?.[0]) groups.at(-1).at(-1).push(row);
+    else groups.at(-1).push([row]);
+  }
+  return groups.flatMap((blocks) => (blocks[0]?.[0].photo ? byTime(blocks) : blocks)).flat();
+}
+
+$("by-time").addEventListener("click", () => {
+  const undo = remember();
+  glide([...list.children], () => list.append(...rowsByTime()));
+  changed();
+  say("sorted", cards().filter(({ photo, partner }) => !photo.taken && !partner?.photo.taken).length);
   offerUndo(undo);
 });
 
@@ -1124,6 +1165,8 @@ function topLayer() {
   if ($("phrases").open) return () => $("phrases").close();
   if ($("team").open) return () => $("team").close();
   if ($("under").open) return () => $("under").close();
+  if ($("line-names").open) return () => $("line-names").close();
+  if ($("week").open) return () => $("week").close();
   if (sheet.open) return () => sheet.close();
   if (!form.hidden && isChoosing() && !form.inert) return () => choosePhotos(false);
   if (!$("history").hidden && isPicking()) return () => pick(false);
@@ -1234,6 +1277,7 @@ async function openReport(report, asNew, message) {
   $("stamp").checked = report.stamp ?? true;
   $("sign").checked = report.sign ?? false;
   asked = report.asked ?? null;
+  isJoined = report.joined ?? false;
   showChecker();
   choose("paper", report.paper ?? "landscape");
   choose("per-page", report.perPage ?? "6");
@@ -1245,6 +1289,7 @@ async function openReport(report, asNew, message) {
     fields.number.value = report.number;
     fields.date.value = report.date;
     fields.author.value = report.author;
+    fillLines(report.lines ?? []);
     groups = groupsWith(report.groups);
     showGroups();
     returned = report.returned ?? null;
@@ -1258,7 +1303,7 @@ async function openReport(report, asNew, message) {
   changed();
   await save();
   show(form);
-  if (message) say(message);
+  if (message) say(...[message].flat());
   else if (room === "kept") say("otherKept");
 }
 
@@ -1283,7 +1328,7 @@ async function correct(id) {
 
 const refused = () => show($("private"));
 setUpHistory({
-  open: openReport, makeEnglish, confirmed, refused, onPick: () => showBackButton(), maxPhotos: MAX_PHOTOS,
+  open: openReport, makeEnglish, confirmed, refused, onLayer: () => showBackButton(), maxPhotos: MAX_PHOTOS,
   tookBack(id, message) {
     if (id === reportId) setText($("sent-note"), message);
   },
@@ -1339,6 +1384,7 @@ function useProject(project) {
   takePlan(project.plan, project.name);
   fields.project.value = project.name;
   fields.location.value = project.location;
+  projectLines = new Map([...(projectLines ?? []), [projectKey(project.name), project.lines]]);
   groups = groupsWith(project.groups);
   showGroups();
   suggestNumber();
@@ -1355,7 +1401,13 @@ setUpProjects({
     show(form);
     say("projectUsed");
   },
+  onChange(projects) {
+    projectLines = new Map(projects.map(({ name, lines }) => [projectKey(name), lines]));
+    showOwnLines();
+  },
+  onLayer: () => showBackButton(),
 });
+$("line-names").addEventListener("close", showBackButton);
 $("open-projects").addEventListener("click", () => {
   show($("projects"));
   loadProjects();
@@ -1458,7 +1510,7 @@ function reportNow() {
   const [author, checker] = Object.keys(ROLES).map(signatureOf);
   return {
     language: reportLanguage(), ...values, overview: summary, sign: $("sign").checked, stamp: $("stamp").checked,
-    paper: choice("paper"), perPage: choice("per-page"), suffix: $("suffix").value.trim(), logos, photos: cards().map(photoOf), headings: headingsNow(), cover: coverIndex(),
+    lines: withWords(linesNow()), paper: choice("paper"), perPage: choice("per-page"), suffix: $("suffix").value.trim(), logos, photos: cards().map(photoOf), headings: headingsNow(), cover: coverIndex(),
     plan: placed().length ? plan : undefined, // else it would say nothing
     // The author signs every report anew by making it.
     signatures: {
@@ -1468,12 +1520,6 @@ function reportNow() {
 }
 
 form.addEventListener("input", changed);
-// These can take up several lines, but a pasted line break has no place in them.
-function keepOneLine(box) {
-  box.addEventListener("input", () => {
-    if (box.value.includes("\n")) box.value = box.value.replace(/\s*\n\s*/g, " ");
-  });
-}
 [fields.title, fields.project, fields.location].forEach(keepOneLine);
 form.addEventListener("keydown", (event) => {
   // The keyboard's Done key should close the keyboard, not send the report. A summary can have several lines.
@@ -1521,14 +1567,14 @@ async function makeReport(key) {
   const { pdf, pages } = await makePdf(report);
   const { title, project, number, date, author, suffix, language, signatures: { author: signature }, sign, stamp } = report;
   const person = asking();
-  const { location, checker, overview, paper, perPage, headings, cover } = report;
+  const { location, checker, overview, lines, paper, perPage, headings, cover } = report;
   const info = {
     key, id: reportId, number, title, date, author, project, suffix, groups: groups.map(({ id }) => id),
     // What the history needs to open this report again; the photos are in the PDF.
     // The summary is saved as overview, because older reports have another kind of summary.
     details: {
-      location, overview, checker, sign, stamp, paper, perPage, headings, cover, asked: person ?? undefined, logos: logos.length, plan: report.plan ? true : undefined,
-      copy: copy ? { of: copy.of, names: copy.names } : undefined,
+      location, overview, lines: lines.length ? lines : undefined, checker, sign, stamp, paper, perPage, headings, cover, asked: person ?? undefined, logos: logos.length, plan: report.plan ? true : undefined,
+      copy: copy ? { of: copy.of, names: copy.names } : undefined, joined: isJoined || undefined,
       photos: report.photos.map(({ caption, taken, place, pair, marks = [], spot }) => {
         const words = { caption, pair, marks: marks.map(({ jpeg, ...mark }) => mark), spot };
         return stamp ? { ...words, taken, place } : words;
@@ -1822,7 +1868,8 @@ function fillForm(draft, name) {
   fields.author.value = draft?.author ?? name;
   fields.summary.value = draft?.summary ?? "";
   fields.checker.value = draft?.checker ?? "";
-  const inProgress = draft?.title || draft?.summary || draft?.photos.length;
+  fillLines(draft?.lines ?? []);
+  const inProgress = draft?.title || draft?.summary || draft?.photos.length || withWords(draft?.lines).length;
   fields.date.value = (inProgress && draft.date) || today();
   fields.number.value = draft?.number ?? "";
   reportId = draft?.reportId ?? reportId;
@@ -1831,6 +1878,7 @@ function fillForm(draft, name) {
   asked = draft?.asked ?? null;
   returned = draft?.returned ?? null;
   copy = draft?.copy ?? null;
+  isJoined = draft?.isJoined ?? false;
   logos = draft?.logos ?? [draft?.logo].filter(Boolean); // older drafts had one
   setPlan(draft?.plan);
   groups = draft?.groups ?? [draft?.group].filter(Boolean); // older drafts had one

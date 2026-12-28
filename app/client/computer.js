@@ -1,6 +1,6 @@
-import { isComputer, t } from "./i18n.js";
+import { isComputer, isTablet, t } from "./i18n.js";
 
-// What only a computer has: a window that can fill the screen, and files that are dropped on the page or pasted.
+// What a phone does not have: a window that can fill a larger screen, and files that are dropped on the page or pasted.
 const tg = window.Telegram?.WebApp;
 const $ = (id) => document.getElementById(id);
 const KEY = "full-screen";
@@ -8,24 +8,27 @@ const LEAVING = 400; // milliseconds
 
 function remember(isFull) {
   try {
-    localStorage.setItem(KEY, isFull ? "yes" : "");
+    localStorage.setItem(KEY, isFull ? "yes" : "no");
   } catch (err) {
     console.warn("size of the window not kept", err);
   }
 }
 
-function isRemembered() {
+// As it was left the last time. Until then a tablet has the full screen, and a computer the small window.
+function wantsFull() {
+  let last;
   try {
-    return Boolean(localStorage.getItem(KEY));
-  } catch {
-    return false;
+    last = localStorage.getItem(KEY);
+  } catch (err) {
+    console.warn("size of the window not known", err);
   }
+  return last ? last === "yes" : isTablet;
 }
 
-// Telegram opens the app in a window as small as a phone, also on a large screen. With this button it fills the screen,
-// from then on each time it is opened.
+// Telegram opens the app in a window as small as a phone, also on an iPad or a computer. With this button it fills the
+// screen, or gets small again.
 export function setUpFullScreen() {
-  if (!isComputer || !tg.requestFullscreen || !tg.isVersionAtLeast?.("8.0")) return;
+  if (!(isComputer || isTablet) || !tg.requestFullscreen || !tg.isVersionAtLeast?.("8.0")) return;
   const button = $("full-screen");
   const show = () => {
     button.setAttribute("aria-pressed", Boolean(tg.isFullscreen));
@@ -42,7 +45,7 @@ export function setUpFullScreen() {
     else setTimeout(() => tg.isFullscreen || remember(false), LEAVING); // not when the whole app is being closed
   });
   tg.onEvent("fullscreenFailed", ({ error }) => { button.hidden = error === "UNSUPPORTED"; });
-  if (isRemembered()) tg.requestFullscreen();
+  if (wantsFull() && !tg.isFullscreen) tg.requestFullscreen();
 }
 
 // Gives use(files, place) the files that are dropped or pasted, where place is the element they were dropped on, for as

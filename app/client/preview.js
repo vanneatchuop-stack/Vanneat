@@ -98,6 +98,7 @@ export async function showPages(box, pages) {
   const buttons = pages.map((page, i) => {
     const button = pageButton(t("pageNumber", i + 1, pages.length));
     button.style.aspectRatio = `${page.width} / ${page.height}`;
+    button.style.setProperty("--shape", page.width / page.height);
     button.addEventListener("click", (event) => resize(box, button, event));
     return button;
   });

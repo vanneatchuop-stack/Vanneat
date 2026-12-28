@@ -38,6 +38,7 @@ export function makeSortable(card, handle, { bottomBar, onStart, onStep, onDone 
     let frame;
 
     const list = card.parentElement;
+    const edge = EDGE + parseFloat(getComputedStyle(document.body, "::before").height); // below Telegram's own buttons
     const placeInList = () => [...list.children].indexOf(card);
     const from = placeInList();
     let last = performance.now();
@@ -61,7 +62,7 @@ export function makeSortable(card, handle, { bottomBar, onStart, onStep, onDone 
       const bottom = bottomBar.getBoundingClientRect().top;
       const time = Math.max(0, Math.min(50, now - last));
       const by = (depth) => time * (SLOW + (FAST - SLOW) * Math.min(1, depth / EDGE));
-      if (pointer < EDGE && pointer < start && view.top < EDGE) scrollBy(0, -by(EDGE - pointer));
+      if (pointer < edge && pointer < start && view.top < edge) scrollBy(0, -by(edge - pointer));
       else if (pointer > bottom - EDGE && pointer > start && view.bottom > bottom - EDGE) scrollBy(0, by(pointer - bottom + EDGE));
       last = now;
 

@@ -3,7 +3,8 @@ const KHMER_MONTHS = [
   "កក្កដា", "សីហា", "កញ្ញា", "តុលា", "វិច្ឆិកា", "ធ្នូ",
 ];
 export const isComputer = matchMedia("(hover: hover) and (pointer: fine)").matches; // it has a mouse
-const [DEVICE, KHMER_DEVICE] = isComputer ? ["computer", "កុំព្យូទ័រ"] : ["phone", "ទូរសព្ទ"];
+export const isTablet = !isComputer && Math.min(screen.width, screen.height) >= 600;
+const [DEVICE, KHMER_DEVICE] = isComputer ? ["computer", "កុំព្យូទ័រ"] : isTablet ? ["tablet", "ថេប្លេត"] : ["phone", "ទូរសព្ទ"];
 const khmerDigits = (n) => String(n).replace(/\d/g, (d) => "០១២៣៤៥៦៧៨៩"[d]);
 
 // key: [English, Khmer]
@@ -30,8 +31,8 @@ const STRINGS = {
   optional: ["Optional", "មិនបង្ខំ"],
   photos: ["Photos", "រូបថត"],
   hint: [
-    `Add up to 40 photos${isComputer ? ", or drop them here" : ""}. Write the captions yourself, or let AI do it.`,
-    `បន្ថែមរូបថតបានច្រើនបំផុត 40${isComputer ? " ឬទម្លាក់វានៅទីនេះ" : ""}។ សរសេរការពិពណ៌នាដោយខ្លួនឯង ឬឱ្យ AI សរសេរ។`,
+    `Add up to 80 photos${isComputer ? ", or drop them here" : ""}. Write the captions yourself, or let AI do it.`,
+    `បន្ថែមរូបថតបានច្រើនបំផុត 80${isComputer ? " ឬទម្លាក់វានៅទីនេះ" : ""}។ សរសេរការពិពណ៌នាដោយខ្លួនឯង ឬឱ្យ AI សរសេរ។`,
   ],
   camera: ["Take photo", "ថតរូប"],
   gallery: ["Choose photos", "ជ្រើសរើសរូបថត"],
@@ -98,6 +99,19 @@ const STRINGS = {
   tooManyLogos: [(max) => `There is room for ${max} logos.`, (max) => `អាចដាក់ឡូហ្គោបានច្រើនបំផុត ${max}។`],
   stamp: ["Print date and place under photos", "បង្ហាញកាលបរិច្ឆេទ និងទីតាំងក្រោមរូបថត"],
   noStamp: ["This photo has no date or place saved.", "រូបថតនេះមិនមានកាលបរិច្ឆេទ ឬទីតាំងទេ។"],
+  // The lines of a project
+  lines: ["Lines to fill in", "ព័ត៌មានបន្ថែមសម្រាប់បំពេញ"],
+  linesNote: [
+    (project) => `The team fills these in for each report of “${project}”. They stand under the title in the PDF.`,
+    (project) => `ក្រុមការងារបំពេញវាក្នុងរបាយការណ៍នីមួយៗនៃ “${project}”។ វាបង្ហាញក្រោមចំណងជើងក្នុង PDF។`,
+  ],
+  newLine: ["Another one", "ផ្សេងទៀត"],
+  weather: ["Weather", "អាកាសធាតុ"],
+  workers: ["Workers", "ចំនួនកម្មករ"],
+  machines: ["Machines", "គ្រឿងចក្រ"],
+  materials: ["Materials", "សម្ភារៈ"],
+  visitors: ["Visitors", "ភ្ញៀវ"],
+  hours: ["Working hours", "ម៉ោងធ្វើការ"],
   caption: ["Caption", "ការពិពណ៌នា"],
   phrases: ["Quick captions", "ឃ្លាប្រើញឹកញាប់"],
   progress: ["Progress", "វឌ្ឍនភាព"],
@@ -121,6 +135,11 @@ const STRINGS = {
   removeHeading: ["Remove heading", "លុបចំណងជើងរង"],
   headingRemoved: ["Heading removed.", "បានលុបចំណងជើងរង។"],
   movePhoto: ["Move photo", "ផ្លាស់ទីរូបថត"],
+  byTime: ["Sort by the time they were taken", "តម្រៀបតាមពេលវេលាថត"],
+  sorted: [
+    (left) => `The photos are in the order they were taken.${left ? ` ${left === 1 ? "1 photo has no time and kept its" : `${left} photos have no time and kept their`} place.` : ""}`,
+    (left) => `បានតម្រៀបរូបថតតាមពេលវេលាថតហើយ។${left ? ` រូបថត ${left} គ្មានពេលវេលា ដូច្នេះនៅកន្លែងដដែល។` : ""}`,
+  ],
   several: ["Choose several photos", "ជ្រើសរើសរូបថតច្រើន"],
   severalNote: ["Tap the photos you want to change.", "ចុចលើរូបថតដែលអ្នកចង់កែ។"],
   severalCount: [(n) => `${n === 1 ? "1 photo" : `${n} photos`} chosen`, (n) => `បានជ្រើសរើសរូបថតចំនួន ${n}`],
@@ -216,11 +235,22 @@ const STRINGS = {
   joining: [(i, n) => `Opening report ${i} of ${n}…`, (i, n) => `កំពុងបើករបាយការណ៍ ${i}/${n}…`],
   joined: ["Check the title and the headings.", "សូមពិនិត្យចំណងជើង និងចំណងជើងរង។"],
   weekly: ["Weekly report", "របាយការណ៍ប្រចាំសប្តាហ៍"],
+  weekFor: ["For which project?", "សម្រាប់គម្រោងណា?"],
+  weekAbout: [(n, photos) => `${n} reports, ${photos} photos`, (n, photos) => `របាយការណ៍ ${n} រូបថត ${photos}`],
+  weekJoined: [
+    (n, first, last) => `${n} reports, from ${first} to ${last}. Check the title and the headings.`,
+    (n, first, last) => `របាយការណ៍ ${n} ពីថ្ងៃ ${first} ដល់ ${last}។ សូមពិនិត្យចំណងជើង និងចំណងជើងរង។`,
+  ],
+  noWeek: [
+    "A weekly report needs at least two reports from the last 7 days.",
+    "របាយការណ៍ប្រចាំសប្តាហ៍ត្រូវការរបាយការណ៍យ៉ាងតិច 2 ក្នុងរយៈពេល 7 ថ្ងៃចុងក្រោយ។",
+  ],
+  noProject: ["No project", "គ្មានគម្រោង"],
   goBack: ["Back", "ត្រឡប់"],
   loading: ["Loading…", "កំពុងផ្ទុក…"],
   noHistory: ["No reports yet. Reports you send will appear here.", "មិនទាន់មានរបាយការណ៍ទេ។ របាយការណ៍ដែលអ្នកផ្ញើនឹងបង្ហាញនៅទីនេះ។"],
   search: ["Search", "ស្វែងរក"],
-  searchFor: ["Title, project, number or date", "ចំណងជើង គម្រោង លេខ កាលបរិច្ឆេទ"],
+  searchFor: ["Title, project or date", "ចំណងជើង គម្រោង កាលបរិច្ឆេទ"], // the number too, but there is no room to say so
   clearSearch: ["Clear search", "សម្អាតការស្វែងរក"],
   noMatch: [(words) => `No report matches “${words}”.`, (words) => `រកមិនឃើញរបាយការណ៍សម្រាប់ “${words}” ទេ។`],
   older: ["Older reports", "របាយការណ៍មុនៗ"],
@@ -295,8 +325,8 @@ const STRINGS = {
   ],
   projects: ["Saved projects", "គម្រោងដែលបានរក្សាទុក"],
   projectsNote: [
-    "Tap a project to fill in its name, logos, plan, location and groups. Everyone who can use this bot sees this list.",
-    "ចុចលើគម្រោងមួយ ដើម្បីបំពេញឈ្មោះ ឡូហ្គោ ប្លង់ ទីតាំង និងក្រុម។ អ្នកទាំងអស់ដែលអាចប្រើ bot នេះឃើញបញ្ជីនេះ។",
+    "Tap a project to fill in its name, logos, plan, location and groups. The button beside it adds lines such as the weather. Everyone who can use this bot sees this list.",
+    "ចុចលើគម្រោងមួយ ដើម្បីបំពេញឈ្មោះ ឡូហ្គោ ប្លង់ ទីតាំង និងក្រុម។ ប៊ូតុងក្បែរវា សម្រាប់បន្ថែមព័ត៌មាន ដូចជាអាកាសធាតុ។ អ្នកទាំងអស់ដែលអាចប្រើ bot នេះឃើញបញ្ជីនេះ។",
   ],
   nameFirst: ["To save a project, first type its name in the report.", "ដើម្បីរក្សាទុកគម្រោង សូមបញ្ចូលឈ្មោះគម្រោងក្នុងរបាយការណ៍ជាមុនសិន។"],
   noProjects: ["No saved projects yet.", "មិនទាន់មានគម្រោងដែលបានរក្សាទុកទេ។"],
@@ -400,6 +430,15 @@ export const translator = (lang) => (key, ...args) => {
 let language = "en"; // or "km"
 export const getLanguage = () => language;
 export const t = (key, ...args) => translator(language)(key, ...args);
+
+// The usual names of a project's lines are shown in the language of the app or the report, however they were typed.
+export const USUAL_LINES = ["weather", "workers", "machines", "materials", "visitors", "hours"];
+export function lineName(name, words = t) {
+  const key = USUAL_LINES.find((usual) => STRINGS[usual].includes(name));
+  return key ? words(key) : name;
+}
+export const inEnglish = translator("en");
+export const isSameLine = (a, b) => lineName(a, inEnglish).toLowerCase() === lineName(b, inEnglish).toLowerCase();
 
 // A name of any length, for a question or a button
 export const short = (name) => ([...name].length > 30 ? `${[...name].slice(0, 30).join("")}…` : name);

@@ -1,12 +1,13 @@
 import { api } from "./api.js";
 import { busyPage } from "./busy.js";
-import { setText, short } from "./i18n.js";
+import { lineName, setText, short, translate } from "./i18n.js";
+import { chooseLines } from "./own-lines.js";
 
 const $ = (id) => document.getElementById(id);
 const save = $("save-project");
 let busy;
 let projects = [];
-let handlers; // { confirmed(key, ...args), refused(), current(), use(project) }
+let handlers; // { confirmed(key, ...args), refused(), current(), use(project), onChange(projects), onLayer() }
 
 export function setUpProjects(callbacks) {
   handlers = callbacks;
@@ -33,6 +34,7 @@ export async function openProject(id) {
 async function change(path, body) {
   ({ projects } = await (await api(path, body)).json());
   $("project-list").replaceChildren(...projects.map(row));
+  handlers.onChange(projects);
   showSave();
 }
 
@@ -60,15 +62,22 @@ save.addEventListener("click", () => busy("loading", async () => {
   return ["projectSaved", short(project.name)];
 }));
 
-function row({ id, name, location, groups, mine }) {
+function row({ id, name, location, groups, lines, mine }) {
   const item = $("project-row").content.firstElementChild.cloneNode(true);
+  translate(item);
   const part = (kind) => item.querySelector(`.${kind}`);
   part("avatar").textContent = [...name][0].toUpperCase();
   part("name").textContent = name;
-  part("about").textContent = [location, ...groups].filter(Boolean).join("  |  ");
+  part("about").textContent = [location, ...groups, lines.map((line) => lineName(line)).join(", ")].filter(Boolean).join("  |  ");
   part("use").addEventListener("click", () => busy("loading", async () => handlers.use(await openProject(id))));
-  part("remove").hidden = !mine;
-  setText(part("remove"), "remove");
+  part("lines").hidden = part("remove").hidden = !mine;
+  part("lines").addEventListener("click", () => {
+    chooseLines(name, lines, (names) => busy("loading", async () => {
+      await change("projects/lines", { id, lines: names });
+      return ["projectSaved", short(name)];
+    }));
+    handlers.onLayer();
+  });
   part("remove").addEventListener("click", async () => {
     if (!(await handlers.confirmed("confirmProject", short(name)))) return;
     busy("loading", async () => {

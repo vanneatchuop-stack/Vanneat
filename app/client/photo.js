@@ -9,7 +9,7 @@ const PICTURE_SIDE = 800;
 const GLANCE_SIDE = 640;
 const THUMB_SIDE = 200;
 const PLAN_SIDE = 2000;
-const LARGEST = 400 * 1024; // bytes of a photo, so that a report with 40 of them can be sent
+const LARGEST = 400 * 1024; // bytes of a photo, so that a report with 40 of them can be sent (see pdf.js)
 const LARGEST_SMALL = 200 * 1024; // of one that is printed small
 const LARGEST_PLAN = 1400 * 1024; // so that it can be saved with a project
 const MINUTE = 60 * 1000;
@@ -121,7 +121,8 @@ const pad = (n) => String(n).padStart(2, "0");
 export const localTime = (d) =>
   `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 
-// When and where a photo was taken: { taken: "2026-12-25T14:05" | null, place: { lat, lon } | null }.
+// When and where a photo was taken: { taken: "2026-12-25T14:05:09" | null, place: { lat, lon } | null }. Photos from older
+// reports have no seconds.
 // Both come from the photo itself. Only a photo taken just now with the camera may
 // use the phone's clock and location instead; an older one must never get today's.
 export async function readStamp(file, { fromCamera, locate }) {
@@ -131,7 +132,7 @@ export async function readStamp(file, { fromCamera, locate }) {
   } catch (err) {
     console.warn("no photo details", err);
   }
-  const parts = /^(\d{4}):(\d\d):(\d\d) (\d\d:\d\d)/.exec(exif?.DateTimeOriginal ?? exif?.CreateDate ?? "");
+  const parts = /^(\d{4}):(\d\d):(\d\d) (\d\d:\d\d(:\d\d)?)/.exec(exif?.DateTimeOriginal ?? exif?.CreateDate ?? "");
   let taken = parts && parts[1] !== "0000" ? `${parts[1]}-${parts[2]}-${parts[3]}T${parts[4]}` : null;
   let place = null;
   if (Number.isFinite(exif?.latitude) && Number.isFinite(exif?.longitude) && (exif.latitude || exif.longitude)) {
@@ -162,5 +163,5 @@ export function currentPlace(tg, wait = 15000) {
   });
 }
 
-export const formatTaken = (taken) => taken?.replace(/^(\d+)-(\d+)-(\d+)T(.+)$/, "$3/$2/$1 $4") ?? "";
+export const formatTaken = (taken) => taken?.replace(/^(\d+)-(\d+)-(\d+)T(\d+:\d+).*$/, "$3/$2/$1 $4") ?? "";
 export const formatPlace = (place) => (place ? `${place.lat.toFixed(5)}, ${place.lon.toFixed(5)}` : "");

@@ -86,7 +86,7 @@ await photos(3);
 ok('and the next time from the start', eq(await full(), [true, 'Small window', 'yes']), JSON.stringify(await full()));
 await page.click('#full-screen');
 await page.waitForTimeout(500);
-ok('small again', eq(await full(), [false, 'Full screen', '']), JSON.stringify(await full()));
+ok('small again', eq(await full(), [false, 'Full screen', 'no']), JSON.stringify(await full()));
 await page.reload();
 await photos(3);
 ok('and it stays small', (await full())[0] === false);
