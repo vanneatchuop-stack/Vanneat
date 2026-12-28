@@ -1,5 +1,5 @@
 // Random reports through client/layout.js: nothing may overlap, stick out, get lost or change its order.
-import { COLUMNS, PAPERS, arrange } from './project/client/layout.js';
+import { COLUMNS, PAPERS, arrange } from './project/app/client/layout.js';
 import { ok, summary } from './common.mjs';
 const SHAPES = [4 / 3, 4 / 3, 4 / 3, 3 / 4, 3 / 4, 16 / 9, 9 / 16, 1, 3, 0.4, 20 / 9, 9 / 20];
 let seed = 1;

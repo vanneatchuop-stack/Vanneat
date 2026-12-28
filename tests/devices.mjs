@@ -7,7 +7,7 @@ for(const [id,title] of [[-100,'Site team'],[-200,'ក្រុមការង�
 // Browser
 const types={html:'text/html',css:'text/css',js:'text/javascript',woff2:'font/woff2',ttf:'font/ttf'};
 const srv=http.createServer(async(q,r)=>{const u=q.url.split('?')[0],p=u==='/'?'/index.html':u;
- if(q.method==='GET'&&existsSync(P+'/public'+p)){r.setHeader('content-type',types[p.split('.').pop()]);return r.end(readFileSync(P+'/public'+p))}
+ if(q.method==='GET'&&existsSync(P+'/app/public'+p)){r.setHeader('content-type',types[p.split('.').pop()]);return r.end(readFileSync(P+'/app/public'+p))}
  const b=[];for await(const c of q)b.push(c);
  const res=await call(q.url,q.headers,b.length?Buffer.concat(b):undefined);r.statusCode=res.status;r.end(Buffer.from(await res.arrayBuffer()))}).listen(0);
 const url=`http://localhost:${srv.address().port}/`;

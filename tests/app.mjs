@@ -4,7 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 import { call, hook, login } from './common.mjs';
 
-const PUBLIC = './project/public';
+const PUBLIC = './project/app/public';
 const TYPES = { html: 'text/html', css: 'text/css', js: 'text/javascript', woff2: 'font/woff2', ttf: 'font/ttf' };
 
 // Telegram, as far as the app needs it. window.back_() is its back button, and window.backShown says whether it is there.

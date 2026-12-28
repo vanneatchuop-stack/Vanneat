@@ -22,7 +22,7 @@ for file in pdf.min.js pdf.worker.min.js; do # reads the finished PDFs
   [ -s "$file" ] || curl -sSfo "$file" "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/$file" || { rm -f "$file"; exit 1; }
 done
 (cd "$PROJECT" && npm run --silent build -- --log-level=error) || exit 1
-"$PROJECT/node_modules/.bin/esbuild" project/client/raster.js --bundle --global-name=R --format=iife --outfile=raster.js --allow-overwrite --log-level=error || exit 1
+"$PROJECT/node_modules/.bin/esbuild" project/app/client/raster.js --bundle --global-name=R --format=iife --outfile=raster.js --allow-overwrite --log-level=error || exit 1
 
 NODE="${NODE:-$(npx --yes -p node@22 which node)}" || exit 1
 run() { # run <name> <file> [options]

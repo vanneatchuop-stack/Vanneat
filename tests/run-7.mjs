@@ -2,7 +2,7 @@
 // again, several in one, an earlier photo, unfinished reports and an English copy.
 import { ai, env, ok, pdfReader, sent, state, summary } from './common.mjs';
 import { drawn, openApp, planPage, pointsIn } from './app.mjs';
-import { joinReports } from './project/client/join.js';
+import { joinReports } from './project/app/client/join.js';
 
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const near = (a, b) => a?.length === b?.length && a.every((spot, i) => spot.every((value, n) => Math.abs(value - b[i][n]) < 0.004));

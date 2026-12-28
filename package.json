@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "build": "esbuild client/app.js --bundle --minify --target=es2020 --outfile=public/app.js"
+    "build": "esbuild app/client/app.js --bundle --minify --target=es2020 --outfile=app/public/app.js"
   },
   "dependencies": {
     "exifr": "^7.1.3",

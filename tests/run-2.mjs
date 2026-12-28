@@ -1,7 +1,7 @@
 // The server: a newer version of a report takes the place of the earlier one, its author can take it back, each project
 // has its own numbers, and an English copy.
 import { ai, call, env, hook, login, makeEnv, ok, pack, sent, state, summary } from './common.mjs';
-import { Directory } from './project/src/directory.js';
+import { Directory } from './project/app/server/directory.js';
 
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const [OWNER, DARA, ANN, BEN] = [42, 7000000001, 7000000002, 7000000003];

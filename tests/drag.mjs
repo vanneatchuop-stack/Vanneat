@@ -1,5 +1,5 @@
 import http from 'node:http';import {readFileSync,existsSync} from 'node:fs';import {chromium} from 'playwright-core';
-const P='./project/public',types={html:'text/html',css:'text/css',js:'text/javascript',woff2:'font/woff2',ttf:'font/ttf'};
+const P='./project/app/public',types={html:'text/html',css:'text/css',js:'text/javascript',woff2:'font/woff2',ttf:'font/ttf'};
 const srv=http.createServer((q,r)=>{const p=q.url==='/'?'/index.html':q.url;if(!existsSync(P+p)){r.statusCode=404;return r.end()}r.setHeader('content-type',types[p.split('.').pop()]);r.end(readFileSync(P+p))}).listen(0);
 const b=await chromium.launch({channel:'chrome'});const page=await(await b.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true})).newPage();
 await page.route('https://telegram.org/**',r=>r.fulfill({contentType:'text/javascript',body:"window.Telegram={WebApp:{initData:'x',onEvent(){},ready(){},expand(){}}}"}));

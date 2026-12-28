@@ -1,7 +1,7 @@
 // One report from several that were sent, for example those of a week.
 import { env, hook, login, call, pack, ok, pdfReader, sent, state, summary } from './common.mjs';
 import { drawn, openApp, readPdf } from './app.mjs';
-import { joinReports } from './project/client/join.js';
+import { joinReports } from './project/app/client/join.js';
 
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
