@@ -38,6 +38,7 @@
   <symbol id="i-star" viewBox="0 0 24 24"><path d="M10.5 4.5c.8 5 2.5 6.7 7.5 7.5-5 .8-6.7 2.5-7.5 7.5-.8-5-2.5-6.7-7.5-7.5 5-.8 6.7-2.5 7.5-7.5zM19 3v5M16.5 5.5h5"/></symbol>
   <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></symbol>
   <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M11 18h2"/></symbol>
+  <symbol id="i-plan" viewBox="0 0 24 24"><path d="M3.5 4h17v16h-17zM3.5 12.5H9M13 4v5.5M13 20v-6h7.5"/></symbol>
   <symbol id="i-checker" viewBox="0 0 24 24"><circle cx="9.5" cy="8" r="3.5"/><path d="M3 20a6.5 6.5 0 0 1 9.5-5.8M14.5 18l2.5 2.5 4.5-5"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
 </svg>
@@ -94,6 +95,7 @@
   <section class="photos">
   <div class="heading">
     <h2 data-t="photos"></h2>
+    <button id="place-photos" type="button" data-label="placePhotos" hidden><svg><use href="#i-plan"/></svg><b></b></button>
     <button id="describe" type="button" data-label="describe" hidden><svg><use href="#i-star"/></svg><svg><use href="#i-stop"/></svg></button>
     <span id="count"></span>
   </div>
@@ -137,6 +139,10 @@
       </div>
       <label class="row"><span data-t="cover"></span><input id="cover" type="checkbox"></label>
       <div id="cover-photos" role="radiogroup" data-label="coverPhoto" hidden></div>
+      <div id="plan-row" class="row"><span><span data-t="planNumbers"></span><small id="plan-note"></small></span>
+        <label id="add-plan" class="pick"><input id="plan-file" type="file" accept="image/*" data-label="planNumbers"><svg><use href="#i-plan"/></svg></label>
+        <button id="open-plan" type="button" data-label="placePhotos" hidden><img alt=""></button>
+      </div>
     </div>
     <div class="panel">
       <label class="field"><span data-t="summary"></span>
@@ -224,6 +230,22 @@
     <div id="earlier-photos"></div>
   </div>
   <p id="earlier-status" class="page-status" role="status"></p>
+</dialog>
+
+<dialog id="plan" aria-labelledby="plan-title">
+  <header>
+    <h2 id="plan-title" data-t="plan"></h2>
+    <button id="plan-remove" class="link danger" type="button" data-t="remove"></button>
+    <button id="plan-done" class="link" type="button" data-t="done"></button>
+  </header>
+  <div id="plan-photo">
+    <span class="shot"><img alt=""><b class="number"></b></span>
+    <p aria-live="polite"><span class="name"></span><small></small></p>
+    <button id="off-plan" class="drop" type="button" data-label="offPlan">×</button>
+  </div>
+  <p id="plan-empty" class="page-note" data-t="photosFirst"></p>
+  <div id="plan-board" role="application" tabindex="0" autofocus data-label="plan"><img id="plan-image" alt=""><svg id="plan-points"></svg></div>
+  <div id="plan-photos" role="radiogroup" data-label="photos"></div>
 </dialog>
 
 <dialog id="phrases" aria-labelledby="phrases-title">
@@ -489,6 +511,10 @@
 
 <template id="cover-photo">
   <label><input type="radio" name="cover-photo"><img alt=""></label>
+</template>
+
+<template id="plan-photo-option">
+  <label><input type="radio" name="plan-photo"><img alt=""><b class="number"></b></label>
 </template>
 
 <template id="phrase-group">

@@ -16,18 +16,18 @@ export function setUpProjects(callbacks) {
   });
 }
 
-const toBase64 = (png) => new Promise((resolve, reject) => {
+const toBase64 = (image) => new Promise((resolve, reject) => {
   const reader = new FileReader();
   reader.onload = () => resolve(reader.result.split(",")[1]);
   reader.onerror = () => reject(reader.error);
-  reader.readAsDataURL(new Blob([png]));
+  reader.readAsDataURL(new Blob([image]));
 });
 const fromBase64 = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0)).buffer;
 
 // A saved project, to fill in a report with
 export async function openProject(id) {
   const project = await (await api("projects/open", { id })).json();
-  return { ...project, logos: project.logos.map(fromBase64) };
+  return { ...project, logos: project.logos.map(fromBase64), plan: project.plan ? fromBase64(project.plan) : null };
 }
 
 async function change(path, body) {
@@ -55,8 +55,8 @@ function showSave() {
 }
 
 save.addEventListener("click", () => busy("loading", async () => {
-  const { logos, ...project } = handlers.current();
-  await change("projects/save", { ...project, logos: await Promise.all(logos.map(toBase64)) });
+  const { logos, plan, ...project } = handlers.current();
+  await change("projects/save", { ...project, logos: await Promise.all(logos.map(toBase64)), plan: plan && (await toBase64(plan)) });
   return ["projectSaved", short(project.name)];
 }));
 

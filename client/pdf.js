@@ -8,6 +8,7 @@ import { MARGIN, PAPERS, arrange } from "./layout.js";
 import { COLORS, FRAME_WIDTH, LABEL, LINE_WIDTH, edgesOf, letterSize, markPath, markSpace, strokesPath } from "./marks.js";
 import { MUTED, RULE, embed, lineWidth, textBlock } from "./pdf-text.js";
 import { measureLabel, rasterLabel, textWidth } from "./raster.js";
+import { POINT, pointsOf } from "./spots.js";
 import { drawUnseen, embedUnseen } from "./unseen.js";
 
 const FOOTER = 16; // room above the margin for the line at the bottom
@@ -22,9 +23,14 @@ const LOGO_W = 140;
 const LOGO_H = 44;
 const LOGO_GAP = 14;
 const LOGO_SHARE = 0.45; // of the page width, for all logos together
+const PLAN_SHARE = 0.7; // a plan that is smaller than this, of its size on an empty page, gets the next page
+const PLAN_GAP = 14; // below a plan
+const POINT_LETTERS = 10; // as large as the number at the photo
 
 const LINK = rgb(0.04, 0.4, 0.72);
 const PEN = rgb(0.08, 0.16, 0.45);
+const VEST = rgb(0.784, 0.957, 0.137);
+const EDGE = rgb(0.07, 0.08, 0.06);
 const WHITE = rgb(1, 1, 1);
 const BACKDROP = rgb(0.95, 0.95, 0.95);
 
@@ -129,6 +135,29 @@ function drawTag(page, { lines, image, width, height }, photo) {
   drawLabelWords(page, lines, size, x, y + height * size);
 }
 
+// Draws a plan at x, top, with the points where photos were taken. Each opens the first one of its photos when tapped:
+// target(photo) says where that is, once all of them are on their pages. Returns what adds these links.
+async function drawPlan(doc, font, page, image, points, target, { x, top, width, height }) {
+  const place = { x, y: top - height, width, height };
+  page.drawImage(image, place);
+  page.drawRectangle({ ...place, borderColor: RULE, borderWidth: 0.75 });
+  const [size, high] = [POINT_LETTERS, POINT.height * POINT_LETTERS];
+  const links = [];
+  for (const { spot, photos, label } of points) {
+    const words = lineWidth(font, label, size);
+    const wide = Math.max(high, words + POINT.side * 2 * size);
+    const [middle, line] = [x + spot[0] * width, top - spot[1] * height];
+    const [left, right, r] = [middle - wide / 2, middle + wide / 2, high / 2];
+    page.drawSvgPath(`M ${r} 0 H ${wide - r} A ${r} ${r} 0 0 1 ${wide - r} ${high} H ${r} A ${r} ${r} 0 0 1 ${r} 0 Z`, {
+      x: left, y: line + r, scale: 1, color: VEST, borderColor: EDGE, borderWidth: POINT.edge * size,
+    });
+    const block = textBlock(doc, font, label, { size, width: wide });
+    await block.draw(page, middle - words / 2, line - POINT.middle * size + block.baseline);
+    links.push(() => addLink(doc, page, [left, line - r, right, line + r], { Dest: target(photos[0]) }));
+  }
+  return () => links.forEach((add) => add());
+}
+
 // Draws a signature on the line that starts at x, y, and no higher than there is room for.
 function drawSignature(page, strokes, x, y, room) {
   const [left, top, right, bottom] = edgesOf(strokes);
@@ -164,14 +193,15 @@ function recorded(page, unseen) {
   };
 }
 
-// report: { paper, perPage, cover: { photo, project, about }, title, details, summary, date, file, logos,
-// photos: [{ jpeg, caption, taken, place, marks, pair }], headings: [{ at, text }], signers: [{ role, name, signature, signed }],
-// labels: { number(n), page(i, n), contents, summary, continued(heading), before, after, sign } }
+// report: { paper, perPage, cover: { photo, project, about }, title, details, summary, date, file, logos, plan,
+// photos: [{ jpeg, caption, taken, place, marks, pair, spot }], headings: [{ at, text }], signers: [{ role, name, signature, signed }],
+// labels: { number(n), page(i, n), contents, summary, plan, continued(heading), before, after, sign } }
 // With a cover, the photo with that index stands large on a page before the others. file is the name at the bottom.
 // A photo with a pair stands beside the next one, as before and after. A heading stands above the photo that
 // has this many others before it. A signature is a list of strokes, and signed says when it was written.
+// A plan is a JPEG, which stands before the photos with the numbers of those that have a spot on it (see spots.js).
 // Returns { pdf, pages: [{ width, height, steps: [{ name, args, edge }] }] }. preview.js can show the pages.
-export async function createPdf({ paper, perPage, cover, title, details, summary, date, file, logos, photos, headings, signers, labels }) {
+export async function createPdf({ paper, perPage, cover, title, details, summary, date, file, logos, plan, photos, headings, signers, labels }) {
   const [pageWidth, pageHeight] = PAPERS[paper];
   const fullWidth = pageWidth - MARGIN * 2;
   const bottom = MARGIN + FOOTER;
@@ -186,13 +216,14 @@ export async function createPdf({ paper, perPage, cover, title, details, summary
   // Text can only be measured once the browser has its font.
   await document.fonts.load('10px "Google Sans"', [
     title, details, summary, date, file, labels.number(photos.length), labels.page(1, 1), labels.summary, labels.sign, labels.continued(""),
-    labels.contents, cover?.project, cover?.about,
+    labels.contents, labels.plan, cover?.project, cover?.about,
     ...signers.flatMap(({ role, name, signed }) => [role, name, signed]), ...photos.map(({ caption }) => caption),
     ...headings.map((heading) => heading.text),
   ].join(""));
 
   const logoWidth = Math.min(LOGO_W, (fullWidth * LOGO_SHARE - LOGO_GAP * (logos.length - 1)) / logos.length);
-  // Images one after the other, because pdf-images.js finds them by their order: logos, photos, then the pictures on photos.
+  // Images one after the other, because pdf-images.js finds them by their order: logos, photos, the pictures on photos,
+  // and then the plan.
   const header = []; // the logos, side by side at the right
   for (const logo of logos) {
     const image = await embed(doc, logo, "image/png");
@@ -245,6 +276,25 @@ export async function createPdf({ paper, perPage, cover, title, details, summary
     y -= label.height + words.height + 11;
   }
 
+  const places = []; // where each photo is, for the links on the plan
+  let linkPlan;
+  if (plan) {
+    const image = await embed(doc, plan, "image/jpeg");
+    const label = text(bold, labels.plan, { size: 8, width: fullWidth, color: MUTED });
+    const sizeIn = (room) => image.scaleToFit(fullWidth, Math.max(1, room - label.height - 3));
+    if (sizeIn(y - bottom).height < sizeIn(pageHeight - MARGIN - bottom).height * PLAN_SHARE) {
+      page = newPage();
+      y = pageHeight - MARGIN;
+    }
+    const size = sizeIn(y - bottom);
+    await label.draw(page, MARGIN, y);
+    y -= label.height + 3;
+    linkPlan = await drawPlan(doc, bold, page, image, pointsOf(photos, labels.number), (photo) => places[photo], {
+      x: MARGIN + (fullWidth - size.width) / 2, top: y, ...size,
+    });
+    y -= size.height + PLAN_GAP;
+  }
+
   // The photos, in rows
   const makeHeading = (words) => {
     const block = byWidth((width) => text(bold, words, { size: 13, width }));
@@ -263,7 +313,7 @@ export async function createPdf({ paper, perPage, cover, title, details, summary
       };
     });
     return {
-      image: images[i], marks, words, shape: images[i].width / images[i].height,
+      index: i, image: images[i], marks, words, shape: images[i].width / images[i].height,
       heading: above ? { ...makeHeading(above), entries: above.split("\n") } : undefined, again, joined: pair,
       textHeight: (width) => PAD * 2 + words(width).caption.height + words(width).stamp.height,
     };
@@ -284,7 +334,8 @@ export async function createPdf({ paper, perPage, cover, title, details, summary
         await heading.block(width).draw(page, MARGIN + x, top);
         for (const words of heading.entries ?? []) contents.push({ words, page: pages.length, top });
       }
-      for (const { cell: { image, marks, words }, x: start, width, photoWidth, joined, second } of boxes) {
+      for (const { cell: { index, image, marks, words }, x: start, width, photoWidth, joined, second } of boxes) {
+        places[index] = [page.ref, "XYZ", null, y + 6, null];
         const x = MARGIN + start;
         const beside = photoWidth !== undefined; // the words, and not below the photo
         const area = beside ? { width: photoWidth, height: height + textHeight } : { width, height }; // for the photo
@@ -306,6 +357,7 @@ export async function createPdf({ paper, perPage, cover, title, details, summary
       y -= height + textHeight;
     }
   }
+  linkPlan?.();
 
   // At the end of the last page, a line for each person who signs
   for (const [i, { role, name, signature, signed }] of signers.entries()) {

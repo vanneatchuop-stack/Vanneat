@@ -1,7 +1,7 @@
 import { api } from "./api.js";
 import { readImages } from "./pdf-images.js";
 
-// A report that was sent, with its photos: the words come from the server, the photos and logos from the PDF that
+// A report that was sent, with its photos: the words come from the server, the photos, logos and plan from the PDF that
 // Telegram keeps. from is "history" for a report to open again, or "check" for one to sign. Older reports do not say how
 // many logos they have, so there are none here.
 export async function fetchReport(from, id) {
@@ -10,7 +10,8 @@ export async function fetchReport(from, id) {
     api(`${from}/pdf`, { id }).then((res) => res.arrayBuffer()),
   ]);
   const { photos, logos } = await readImages(pdf, details.logos);
-  return { ...details, logos: details.logos === undefined ? undefined : logos, photos: withImages(details.photos, photos) };
+  const plan = details.plan ? photos.pop() : undefined;
+  return { ...details, logos: details.logos === undefined ? undefined : logos, plan, photos: withImages(details.photos, photos) };
 }
 
 // The PDF has first all photos and then the pictures on them.

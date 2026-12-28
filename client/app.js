@@ -1,7 +1,7 @@
 import { fileName } from "../shared/file-name.js";
 import { nextNumber } from "../shared/number.js";
-import { scopeOf } from "../shared/project.js";
-import { api, sendPdf } from "./api.js";
+import { projectKey, scopeOf } from "../shared/project.js";
+import { api } from "./api.js";
 import { showProgress } from "./busy.js";
 import { openCrop } from "./crop.js";
 import { describeAll } from "./describe.js";
@@ -11,26 +11,31 @@ import { addPicture, addText, openDrawing } from "./draw.js";
 import { leaveEarlier, openEarlier, setUpEarlier } from "./earlier.js";
 import { hasKhmer, isKhmer, toEnglish } from "./english.js";
 import { setUpFolds, showLine } from "./fold.js";
+import { fontFile } from "./font.js";
 import { growAll } from "./grow.js";
 import { isPicking, loadHistory, pick, setUpHistory } from "./history.js";
 import { showMarks } from "./marks.js";
 import { loadMembers, setUpMembers } from "./members.js";
 import { showPlaces } from "./paper.js";
 import { openPhrases } from "./phrases.js";
-import { currentPlace, formatPlace, formatTaken, localTime, readStamp, toJpeg, toLogo, toThumb } from "./photo.js";
+import { currentPlace, formatPlace, formatTaken, localTime, readStamp, toJpeg, toLogo, toPlan, toThumb } from "./photo.js";
+import { openPlan } from "./plan.js";
 import { clearPages, pageButton, showPages } from "./preview.js";
 import { loadProjects, openProject, setUpProjects } from "./projects.js";
 import { glide, makeSortable } from "./reorder.js";
 import { makePdf } from "./report.js";
 import { openRequest } from "./request.js";
+import { sendPdf } from "./sending.js";
 import { canShare, shareReport } from "./share.js";
 import { openPad, showSignature } from "./sign.js";
+import { sameFile } from "./spots.js";
 import { fetchReport } from "./stored.js";
 import { openTeam, setUpTeam } from "./team.js";
 import { getLanguage, hasText, setLanguage, setText, t, translate } from "./i18n.js";
 
 const MAX_PHOTOS = 40;
 const MAX_LOGOS = 3;
+const MOST_OPENED = 3; // times that the app sends a report by itself after it was closed
 const tg = window.Telegram?.WebApp;
 const $ = (id) => document.getElementById(id);
 const form = $("form");
@@ -47,10 +52,13 @@ const fields = {
 let selected = null; // the photo card open in the sheet
 let undo = null; // what the Undo button does
 let made = null; // { info, pdf, scrolled } of the report on the check page, which can be sent
+let sending = null; // { stop(), tryNow() } while it is sent; tryNow is only there without a connection
+let waiting = null; // { key, opened } of a report that goes out by itself, also after the app was closed: opened counts how often
 let sent = false; // the report has not changed since it was last sent
 let reportId = crypto.randomUUID(); // lets a corrected report keep its number
 let numberFixed = false; // the number was typed in or used for sending, so do not suggest another
 let logos = []; // PNGs
+let plan = null; // the JPEG of a plan, on which photos can have a spot
 let signatures = {}; // { author, checker }, each { strokes, words, at }: what was signed, and when
 let asked = null; // { id, name } of the person who signs as checker on their own phone, in Telegram's words
 let returned = null; // { name, note } of the person who sent the report back instead of signing it
@@ -139,7 +147,7 @@ function headingsNow() {
 // Everything on the screen, for fillForm
 const draftNow = () => ({
   language: getLanguage(),
-  sent, reportId, numberFixed, logos, signatures, asked, returned, copy, groups, other: $("other").checked, cover: coverIndex(),
+  sent, waiting, reportId, numberFixed, logos, plan, signatures, asked, returned, copy, groups, other: $("other").checked, cover: coverIndex(),
   stamp: $("stamp").checked, sign: $("sign").checked,
   paper: choice("paper"), perPage: choice("per-page"), suffix: $("suffix").value, phrases,
   ...Object.fromEntries(Object.entries(fields).map(([k, el]) => [k, el.value])),
@@ -165,6 +173,7 @@ function refresh() {
   showFolds();
   showSignatures();
   showCover();
+  showPlaced();
   showPlaces($("paper"), Number(choice("per-page")));
   $("describe").hidden = !describing && !withoutCaption().length;
   $("describe").setAttribute("aria-pressed", Boolean(describing));
@@ -181,7 +190,7 @@ function showFolds() {
   showLine($("facts"), [number, date.split("-").reverse().join("/"), location, author]);
   const again = $("sign").checked && checkedBefore();
   showLine($("more"), again ? [t("signAgain")] : [
-    `${t(choice("paper"))}, ${t("perPageShort", choice("per-page"))}`, $("cover").checked && t("cover"),
+    `${t(choice("paper"))}, ${t("perPageShort", choice("per-page"))}`, $("cover").checked && t("cover"), plan && t("plan"),
     fields.summary.value.trim() && t("summary"), $("sign").checked && t("signature"),
   ], again);
 }
@@ -217,8 +226,8 @@ function clearList() {
 // What belongs to the user, not to the report, stays as it is now.
 const withOwn = (draft) => ({ ...draft, phrases, signatures: { ...draft.signatures, author: signatures.author ?? draft.signatures.author } });
 
-// Everything else, such as the project, location and logos, usually stays the same from one report to the next. After
-// an English copy, it is as it was before.
+// Everything else, such as the project, location, logos and plan, usually stays the same from one report to the next.
+// After an English copy, it is as it was before.
 function startOver() {
   if (copy) fillForm(withOwn(copy.usual));
   clearList();
@@ -384,8 +393,9 @@ function wordsToSign(signer) {
   const { number, ...signed } = fields;
   return JSON.stringify([
     Object.values(signed).map((el) => el.value.trim()), $("stamp").checked, headingsNow(),
-    cards().map(photoOf).map(({ jpeg, caption, taken, place, pair, marks = [] }) =>
-      [jpeg.byteLength, caption, taken, place, pair, marks.map((mark) => ({ ...mark, jpeg: mark.jpeg?.byteLength }))]),
+    cards().map(photoOf).map(({ jpeg, caption, taken, place, pair, marks = [], spot }) =>
+      [jpeg.byteLength, caption, taken, place, pair, marks.map((mark) => ({ ...mark, jpeg: mark.jpeg?.byteLength })), ...(spot ? [spot] : [])]),
+    ...(placed().length ? [plan.byteLength] : []),
   ]);
 }
 
@@ -462,9 +472,78 @@ $("logo-file").addEventListener("change", async (event) => {
   else if (tooMany) sayError("tooManyLogos", MAX_LOGOS);
 });
 
+// ---- Plan with photo numbers ----
+
+const placed = () => cards().filter(({ photo }) => photo.spot);
+
+// The photos only have their spots on the plan where they were put.
+function setPlan(jpeg) {
+  if (!sameFile(plan, jpeg)) for (const { photo } of cards()) photo.spot = undefined;
+  plan = jpeg ?? null;
+  const [img] = $("open-plan").children;
+  URL.revokeObjectURL(img.src);
+  if (plan) img.src = URL.createObjectURL(new Blob([plan], { type: "image/jpeg" }));
+  $("add-plan").hidden = Boolean(plan);
+  $("open-plan").hidden = !plan;
+}
+
+// Takes over the plan of another report or of a saved project, before its name is filled in. If that has none, the plan
+// on the screen stays for as long as the project is the same.
+function takePlan(jpeg, project) {
+  if (jpeg || projectKey(project) !== projectKey(fields.project.value)) setPlan(jpeg);
+}
+
+// How many photos are on the plan, and beside the photos how many are not
+function showPlaced() {
+  const [count, done] = [cards().length, placed().length];
+  if (!plan) setText($("plan-note"), "planNote");
+  else if (count) setText($("plan-note"), "onPlan", done, count);
+  else setText($("plan-note"), "photosFirst");
+  $("place-photos").hidden = !plan || !count;
+  $("place-photos").lastElementChild.textContent = count - done || "";
+}
+
+async function placePhotos() {
+  const all = cards();
+  await openPlan({
+    jpeg: plan,
+    photos: all.map((card) => ({
+      src: card.querySelector("img").src, caption: wordsOf(card).value, spot: card.photo.spot, partner: card.partner ? all.indexOf(card.partner) : undefined,
+    })),
+    onChange(spots) {
+      for (const [i, spot] of spots.entries()) all[i].photo.spot = spot;
+      changed();
+    },
+    async onRemove() {
+      if (!(await confirmed("confirmPlan"))) return;
+      $("plan").close();
+      setPlan(null);
+      changed();
+    },
+  });
+  showBackButton();
+}
+$("place-photos").addEventListener("click", placePhotos);
+$("open-plan").addEventListener("click", placePhotos);
+$("plan").addEventListener("close", showBackButton);
+
+$("plan-file").addEventListener("change", async (event) => {
+  const [file] = event.target.files;
+  event.target.value = "";
+  if (!file) return;
+  try {
+    setPlan(await toPlan(file));
+  } catch (err) {
+    console.error(err);
+    return sayError("badPhotos", 1);
+  }
+  changed();
+  if (cards().length) placePhotos();
+});
+
 // ---- Photos ----
 
-// photo: { jpeg, taken, place, marks, crop }
+// photo: { jpeg, taken, place, marks, crop, spot }
 function setPhoto(card, photo) {
   const img = card.querySelector("img");
   if (img.src) URL.revokeObjectURL(img.src);
@@ -595,6 +674,7 @@ const isBeside = (row, other) => row.previousElementSibling === other || row.nex
 function join(card, other) {
   card.partner = other;
   other.partner = card;
+  card.photo.spot = other.photo.spot = card.photo.spot ?? other.photo.spot; // the same place on the plan
 }
 
 function separate(row) {
@@ -816,7 +896,7 @@ $("replace").addEventListener("change", async (event) => {
   event.target.value = "";
   const card = selected;
   sheet.close();
-  await importPhotos(files, false, (photo) => setPhoto(card, photo));
+  await importPhotos(files, false, (photo) => setPhoto(card, { ...photo, spot: card.photo.spot }));
 });
 $("remove").addEventListener("click", () => {
   removeRow(selected, "removed");
@@ -863,7 +943,7 @@ setUpEarlier({
   },
   choose(photo) {
     const after = selected;
-    const before = addCard({ ...photo, pair: false });
+    const before = addCard({ ...photo, pair: false, spot: undefined });
     after.before(before);
     join(before, after);
     const isUntitled = !wordsOf(after).value.trim();
@@ -907,6 +987,7 @@ function topLayer() {
   if ($("return").open) return () => $("return").close();
   if ($("draw").open) return () => $("draw").close();
   if ($("crop").open) return () => $("crop").close();
+  if ($("plan").open) return () => $("plan").close();
   if ($("earlier").open) return leaveEarlier;
   if ($("phrases").open) return () => $("phrases").close();
   if ($("team").open) return () => $("team").close();
@@ -1001,6 +1082,7 @@ async function openReport(report, asNew, message) {
   if (!room) return;
   await startOver();
   const usual = draftNow();
+  takePlan(report.plan, report.project);
   fields.title.value = report.title;
   fields.project.value = report.project ?? "";
   fields.location.value = report.location ?? "";
@@ -1111,6 +1193,7 @@ $("english").addEventListener("click", async () => {
 // ---- Saved projects ----
 
 function useProject(project) {
+  takePlan(project.plan, project.name);
   fields.project.value = project.name;
   fields.location.value = project.location;
   groups = groupsWith(project.groups);
@@ -1122,7 +1205,7 @@ function useProject(project) {
 setUpProjects({
   confirmed, refused,
   current: () => ({
-    name: fields.project.value.trim(), location: fields.location.value.trim(), groups: groups.map(({ id }) => id), logos,
+    name: fields.project.value.trim(), location: fields.location.value.trim(), groups: groups.map(({ id }) => id), logos, plan,
   }),
   use(project) {
     useProject(project);
@@ -1166,7 +1249,10 @@ async function fromChat(projectId) {
       if (!(await makeRoom())) return;
       await startOver();
       if (project) useProject(project);
-      else if (projectId === 0) fields.project.value = fields.location.value = "";
+      else if (projectId === 0) {
+        takePlan(null, "");
+        fields.project.value = fields.location.value = "";
+      }
       suggestNumber();
       fields.title.value = title || t("heading");
       changed();
@@ -1230,6 +1316,7 @@ function reportNow() {
   return {
     language: reportLanguage(), ...values, overview: summary, sign: $("sign").checked, stamp: $("stamp").checked,
     paper: choice("paper"), perPage: choice("per-page"), suffix: $("suffix").value.trim(), logos, photos: cards().map(photoOf), headings: headingsNow(), cover: coverIndex(),
+    plan: placed().length ? plan : undefined, // else it would say nothing
     // The author signs every report anew by making it.
     signatures: {
       author: author && { strokes: author.strokes, at: localTime(new Date()) }, checker: checker && { strokes: checker.strokes, at: checker.at },
@@ -1265,13 +1352,17 @@ form.addEventListener("submit", async (event) => {
     markInvalid($("add"), "needPhoto");
     return;
   }
+  await create(crypto.randomUUID());
+});
 
+// Makes the PDF and shows it. The server knows it by its key.
+async function create(key) {
   form.inert = true; // no edits while the PDF is being made
   form.classList.add("sending");
   setText(submit, "creating");
   clearStatus();
   try {
-    openCheck(await makeReport());
+    openCheck(await makeReport(key));
   } catch (err) {
     console.error(err);
     tg.HapticFeedback?.notificationOccurred("error");
@@ -1280,23 +1371,23 @@ form.addEventListener("submit", async (event) => {
   form.inert = false;
   form.classList.remove("sending");
   setText(submit, "create");
-});
+}
 
-async function makeReport() {
+async function makeReport(key) {
   const report = reportNow();
   const { pdf, pages } = await makePdf(report);
   const { title, project, number, date, author, suffix, language, signatures: { author: signature }, sign, stamp } = report;
   const person = asking();
   const { location, checker, overview, paper, perPage, headings, cover } = report;
   const info = {
-    id: reportId, number, title, date, author, project, suffix, groups: groups.map(({ id }) => id),
+    key, id: reportId, number, title, date, author, project, suffix, groups: groups.map(({ id }) => id),
     // What the history needs to open this report again; the photos are in the PDF.
     // The summary is saved as overview, because older reports have another kind of summary.
     details: {
-      location, overview, checker, sign, stamp, paper, perPage, headings, cover, asked: person ?? undefined, logos: logos.length,
+      location, overview, checker, sign, stamp, paper, perPage, headings, cover, asked: person ?? undefined, logos: logos.length, plan: report.plan ? true : undefined,
       copy: copy ? { of: copy.of, names: copy.names } : undefined,
-      photos: report.photos.map(({ caption, taken, place, pair, marks = [] }) => {
-        const words = { caption, pair, marks: marks.map(({ jpeg, ...mark }) => mark) };
+      photos: report.photos.map(({ caption, taken, place, pair, marks = [], spot }) => {
+        const words = { caption, pair, marks: marks.map(({ jpeg, ...mark }) => mark), spot };
         return stamp ? { ...words, taken, place } : words;
       }),
     },
@@ -1338,6 +1429,7 @@ function dropPages() {
 // Back to the report, where it was left. After it was sent, back to the last screen.
 function leaveCheck() {
   if (!made) return show($("done"));
+  sending?.stop();
   const { scrolled } = made;
   made = null;
   dropPages();
@@ -1347,19 +1439,47 @@ function leaveCheck() {
 }
 $("check-back").addEventListener("click", leaveCheck);
 
-$("send").addEventListener("click", async () => {
-  const { info, pdf } = made;
-  const button = $("send");
-  numberFixed = true; // the server may reserve it even if sending then fails
-  check.inert = true;
-  check.classList.add("sending");
+// While a try goes on, the page only shows how far it is. Without a connection it can be used, and left.
+function setBusy(isBusy, label) {
+  check.inert = isBusy;
+  check.classList.toggle("sending", isBusy);
+  setText($("send"), label);
   showBackButton();
-  setText(button, "sending");
+}
+
+// Sends the report on the check page, and resolves to whether it was sent. isAgain says that it may have arrived when the
+// app was open before.
+async function send(isAgain = false) {
+  const { info, pdf } = made;
+  const stop = new AbortController();
+  sending = { stop: () => stop.abort() };
+  numberFixed = true; // the server may reserve it even if sending then fails
+  setBusy(true, "sending");
   clearStatus();
+  waiting = { key: info.key, opened: waiting?.opened ?? 0 };
+  const isKept = await save();
+  let isSent = false;
   try {
-    const result = await sendPdf("report", info, pdf, showProgress(button));
+    const result = await sendPdf("report", info, pdf, {
+      isAgain, signal: stop.signal,
+      onTry() {
+        sending.tryNow = undefined;
+        setBusy(true, "sending");
+      },
+      onProgress(percent) {
+        clearStatus();
+        showProgress($("send"))(percent);
+      },
+      onWait(tryNow) {
+        sending.tryNow = tryNow;
+        say(isKept ? "goesLater" : "goesLaterHere");
+        setBusy(false, "tryAgain");
+      },
+    });
     tg.HapticFeedback?.notificationOccurred("success");
+    isSent = true;
     sent = true;
+    waiting = null;
     returned = null;
     showReturned();
     if (copy) await keepNames();
@@ -1370,15 +1490,33 @@ $("send").addEventListener("click", async () => {
     showSent(result);
     if (sharing()) shareSent();
   } catch (err) {
-    console.error(err);
-    tg.HapticFeedback?.notificationOccurred("error");
-    explainNotSent(err, info.number);
+    if (err.status !== 401) waiting = null; // with a new login it goes out when the app is opened again
+    if (stop.signal.aborted) say("notSent");
+    else {
+      console.error(err);
+      tg.HapticFeedback?.notificationOccurred("error");
+      explainNotSent(err, info.number);
+    }
+    save();
   }
-  check.inert = false;
-  check.classList.remove("sending");
-  setText(button, "send");
-  showBackButton();
-});
+  sending = null;
+  setBusy(false, "send");
+  return isSent;
+}
+$("send").addEventListener("click", () => (sending ? sending.tryNow?.() : send()));
+
+// Sends a report that was on its way when the app was closed. If that did not help a few times, something else may be
+// wrong, and the user has to look at it. Resolves to whether it was sent.
+async function goOnSending({ key, opened }) {
+  waiting = opened < MOST_OPENED ? { key, opened: opened + 1 } : null;
+  await save();
+  if (waiting) await create(key);
+  if (waiting && made) return send(true);
+  if (!waiting) say("notSent");
+  waiting = null;
+  save();
+  return false;
+}
 
 function explainNotSent({ status, message }, number) {
   if (status === 403) {
@@ -1451,8 +1589,7 @@ $("restart").addEventListener("click", () => {
 $("languages").addEventListener("change", (event) => {
   setLanguage(event.target.value); // the form's input event then saves it
   showDestination();
-  showReturned();
-  showFolds();
+  refresh();
   showFileName();
   growAll();
 });
@@ -1511,9 +1648,15 @@ async function start() {
     return;
   }
   fillForm(draft, name);
-  if (sent && !toCorrect && !withPhotos) showSent();
+  const isAsked = Boolean(toCorrect || withPhotos);
+  if (sent && !isAsked) showSent();
   else show(form);
+  if (draft?.waiting) {
+    if (!(await goOnSending(draft.waiting))) return loadDirectory(); // first of all, the user has to see that
+    if (isAsked) show(form);
+  }
   await loadDirectory(); // it has the groups that a report can go to
+  for (const style of ["regular", "bold"]) fontFile(style).catch((err) => console.warn("font not loaded", err)); // for later, without a connection
   if (form.hidden) return;
   if (toCorrect) correct(toCorrect);
   if (withPhotos) fromChat(project ? Number(project) : undefined);
@@ -1543,6 +1686,7 @@ function fillForm(draft, name) {
   returned = draft?.returned ?? null;
   copy = draft?.copy ?? null;
   logos = draft?.logos ?? [draft?.logo].filter(Boolean); // older drafts had one
+  setPlan(draft?.plan);
   groups = draft?.groups ?? [draft?.group].filter(Boolean); // older drafts had one
   $("other").checked = draft?.other ?? false;
   $("stamp").checked = draft?.stamp ?? true;

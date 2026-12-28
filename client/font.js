@@ -22,12 +22,25 @@ export function isLatin(font, text) {
     encoding.canEncodeUnicodeCodePoint(c.codePointAt(0)) && widths[encoding.encodeUnicodeCodePoint(c.codePointAt(0)).code - 32] > 0);
 }
 
-// style: "regular" or "bold"
-export async function embedLatin(doc, style) {
-  const { widths, box, ascent, descent, capHeight } = METRICS[style];
+async function load(style) {
   const res = await fetch(`/fonts/google-sans-${style}.ttf`);
   if (!res.ok) throw new Error(`font not loaded: ${res.status}`);
-  const file = new Uint8Array(await res.arrayBuffer());
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+// The file of the font, which is loaded once. style: "regular" or "bold"
+const files = new Map();
+export function fontFile(style) {
+  if (!files.has(style)) {
+    files.set(style, load(style));
+    files.get(style).catch(() => files.delete(style)); // to try it again next time
+  }
+  return files.get(style);
+}
+
+export async function embedLatin(doc, style) {
+  const { widths, box, ascent, descent, capHeight } = METRICS[style];
+  const file = await fontFile(style);
   const name = `GoogleSans-${style === "bold" ? "Bold" : "Regular"}`;
   const add = (dict) => doc.context.register(doc.context.obj(dict));
   const descriptor = add({

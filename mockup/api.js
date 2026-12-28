@@ -8,6 +8,19 @@ import { scopeOf } from "../shared/project.js";
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const failure = (status, message) => Object.assign(new Error(message), { status });
 const { groups, reports, photos: samplePhotos } = samples;
+
+// The page around the phone can take its internet away, and give it back.
+let isOffline = false;
+addEventListener("message", ({ source, data }) => {
+  if (source !== parent || data?.kind !== "internet") return;
+  isOffline = !data.isOn;
+  dispatchEvent(new Event(data.isOn ? "online" : "offline"));
+});
+async function connected(ms) {
+  await wait(ms);
+  if (isOffline) throw new Error("no connection");
+}
+
 const member = (id, username, name, userId) => ({ id, username, name, userId });
 let members = samples.members.map((m) => member(...m));
 const titles = (ids) => groups.filter((g) => ids.includes(g.id)).map((g) => g.title);
@@ -22,7 +35,7 @@ const hasKhmer = ({ title, project, location, author, overview, headings, photos
 
 const logosOf = (report) => samples.projects.find((p) => p.name === report.project).logos; // for the sample reports
 
-let projects = samples.projects.map((p) => ({ ...p, logos: p.logos.map(toBase64) }));
+let projects = samples.projects.map((p) => ({ ...p, logos: p.logos.map(toBase64), plan: p.plan && toBase64(p.plan) }));
 const projectList = () => ({
   projects: [...projects].sort((a, b) => a.name.localeCompare(b.name))
     .map(({ id, name, location, groups: ids }) => ({ id, name, location, groups: titles(ids), mine: true })),
@@ -139,7 +152,7 @@ const answers = {
 };
 
 export async function api(path, body = {}, { signal } = {}) {
-  await wait(220);
+  await connected(220);
   const result = await answers[path](body);
   signal?.throwIfAborted();
   return {
@@ -147,8 +160,14 @@ export async function api(path, body = {}, { signal } = {}) {
   };
 }
 
-export async function sendPdf(path, info, pdf, onProgress) {
-  for (const p of [20, 55, 85, 100]) { onProgress(p); await wait(160); }
+export async function upload(path, info, pdf, { onProgress, signal } = {}) {
+  await connected(100);
+  if (!pdf) throw failure(404, ""); // after a lost connection, the app asks whether it has arrived
+  for (const p of [20, 55, 85, 100]) {
+    onProgress?.(p);
+    await connected(160);
+    signal?.throwIfAborted();
+  }
   if (path === "check/sign") {
     parent.postMessage({ kind: "signed", id: info.id, pdf }, "*");
     return { missed: [] };

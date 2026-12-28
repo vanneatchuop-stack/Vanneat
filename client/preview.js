@@ -39,8 +39,12 @@ const steps = {
     ctx.lineTo(end.x - start.x, start.y - end.y);
     ctx.stroke();
   },
-  drawSvgPath(ctx, [path, { scale, borderColor, borderWidth }]) {
+  drawSvgPath(ctx, [path, { scale = 1, color, borderColor, borderWidth }]) {
     ctx.scale(scale, scale);
+    if (color) {
+      ctx.fillStyle = cssColor(color);
+      ctx.fill(new Path2D(path));
+    }
     ctx.strokeStyle = cssColor(borderColor);
     ctx.lineWidth = borderWidth;
     ctx.lineCap = "round";

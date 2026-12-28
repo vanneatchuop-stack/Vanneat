@@ -7,14 +7,14 @@ import { BOOK, sendFilm, sendGuide, STEPS } from "./guide.js";
 import { collect, forget, imageIn, inbox } from "./inbox.js";
 import { botName, captionOf, fullName, pdfFile, post, storedPdf, telegram } from "./telegram.js";
 import { translate } from "./translate.js";
-import { readUpload } from "./upload.js";
+import { receive } from "./upload.js";
 
 export { Directory } from "./directory.js";
 
 const LOGIN_MAX_AGE = 24 * 60 * 60; // seconds
 const HISTORY_PAGE = 30;
 const MAX_LOGOS = 3;
-const MAX_LOGO_TEXT = 1_950_000; // characters of base64; a row in the database holds 2 MB
+const MAX_IMAGE_TEXT = 1_950_000; // characters of base64; a row in the database holds 2 MB
 const MAX_GROUP_CHECKS = 30; // Cloudflare's free plan allows 50 outgoing calls per request
 
 // Everything in public/ (the mini app) is served before this code runs.
@@ -40,7 +40,7 @@ export default {
       if (pathname === "/api/setup") return setup(env, user, access);
       if (pathname.startsWith("/api/members") && access.owner) return members(request, env, pathname);
       if (pathname.startsWith("/api/projects")) return projects(request, env, user, access, pathname);
-      if (pathname === "/api/report") return report(request, env, user, access);
+      if (pathname === "/api/report") return receive(request, env, ctx, user, (info, pdf) => report(env, user, access, readInfo(info), pdf, origin));
       if (pathname === "/api/history") return history(request, env, user, access);
       if (pathname.startsWith("/api/history/")) return pastReport(request, env, user, access, pathname);
     }
@@ -288,8 +288,8 @@ async function projects(request, env, user, { owner, groups }, pathname) {
   if (pathname === "/api/projects/open") {
     const found = await directory(env).project(Number(body.id));
     if (!found) return new Response("Project not found.", { status: 404 });
-    const { name, location, logos } = found;
-    return Response.json({ name, location, logos, groups: found.groups.filter((id) => titles.has(id)) });
+    const { name, location, logos, plan } = found;
+    return Response.json({ name, location, logos, plan, groups: found.groups.filter((id) => titles.has(id)) });
   }
   if (pathname === "/api/projects/save") {
     const project = readProject(body);
@@ -311,11 +311,12 @@ async function projects(request, env, user, { owner, groups }, pathname) {
 // The ids of the groups that the user ticked, each of them once.
 const readGroups = (ids) => (Array.isArray(ids) ? [...new Set(ids.map(String))] : []);
 
-function readProject({ name, location, groups, logos = [] }) {
+function readProject({ name, location, groups, logos = [], plan = null }) {
   const text = (value, max) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
-  const isLogo = (png) => typeof png === "string" && png.length <= MAX_LOGO_TEXT && /^iVBORw0KGgo[A-Za-z0-9+/]+={0,2}$/.test(png);
-  if (!text(name, 100) || !Array.isArray(logos) || logos.length > MAX_LOGOS || !logos.every(isLogo)) return null;
-  return { name: text(name, 100), location: text(location, 200), groups: readGroups(groups), logos };
+  const isImage = (value, start) => typeof value === "string" && value.length <= MAX_IMAGE_TEXT && value.startsWith(start) && /^[A-Za-z0-9+/]+={0,2}$/.test(value);
+  if (!text(name, 100) || !Array.isArray(logos) || logos.length > MAX_LOGOS) return null;
+  if (!logos.every((png) => isImage(png, "iVBORw0KGgo")) || (plan !== null && !isImage(plan, "/9j/"))) return null;
+  return { name: text(name, 100), location: text(location, 200), groups: readGroups(groups), logos, plan };
 }
 
 // Turns a position into the name of the place, using OpenStreetMap. It only gets the
@@ -353,11 +354,7 @@ async function placeName(request) {
 
 // Receives the finished PDF, sends it to the user's own chat and then to the groups they ticked. If someone has
 // to check and sign it first, that person gets it, and the groups get the signed one.
-async function report(request, env, user, access) {
-  const upload = await readUpload(request);
-  if (upload.refused) return upload.refused;
-  const { pdf } = upload;
-  const info = readInfo(upload.info);
+async function report(env, user, access, info, pdf, origin) {
   if (!info) return new Response("That is not a report.", { status: 400 });
   const { id, copyOf, project, number, title, date, author, groups, suffix, details, check } = info; // copyOf is for an English copy
   if (!groups.every((group) => access.groups.some((g) => g.id === group))) {
@@ -399,7 +396,6 @@ async function report(request, env, user, access) {
   let posted = [];
   if (checker) {
     try {
-      const { origin } = new URL(request.url);
       const messageId = await askToSign(env, checker.userId, fileId, words, fullName(user), id, origin);
       asked = { id, userId: checker.userId, name: checker.name, messageId, groups, data: JSON.stringify({ ...check.data, suffix }), origin };
       sent.push({ chat: checker.userId, message: messageId, words });

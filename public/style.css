@@ -104,12 +104,13 @@ header { display: flex; justify-content: space-between; align-items: center; gap
   display: grid; place-items: center; flex: none; width: 52px; height: 52px; padding: 0; border: 0; border-radius: 26px; background: var(--panel);
 }
 #open-drafts { position: relative; }
-/* How many other reports are unfinished */
-#other-count {
+/* How many other reports are unfinished, or photos not on the plan */
+#other-count, #place-photos b {
   position: absolute; top: 0; right: 0; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px;
   background: var(--vest); color: var(--on-vest); font-size: 12px; line-height: 20px; font-weight: 700; text-align: center;
 }
-#other-count:empty { display: none; }
+#place-photos b { top: -4px; right: -4px; }
+#other-count:empty, #place-photos b:empty { display: none; }
 /* What to change, from the person who sent the report back, or that this is an English copy. */
 .about-this { margin-bottom: 8px; padding: 14px 16px; border-radius: 22px; background: var(--vest); color: var(--on-vest); font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
 .logos { display: flex; flex: 1; flex-wrap: wrap; gap: 8px; }
@@ -177,6 +178,14 @@ header { display: flex; justify-content: space-between; align-items: center; gap
 #cover-photos img { display: block; width: 100%; height: 100%; object-fit: cover; }
 #cover-photos label:has(:checked)::after { content: ""; position: absolute; inset: 0; border-radius: 16px; box-shadow: inset 0 0 0 4px var(--vest), inset 0 0 0 6px #12140f; pointer-events: none; }
 #cover-photos label:has(:focus-visible) { outline: 3px solid var(--text); outline-offset: 2px; }
+/* The plan: the whole row adds or opens it. */
+#plan-row { position: relative; }
+#plan-row .pick { position: static; min-height: 44px; }
+#plan-row .pick:focus-within { outline: 0; }
+#plan-row:has(:focus-visible) { outline: 3px solid var(--text); outline-offset: -3px; border-radius: 22px; }
+#open-plan { flex: none; width: 60px; height: 44px; padding: 0; border: 0; border-radius: 12px; background: #fff; box-shadow: inset 0 0 0 2px var(--line); }
+#open-plan::after { content: ""; position: absolute; inset: 0; }
+#open-plan img { display: block; width: 100%; height: 100%; padding: 4px; object-fit: contain; }
 .look > div { flex: 2 1 88px; }
 .look > div + div { flex: 5 1 208px; }
 .look > div > span { display: block; padding: 0 4px; }
@@ -238,6 +247,8 @@ summary::after {
 /* Lets the AI write captions, and stops it. */
 #describe { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--vest); color: var(--on-vest); }
 #describe[aria-pressed="true"] { background: var(--chosen); color: var(--on-chosen); }
+/* Opens the plan. The number says how many photos are not on it yet. */
+#place-photos { position: relative; display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--panel); }
 #describe[aria-pressed="true"] > :first-child, #describe[aria-pressed="false"] > :last-child { display: none; }
 #count { padding: 4px 12px; border-radius: 14px; background: var(--panel); font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
 #count:empty { display: none; }
@@ -529,6 +540,38 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
 #earlier-photos img { display: block; width: 100%; height: 100%; object-fit: cover; }
 #earlier-photos .name { display: block; min-height: 40px; padding: 8px 12px; font-size: 14px; line-height: 1.4; font-weight: 600; overflow-wrap: anywhere; }
 
+/* ---- A plan with the numbers of the photos ---- */
+
+#plan[open] { display: flex; flex-direction: column; gap: 10px; height: 100%; }
+#plan > * { flex: none; }
+#plan header { gap: 8px; padding-left: 4px; }
+#plan h2 { margin-right: auto; }
+/* The photo that a tap puts on the plan */
+#plan-photo { display: flex; align-items: center; gap: 12px; padding: 6px; border-radius: 22px; background: var(--panel); }
+#plan-photo .shot { position: relative; flex: none; width: clamp(72px, 26vw, 112px); height: 84px; border-radius: 17px; overflow: hidden; }
+#plan-photo img, #plan-photos img { display: block; width: 100%; height: 100%; object-fit: cover; }
+#plan-photo p { flex: 1; min-width: 0; line-height: 1.35; }
+#plan-photo .name { display: block; overflow: hidden; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+#plan-photo small { display: block; color: var(--muted); font-size: 14px; }
+#off-plan { flex: none; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; background: var(--soft); font-size: 26px; line-height: 1; }
+#plan .number { position: absolute; top: 5px; left: 5px; min-width: 24px; padding: 0 6px; border-radius: 12px; background: #12140f; color: #fff; font-size: 13px; line-height: 22px; font-weight: 700; text-align: center; }
+#plan-photo .number, #plan .placed .number { background: var(--vest); color: var(--on-vest); }
+#plan-empty { margin: 0 4px; }
+#plan-board { position: relative; flex: 1; min-height: 120px; border-radius: 24px; background: var(--panel); overflow: hidden; touch-action: none; cursor: crosshair; -webkit-user-select: none; user-select: none; }
+#plan-board:focus-visible { outline-offset: -3px; }
+#plan-image { position: absolute; top: 0; left: 0; background: #fff; pointer-events: none; } /* else a mouse would drag the picture away */
+#plan-points { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.point rect { fill: #c8f423; stroke: #12140f; }
+.point text { fill: #12140f; stroke: none; font-weight: 700; text-anchor: middle; }
+.point.current rect { fill: #12140f; stroke: #c8f423; }
+.point.current text { fill: #c8f423; }
+/* All photos. The ones on the plan have a lime number. */
+#plan-photos { display: flex; gap: 8px; margin: 0 calc(-1 * var(--right)) 0 calc(-1 * var(--left)); padding: 0 var(--right) 0 var(--left); overflow-x: auto; }
+#plan-photos label { position: relative; flex: none; width: 60px; height: 60px; border-radius: 16px; overflow: hidden; }
+#plan-photos input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+#plan-photos label:has(:checked)::after { content: ""; position: absolute; inset: 0; border-radius: 16px; box-shadow: inset 0 0 0 4px var(--vest), inset 0 0 0 6px #12140f; pointer-events: none; }
+#plan-photos label:has(:focus-visible) { outline: 3px solid var(--text); outline-offset: -3px; }
+
 /* ---- Quick captions ---- */
 
 #phrases[open] { display: flex; flex-direction: column; }
@@ -608,6 +651,13 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
   #sheet[open] { display: grid; grid-template-columns: 3fr 2fr; grid-template-rows: auto auto 1fr auto; column-gap: 16px; }
   #sheet > * { grid-column: 2; }
   #sheet .preview { grid-column: 1; grid-row: 1 / 5; min-height: min(60vh, 560px); margin: 0; }
+  /* The plan with all photos beside it */
+  #plan { max-width: 1120px; }
+  #plan[open] { display: grid; grid-template-columns: minmax(0, 1fr) clamp(240px, 36%, 340px); grid-template-rows: auto auto minmax(0, 1fr); column-gap: 16px; }
+  #plan > * { grid-column: 2; }
+  #plan-board { grid-column: 1; grid-row: 1 / 4; }
+  #plan-photo .shot { width: clamp(72px, 10vw, 112px); }
+  #plan-photos { flex-wrap: wrap; align-content: flex-start; margin: 0; padding: 0; overflow: auto; }
 }
 @media (min-width: 700px) and (min-height: 501px) {
   dialog { margin: auto; border-radius: 32px; padding-bottom: 14px; }

@@ -6,7 +6,9 @@ const LOGO_SIDE = 600;
 const PICTURE_SIDE = 800;
 const GLANCE_SIDE = 640;
 const THUMB_SIDE = 200;
+const PLAN_SIDE = 2000;
 const LARGEST = 400 * 1024; // bytes of a photo, so that a report with 40 of them can be sent
+const LARGEST_PLAN = 1400 * 1024; // so that it can be saved with a project
 const MINUTE = 60 * 1000;
 
 const files = new WeakMap(); // the file that a photo came from, while the app stays open
@@ -39,13 +41,13 @@ export function paint(canvas, img, maxSide, { background, frame = WHOLE } = {}) 
 }
 
 // The browser also applies the camera's rotation. Returns { bytes, width, height }.
-async function redraw(file, maxSide, type, options) {
+async function redraw(file, maxSide, type, { largest = LARGEST, ...options } = {}) {
   const canvas = document.createElement("canvas");
   paint(canvas, await loadImage(file), maxSide, options);
   let blob;
   for (const quality of [0.82, 0.7, 0.55, 0.4]) {
     blob = await new Promise((resolve) => canvas.toBlob(resolve, type, quality));
-    if (blob.size <= LARGEST || type !== "image/jpeg") break; // only photos with many small details are larger
+    if (blob.size <= largest || type !== "image/jpeg") break; // only photos with many small details are larger
   }
   return { bytes: await blob.arrayBuffer(), width: canvas.width, height: canvas.height };
 }
@@ -56,6 +58,7 @@ async function asJpeg(file, maxSide, frame) {
 }
 
 export const toLogo = async (file) => (await redraw(file, LOGO_SIDE, "image/png")).bytes;
+export const toPlan = async (file) => (await redraw(file, PLAN_SIDE, "image/jpeg", { background: "#fff", largest: LARGEST_PLAN })).bytes;
 export const toThumb = async (jpeg) => (await asJpeg(new Blob([jpeg], { type: "image/jpeg" }), THUMB_SIDE)).jpeg; // for a list
 export const toPicture = (file) => asJpeg(file, PICTURE_SIDE); // to put on a photo
 

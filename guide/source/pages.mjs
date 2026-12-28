@@ -5,20 +5,43 @@ import { fileURLToPath } from "node:url";
 
 const MORE = [["rebar", "ដែកកម្រាល"], ["column", "សសរបេតុង"], ["wall", "ជញ្ជាំង"], ["pipe", "បំពង់ទឹក"]];
 
+// Where the photos were taken, in parts of the plan. The fourth one belongs to the third.
+export const SPOTS = [[0.225, 0.36], [0.5, 0.36], [0.78, 0.36]];
+
 // What to choose in the app for each picture. plain leaves out the headings and before and after, so that the page is
 // full. english is the copy that the app makes once a report is sent.
 export const PAGES = {
   report: {},
   cover: { cover: true },
+  plan: { plan: true },
   two: { perPage: 2 },
   eight: { more: 4, perPage: 8, plain: true },
   landscape: { more: 2, perPage: 6, plain: true, paper: "landscape" },
   english: { english: true },
 };
 
+// A place on the plan, as a box on the screen
+export async function placeOf(page, [x, y]) {
+  const plan = await page.locator("#plan-image").boundingBox();
+  return { x: plan.x + x * plan.width, y: plan.y + y * plan.height, width: 0, height: 0 };
+}
+
+// Adds a plan to the report and puts the photos on it, except those without a spot.
+export async function placePhotos(page, spots) {
+  await page.setInputFiles("#plan-file", fileURLToPath(new URL("../../mockup/site-photos/plan.jpg", import.meta.url)));
+  await page.locator("#plan[open]").waitFor();
+  for (const [i, spot] of spots.entries()) {
+    if (!spot) continue;
+    await page.locator("#plan-photos label").nth(i).click();
+    const { x, y } = await placeOf(page, spot);
+    await page.touchscreen.tap(x, y);
+    await page.waitForFunction((n) => document.querySelectorAll("#plan-photos .placed").length > n, i);
+  }
+}
+
 // Saves the first page of such a report as <folder>/page-<name>.jpg.
 export async function takePage(open, name, folder) {
-  const { cover, english, more = 0, paper = "portrait", perPage = 4, plain } = PAGES[name];
+  const { cover, english, more = 0, paper = "portrait", perPage = 4, plain, plan } = PAGES[name];
   const page = await open("km");
   const before = await page.locator(".thumb").count();
   if (plain) {
@@ -34,6 +57,10 @@ export async function takePage(open, name, folder) {
   await page.locator(`#paper [value=${paper}]`).check({ force: true });
   await page.locator(`#per-page [value="${perPage}"]`).check({ force: true });
   if (cover) await page.locator("#cover").check();
+  if (plan) {
+    await placePhotos(page, SPOTS);
+    await page.locator("#plan-done").click();
+  }
   await page.locator("#submit").click();
   if (english) {
     await page.locator("#send").click();
@@ -62,9 +89,9 @@ const POINTS = [
   { x: 0.375, y: 0.9, words: "ហត្ថលេខា" },
   { x: 0.4, y: 0.965, words: "ឈ្មោះឯកសារ ទំព័រ<br>និងកាលបរិច្ឆេទ" },
 ];
-const CHOICES = [["cover", "ទំព័រក្រប"], ["two", "រូបថត ២"], ["eight", "រូបថត ៨"], ["landscape", "ក្រដាសផ្តេក"], ["english", "អង់គ្លេស"]];
+const CHOICES = [["cover", "ទំព័រក្រប"], ["plan", "ប្លង់"], ["two", "រូបថត ២"], ["eight", "រូបថត ៨"], ["landscape", "ក្រដាសផ្តេក"], ["english", "អង់គ្លេស"]];
 
-const LEFT = 48, WIDTH = 452, SMALL = 150; // of the large page, and the height of the small ones
+const LEFT = 48, WIDTH = 452, SMALL = 132; // of the large page, and the height of the small ones
 const A4 = Math.SQRT2;
 const point = (i, style) => `<span style="${style}; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; box-sizing: border-box; border: 2px solid #12140f; border-radius: 50%; background: #c8f423; color: #12140f; font-size: 18px; line-height: 1; font-weight: 700">${"១២៣៤៥៦៧៨"[i]}</span>`;
 

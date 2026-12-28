@@ -62,18 +62,23 @@ async function open(options, folded = false) {
   return { page, phone, picture: (name) => page.screenshot({ path: `${pictures}/${name}.png` }) };
 }
 
+// Waits until the PDF beside the phone has changed.
+const changing = (page) => async (action) => {
+  const before = await page.evaluate(() => [...document.querySelectorAll("#pages canvas")].map((canvas) => canvas.toDataURL()));
+  await action();
+  await page.waitForFunction((before) => {
+    const now = [...document.querySelectorAll("#pages canvas")].map((canvas) => canvas.toDataURL());
+    return now.length !== before.length || now.some((url, i) => url !== before[i]);
+  }, before);
+};
+
 const computer = { viewport: { width: 1280, height: 860 } };
 const calm = { ...computer, reducedMotion: "reduce" }; // the page does not glide away under the pen
 
 async function writing() {
   const { page, phone, picture } = await open(computer);
   const message = () => page.textContent("#caption");
-  const pdf = () => page.evaluate(() => document.querySelector("#pages canvas").toDataURL());
-  const pdfChanges = async (action) => {
-    const before = await pdf();
-    await action();
-    await page.waitForFunction((old) => document.querySelector("#pages canvas").toDataURL() !== old, before);
-  };
+  const pdfChanges = changing(page);
   ok("font", await page.evaluate(async () => { await document.fonts.ready; return document.fonts.check("16px 'Google Sans'"); }));
   await picture("wide");
   ok("message", (await message()) === "Weekly progress\nRiverside Tower  |  RT-007", await message());
@@ -405,7 +410,7 @@ async function translating() {
 async function comparing() {
   const { page, phone, picture } = await open(computer, true);
   await picture("short");
-  ok("the short form", (await phone.locator("#summary").isHidden()) && (await phone.locator("#facts .line").textContent()).startsWith("RT-007  |  ") && (await phone.locator("#more .line").textContent()) === "Landscape, 6 photos per page  |  Summary  |  Signature", await phone.locator("#more .line").textContent());
+  ok("the short form", (await phone.locator("#summary").isHidden()) && (await phone.locator("#facts .line").textContent()).startsWith("RT-007  |  ") && (await phone.locator("#more .line").textContent()) === "Landscape, 6 photos per page  |  Plan  |  Summary  |  Signature", await phone.locator("#more .line").textContent());
   await phone.locator("#photos .thumb").nth(0).click();
   await phone.locator("#earlier-open").click();
   await phone.locator("#earlier-reports li").nth(1).waitFor();
@@ -437,6 +442,52 @@ async function chatting() {
   await phone.locator(".ask button", { hasText: /^Add$/ }).click();
   await phone.locator("#photos li:not(.head)").nth(5).waitFor();
   ok("or added to it", (await captions()).length === 6);
+}
+
+// The numbers of the photos on the plan, which stays with the project
+async function placing() {
+  const { page, phone, picture } = await open(calm);
+  const pdfChanges = changing(page);
+  const missing = () => phone.locator("#place-photos b").textContent();
+  const tap = async (x, y) => {
+    const plan = await phone.locator("#plan-image").boundingBox();
+    await page.mouse.click(plan.x + plan.width * x, plan.y + plan.height * y);
+  };
+  ok("one photo is not on the plan", (await missing()) === "1", await missing());
+  await page.locator("#app").evaluate((app) => app.scrollIntoView());
+  await phone.locator("#place-photos").click();
+  await phone.locator("#plan-image").waitFor();
+  await picture("plan");
+  await pdfChanges(() => tap(0.34, 0.54));
+  await picture("plan-placed");
+  ok("a tap puts it there", (await phone.locator(".point").allTextContents()).sort().join() === "1,2,3–4", (await phone.locator(".point").allTextContents()).join());
+  await phone.locator("#plan-done").click();
+  ok("now all are on it", (await missing()) === "" && (await phone.locator("#plan-note").textContent()) === "4 of 4 photos on the plan");
+  await phone.locator("#open-projects").click();
+  await phone.locator("#project-list .use").nth(0).click();
+  await phone.locator("#form").waitFor();
+  const other = await phone.locator("#place-photos").isHidden();
+  await phone.locator("#open-projects").click();
+  await phone.locator("#project-list .use").nth(1).click();
+  await phone.locator("#form").waitFor();
+  ok("the plan belongs to its project", other && (await missing()) === "4", await missing());
+}
+
+// Without internet a report waits, and goes out by itself later.
+async function waiting() {
+  const { page, phone, picture } = await open(calm);
+  await phone.locator("#submit").click();
+  await phone.locator("#sheets img[src]").first().waitFor();
+  await page.click("#internet");
+  await phone.locator("#send").click();
+  await phone.locator("#send", { hasText: "Try again" }).waitFor();
+  await picture("offline");
+  const note = await phone.locator("#check [role=status]").textContent();
+  ok("without internet it waits", note.startsWith("No connection."), note);
+  await page.click("#internet");
+  await phone.locator("#done").waitFor();
+  await picture("online-again");
+  ok("and then goes out by itself", (await phone.locator("#sent-note").textContent()).includes("Riverside site team"), await phone.locator("#sent-note").textContent());
 }
 
 // Members, Telegram's back button and the location
@@ -475,7 +526,7 @@ async function dark() {
 
 // Five at a time: with more of them, the pages wait too long for each other.
 const wanted = process.argv.slice(3);
-const all = [writing, sending, helping, returning, translating, several, comparing, chatting, around, small, dark]
+const all = [writing, sending, helping, returning, translating, several, comparing, chatting, placing, waiting, around, small, dark]
   .filter(({ name }) => !wanted.length || wanted.includes(name));
 await Promise.all(Array.from({ length: 5 }, async () => {
   for (let next = all.shift(); next; next = all.shift()) {

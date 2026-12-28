@@ -12,6 +12,8 @@ const QUESTIONS_AT_ONCE = 8;
 const POSTS_AT_ONCE = 11;
 const QUIET = 2500; // milliseconds without another photo before the bot asks what to do with them
 const PHOTOS_KEPT = 30 * DAY;
+const UPLOADS_KEPT = 30 * DAY;
+const UPLOAD_TIME = 2 * MINUTE; // after this long without an answer, the bot no longer works on an upload
 const MAX_PHOTOS = 40; // in a report
 
 // What a search looks through. A date can be typed as 2026-01-05, 05/01/2026 or 5/1/2026.
@@ -60,6 +62,8 @@ export class Directory extends DurableObject {
     )`);
     // Each logo is a PNG in base64, in a row of its own because a row holds at most 2 MB.
     this.sql.exec("CREATE TABLE IF NOT EXISTS project_logos (project_id INTEGER NOT NULL, png TEXT NOT NULL)");
+    // The plan of a project, a JPEG in base64
+    this.sql.exec("CREATE TABLE IF NOT EXISTS project_plans (project_id INTEGER PRIMARY KEY, jpeg TEXT NOT NULL)");
     // Reports that wait for the signature of someone else, user_id. group_id has the groups that get the signed one,
     // and data is the JSON needed to make the PDF again, with the author's signature. A row goes once it is signed.
     this.sql.exec(`CREATE TABLE IF NOT EXISTS checks (
@@ -85,6 +89,8 @@ export class Directory extends DurableObject {
       note TEXT, remove INTEGER NOT NULL DEFAULT 0, due_at INTEGER, PRIMARY KEY (chat_id, message_id)
     )`);
     this.sql.exec("CREATE INDEX IF NOT EXISTS posts_by_report ON posts (report_id)");
+    // The PDFs that have arrived, and what the phone was answered: it may have lost the connection before it got that.
+    this.sql.exec("CREATE TABLE IF NOT EXISTS uploads (key TEXT PRIMARY KEY, at INTEGER NOT NULL, answer TEXT)");
     ctx.blockConcurrencyWhile(() => this.countProjects().catch((err) => console.error("projects not counted", err)));
   }
 
@@ -245,31 +251,37 @@ export class Directory extends DurableObject {
     const [project] = this.sql.exec("SELECT * FROM projects WHERE id = ?", id).toArray();
     if (!project) return null;
     const logos = this.sql.exec("SELECT png FROM project_logos WHERE project_id = ? ORDER BY rowid", id).toArray();
-    return { ...withGroups(project), logos: logos.map(({ png }) => png) };
+    const [plan] = this.sql.exec("SELECT jpeg FROM project_plans WHERE project_id = ?", id).toArray();
+    return { ...withGroups(project), logos: logos.map(({ png }) => png), plan: plan?.jpeg ?? null };
   }
 
   // Saving a name that is already there changes that project. Only the person who saved it
   // and the owner may do that or remove it; both return false for anyone else.
-  async saveProject(userId, isOwner, { name, location, groups, logos }) {
+  async saveProject(userId, isOwner, { name, location, groups, logos, plan }) {
     const find = () => this.sql.exec("SELECT id, user_id FROM projects WHERE name = ?", name).toArray()[0];
     const earlier = find();
     if (earlier && earlier.user_id !== userId && !isOwner) return false;
     if (earlier) {
       this.sql.exec("UPDATE projects SET name = ?, location = ?, group_id = ? WHERE id = ?", name, location, groups.join(","), earlier.id);
-      this.sql.exec("DELETE FROM project_logos WHERE project_id = ?", earlier.id);
+      this.dropImages(earlier.id);
     } else {
       this.sql.exec("INSERT INTO projects (user_id, name, location, group_id) VALUES (?, ?, ?, ?)", userId, name, location, groups.join(","));
     }
     const { id } = find();
     for (const png of logos) this.sql.exec("INSERT INTO project_logos (project_id, png) VALUES (?, ?)", id, png);
+    if (plan) this.sql.exec("INSERT INTO project_plans (project_id, jpeg) VALUES (?, ?)", id, plan);
     return true;
+  }
+
+  dropImages(projectId) {
+    for (const table of ["project_logos", "project_plans"]) this.sql.exec(`DELETE FROM ${table} WHERE project_id = ?`, projectId);
   }
 
   async removeProject(userId, isOwner, id) {
     const [project] = this.sql.exec("SELECT user_id FROM projects WHERE id = ?", id).toArray();
     if (project && project.user_id !== userId && !isOwner) return false;
     this.sql.exec("DELETE FROM projects WHERE id = ?", id);
-    this.sql.exec("DELETE FROM project_logos WHERE project_id = ?", id);
+    this.dropImages(id);
     return true;
   }
 
@@ -320,6 +332,24 @@ export class Directory extends DurableObject {
       if (projectKey(project)) await this.claim(scopeOf(project), number, id);
     }
     await this.store.put("projectsCounted", true);
+  }
+
+  // ---- Uploads ----
+
+  // What is known about an upload: { answer }, or { isBusy } while the bot works on it. For a new one, the work can start.
+  async upload(key, isNew) {
+    const [known] = this.sql.exec("SELECT at, answer FROM uploads WHERE key = ?", key).toArray();
+    if (known?.answer) return { answer: known.answer };
+    if (known && Date.now() - known.at < UPLOAD_TIME) return { isBusy: true };
+    if (isNew) this.sql.exec("INSERT OR REPLACE INTO uploads (key, at) VALUES (?, ?)", key, Date.now());
+    return {};
+  }
+
+  // Without an answer the work has failed, and the same upload can be tried again.
+  async answerUpload(key, answer) {
+    if (answer) this.sql.exec("UPDATE uploads SET answer = ? WHERE key = ?", answer, key);
+    else this.sql.exec("DELETE FROM uploads WHERE key = ?", key);
+    this.sql.exec("DELETE FROM uploads WHERE at < ?", Date.now() - UPLOADS_KEPT);
   }
 
   // ---- Sent reports ----

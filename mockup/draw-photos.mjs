@@ -1,7 +1,8 @@
-// Draws the four sample "photos" and two made-up logos into site-photos/.
+// Draws the four sample "photos", two made-up logos and a made-up floor plan into site-photos/.
 //
 //   cd mockup && node draw-photos.mjs
 import { chromium } from "playwright-core";
+import { FACES } from "../poster/source/sheet.mjs"; // the app's font
 const tex = (id, f, dark, seed) => `<filter id="${id}" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="${f}" numOctaves="5" seed="${seed}"/><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  ${dark} 0 0 0 -${dark * 0.42}"/><feComposite in2="SourceGraphic" operator="in"/><feBlend in2="SourceGraphic" mode="multiply"/></filter>`;
 const rough = `<filter id="rough"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="4" seed="8"/><feDisplacementMap in="SourceGraphic" scale="26"/></filter><filter id="soft"><feGaussianBlur stdDeviation="22"/></filter><filter id="soft2"><feGaussianBlur stdDeviation="7"/></filter>`;
 const wall = `<defs><linearGradient id="wall" x2="1" y2=".3"><stop stop-color="#d9d3c3"/><stop offset="1" stop-color="#bdb5a2"/></linearGradient><linearGradient id="pipe2"><stop stop-color="#eef0ee"/><stop offset=".5" stop-color="#c3c8c6"/><stop offset="1" stop-color="#7f8583"/></linearGradient><linearGradient id="pipe" x2="0" y2="1"><stop stop-color="#eef0ee"/><stop offset=".5" stop-color="#c3c8c6"/><stop offset="1" stop-color="#7f8583"/></linearGradient></defs>
@@ -44,4 +45,20 @@ for (const [name, [width, svg]] of Object.entries(logos)) {
   await p.setContent(`<style>body{margin:0;font-family:"Google Sans",Arial}svg{display:block}</style>${svg}`);
   await p.screenshot({ path: `site-photos/${name}.png`, omitBackground: true });
 }
+// The floor plan
+const line = "#3a3f36", thin = "#8d9485";
+const door = (x, y, r, turn) => `<g transform="translate(${x} ${y}) rotate(${turn})"><path d="M0 0H${r}" stroke="#fff" stroke-width="11"/><path d="M0 0V${r}A${r} ${r} 0 0 0 ${r} 0" fill="none" stroke="${thin}" stroke-width="1.6"/></g>`;
+const plan = `<g fill="none" stroke-linecap="square">
+${[["A", 60], ["B", 220], ["C", 420], ["D", 580]].map(([n, x]) => `<path d="M${x} 34V420" stroke="#c9cec2" stroke-width="1.2" stroke-dasharray="9 5 2 5"/><circle cx="${x}" cy="20" r="13" stroke="${thin}" stroke-width="1.6" fill="#fff"/><text x="${x}" y="25" fill="${line}" font-size="14" font-weight="500" text-anchor="middle">${n}</text>`).join("")}
+${[[1, 80], [2, 230], [3, 390]].map(([n, y]) => `<path d="M34 ${y}H606" stroke="#c9cec2" stroke-width="1.2" stroke-dasharray="9 5 2 5"/><circle cx="20" cy="${y}" r="13" stroke="${thin}" stroke-width="1.6" fill="#fff"/><text x="20" y="${y + 5}" fill="${line}" font-size="14" font-weight="500" text-anchor="middle">${n}</text>`).join("")}
+<path d="M60 80H580V390H60z" stroke="${line}" stroke-width="9"/>
+<path d="M220 80V230H60M420 80V230H580M220 390V300M420 390V300H580" stroke="${line}" stroke-width="6"/>
+${[[100, 80], [280, 80], [460, 80], [100, 390], [460, 390]].map(([x, y]) => `<path d="M${x} ${y}h80" stroke="#fff" stroke-width="10"/><path d="M${x} ${y - 4}h80M${x} ${y}h80M${x} ${y + 4}h80" stroke="${thin}" stroke-width="1.4"/>`).join("")}
+${door(220, 190, 34, 90)}${door(420, 230, 34, 180)}${door(290, 390, 44, -90)}${door(220, 348, 34, 90)}
+<g stroke="${thin}" stroke-width="1.6">${Array.from({ length: 9 }, (_, i) => `<path d="M${440 + i * 15} 306V384"/>`).join("")}<path d="M436 345H574"/></g>
+</g><g fill="${line}">${[60, 220, 420, 580].flatMap((x) => [80, 230, 390].map((y) => `<rect x="${x - 9}" y="${y - 9}" width="18" height="18"/>`)).join("")}</g>`;
+const sheet = await b.newPage({ viewport: { width: 640, height: 440 }, deviceScaleFactor: 2.5 });
+await sheet.setContent(`<!doctype html><meta charset="utf-8"><style>${FACES} body{margin:0;background:#fff}</style><svg viewBox="0 0 640 440" style="display:block;width:640px" font-family="Google Sans">${plan}</svg>`);
+await sheet.evaluate(() => document.fonts.ready);
+await sheet.screenshot({ path: "site-photos/plan.jpg", type: "jpeg", quality: 88 });
 await b.close();

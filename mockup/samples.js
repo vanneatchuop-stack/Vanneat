@@ -3,6 +3,7 @@ import column from "./site-photos/column.jpg";
 import rebar from "./site-photos/rebar.jpg";
 import wall from "./site-photos/wall.jpg";
 import pipe from "./site-photos/pipe.jpg";
+import plan from "./site-photos/plan.jpg";
 import tower from "./site-photos/tower.png";
 import north from "./site-photos/north.png";
 import signature from "./signature.js";
@@ -37,7 +38,7 @@ export const members = [[3, "dara_sample", "Dara Sample", 700000001], [2, "sokha
 
 export const projects = [
   { id: 1, name: "Market Street School", location: "Market Street", groups: ["-2"], logos: [north] },
-  { id: 2, name: "Riverside Tower", location: "Street 12, Phnom Penh", groups: ["-1", "-2"], logos: [tower, north] },
+  { id: 2, name: "Riverside Tower", location: "Street 12, Phnom Penh", groups: ["-1", "-2"], logos: [tower, north], plan },
 ];
 
 // Reports that were sent earlier. photos are positions in the list above.
@@ -54,11 +55,13 @@ export const english = { "វឌ្ឍនភាពការងារប្រច
 
 // The report on the screen, half done. Whatever a visitor changes is kept in their browser.
 export const keepsChanges = true;
+// Where its photos were taken on the plan. The second one still has to be put there.
+const spots = [[0.225, 0.36], undefined, [0.78, 0.36], [0.78, 0.36]];
 export const report = {
   language: "en", sent: false, reportId: "sample", numberFixed: true, logos: [tower, north], groups: [groups[0]], stamp: true,
   paper: "landscape", suffix: "_CVN", title: "Weekly progress", project: "Riverside Tower", number: "RT-007", date: day(0),
   location: "Street 12, Phnom Penh", author: "Site supervisor", perPage: "6",
-  photos, headings: [{ at: 0, text: "Level 2" }, { at: 2, text: "Basement" }],
+  plan, photos: photos.map((photo, i) => ({ ...photo, spot: spots[i] })), headings: [{ at: 0, text: "Level 2" }, { at: 2, text: "Level 2, east side" }],
   summary: "The column on level 2 is ready and the new water pipe is in. Next: concrete for the slab.",
   sign: true, checker: "", signatures: { author: { strokes: signature, words: "Site supervisor", at: `${day(0)}T09:20` } },
 };

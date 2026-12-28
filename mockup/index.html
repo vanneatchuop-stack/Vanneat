@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Photo Report live mock-up</title>
-<meta name="claude:search" content="Working mock-up of a phone app that turns photos into a PDF report. You fill in the report on a phone screen, with title, saved projects, report number, logos, photos, captions written by AI, and text, arrows and pictures on the photos. The finished PDF and the group chat message update beside it, and a second person checks the report on their own phone, and signs it or sends it back with a note. Several reports can be unfinished at once, and the reports of a week become one. A report in Khmer gets an English copy, translated by AI, and a report that was sent can be corrected or taken back. Each project counts its own report numbers. Photos that are sent to the bot in the chat become a report too. Lime, black and concrete grey. Also: photo report app prototype, site progress report demo, photo report preview.">
+<meta name="claude:search" content="Working mock-up of a phone app that turns photos into a PDF report. You fill in the report on a phone screen, with title, saved projects, report number, logos, photos, captions written by AI, and text, arrows and pictures on the photos. A plan shows where each photo was taken, with the numbers of the photos on it. Without internet, a report goes out by itself later. The finished PDF and the group chat message update beside it, and a second person checks the report on their own phone, and signs it or sends it back with a note. Several reports can be unfinished at once, and the reports of a week become one. A report in Khmer gets an English copy, translated by AI, and a report that was sent can be corrected or taken back. Each project counts its own report numbers. Photos that are sent to the bot in the chat become a report too. Lime, black and concrete grey. Also: photo report app prototype, site progress report demo, photo report preview.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;600;700&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#c8f423,#12140f);--ink:light-dark(#12140f,#f1f4ea);--dim:light-dark(#3a4710,#b4bba6);--case:light-dark(#12140f,#2b2f25);--on-case:#f1f4ea;--card:light-dark(#fff,#23261e);--soft:light-dark(#e9ebe5,#34382d);--mark:light-dark(#12140f,#c8f423);--on-mark:light-dark(#c8f423,#12140f)}
@@ -21,6 +21,10 @@ main{display:grid;grid-template-columns:minmax(0,min(390px,46%)) minmax(0,1fr);g
 .phone{padding:10px;border-radius:44px;background:var(--case);color:var(--on-case)}
 .phone div{display:grid;grid-template-columns:72px 1fr 72px;align-items:center;min-height:44px;text-align:center;font-weight:600}
 .phone button{min-height:44px;border:0;border-radius:22px;background:none;color:inherit;font:inherit;font-weight:400;cursor:pointer}
+.phone #internet{justify-self:end;display:grid;place-items:center;width:44px;border-radius:50%}
+#internet svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
+#internet[aria-pressed=true] .cut{display:none}
+.phone #internet[aria-pressed=false]{background:#c8f423;color:#12140f}
 .phone iframe{width:100%;height:clamp(560px,calc(100vh - 230px),800px);border:0;border-radius:34px;background:var(--soft)}
 .phone.other{background:var(--soft);color:var(--ink)}
 [hidden]{display:none!important}
@@ -53,12 +57,12 @@ section h2+p{margin:-6px 0 12px;color:var(--dim)}
 <body>
 <header>
   <h1>Photo Report live mock-up</h1>
-  <p>Type in the phone and the PDF changes with it. The people, projects and photos are samples, and nothing is sent.</p>
+  <p>Type in the phone and the PDF changes with it. The people, projects and photos are samples, and nothing is sent. The Wi-Fi sign above the phone takes its internet away, so you can see what the app does then.</p>
 </header>
 <nav><a href="#app">App</a><a href="#pdf">PDF</a><a href="#chat">Message</a></nav>
 <main>
   <div class="phone" id="app">
-    <div><button id="back" type="button" hidden>Back</button><span id="whose" style="grid-column:2">Photo Report</span></div>
+    <div><button id="back" type="button" hidden>Back</button><span id="whose" style="grid-column:2">Photo Report</span><button id="internet" type="button" aria-pressed="true" aria-label="Internet on the phone" title="Internet on the phone"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 9a14 14 0 0 1 19 0M6 12.8a9 9 0 0 1 12 0M9.3 16.5a4.2 4.2 0 0 1 5.4 0M12 20h.01"/><path class="cut" d="M4 3l16 18"/></svg></button></div>
     <iframe id="frame" title="The Photo Report app"></iframe>
     <iframe id="other" title="The app on the phone of the person who checks the report" hidden></iframe>
   </div>
@@ -160,7 +164,10 @@ section h2+p{margin:-6px 0 12px;color:var(--dim)}
       request = data;
       $("sign").hidden = false;
     }
-    if (data.kind === "request?") tell(other, { ...request, kind: "request" });
+    if (data.kind === "request?") {
+      tell(other, { kind: "internet", isOn });
+      tell(other, { ...request, kind: "request" });
+    }
     if (data.kind === "signed") {
       tell(frame, data);
       $("sign").hidden = true;
@@ -187,6 +194,12 @@ section h2+p{margin:-6px 0 12px;color:var(--dim)}
       show(frame);
       flash();
     }
+  });
+  let isOn = true; // the internet on both phones
+  $("internet").addEventListener("click", () => {
+    isOn = !isOn;
+    $("internet").setAttribute("aria-pressed", isOn);
+    for (const phone of [frame, other]) tell(phone, { kind: "internet", isOn });
   });
   $("sign").addEventListener("click", () => {
     const fresh = other.cloneNode(); // so that the app starts again

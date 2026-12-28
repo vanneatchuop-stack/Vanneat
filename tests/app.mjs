@@ -67,6 +67,70 @@ export const shots = (page, screen = '#check') => page.evaluate((screen) => Prom
   return canvas.toDataURL('image/png');
 })), screen);
 
+// The page with the plan: taps at shares of its width and height, and what the numbers there say and where they are
+export function planPage(page) {
+  const plan = () => page.locator('#plan-image').boundingBox();
+  const at = async (x, y) => { const box = await plan(); return [box.x + box.width * x, box.y + box.height * y]; };
+  return {
+    plan, at,
+    open: async () => { await page.click('#place-photos'); await page.waitForSelector('#plan[open]'); },
+    tap: async (x, y) => { await page.touchscreen.tap(...(await at(x, y))); await page.waitForTimeout(30); },
+    points: () => page.evaluate(() => {
+      const plan = document.querySelector('#plan-image').getBoundingClientRect();
+      return Object.fromEntries([...document.querySelectorAll('.point')].map((point) => {
+        const { x, y, width, height } = point.querySelector('rect').getBoundingClientRect();
+        return [point.textContent, [(x + width / 2 - plan.x) / plan.width, (y + height / 2 - plan.y) / plan.height]];
+      }));
+    }),
+    // What the phone keeps: { plan: how many bytes, spots }
+    kept: async () => {
+      await page.waitForTimeout(550);
+      return page.evaluate(() => new Promise((resolve) => {
+        const request = indexedDB.open('site-report');
+        request.onsuccess = () => {
+          const get = request.result.transaction('draft').objectStore('draft').get('current');
+          get.onsuccess = () => { request.result.close(); resolve({ plan: get.result.plan?.byteLength ?? 0, spots: get.result.photos.map(({ spot }) => spot ?? null) }); };
+        };
+      }));
+    },
+  };
+}
+
+// The largest picture on a page, where a plan is larger than any photo: { x, y, width, height }
+export const largestOn = (reader, pdf, n = 1) => reader.evaluate(async ([data, n]) => {
+  const page = await (await pdfjsLib.getDocument({ data: Uint8Array.from(atob(data), (c) => c.charCodeAt(0)) }).promise).getPage(n);
+  const { fnArray, argsArray } = await page.getOperatorList();
+  const found = [];
+  const stack = [];
+  let now = [1, 0, 0, 1, 0, 0];
+  for (const [i, name] of fnArray.entries()) {
+    if (name === pdfjsLib.OPS.save) stack.push(now);
+    if (name === pdfjsLib.OPS.restore) now = stack.pop();
+    if (name === pdfjsLib.OPS.transform) now = pdfjsLib.Util.transform(now, argsArray[i]);
+    if ([pdfjsLib.OPS.paintImageXObject, pdfjsLib.OPS.paintJpegXObject].includes(name)) found.push({ x: now[4], y: now[5], width: now[0], height: now[3] });
+  }
+  return found.sort((a, b) => b.width * b.height - a.width * a.height)[0];
+}, [pdf.toString('base64'), n]);
+
+// The numbers on the plan in a PDF without a list of contents, from left to right. Each is a link to its photo:
+// [{ page, rect, spot, to: page, top }], where spot is its place in shares of the plan.
+export async function pointsIn(reader, pdf) {
+  const links = await reader.evaluate(async (data) => {
+    const doc = await pdfjsLib.getDocument({ data: Uint8Array.from(atob(data), (c) => c.charCodeAt(0)) }).promise;
+    const all = [];
+    for (let page = 1; page <= doc.numPages; page++) {
+      for (const { rect, dest } of await (await doc.getPage(page)).getAnnotations()) if (dest) all.push({ page, rect, to: (await doc.getPageIndex(dest[0])) + 1, top: dest[3] });
+    }
+    return all;
+  }, pdf.toString('base64'));
+  if (!links.length) return [];
+  const { x, y, width, height } = await largestOn(reader, pdf, links[0].page);
+  return links.map((link) => {
+    const [left, bottom, right, top] = link.rect;
+    return { ...link, spot: [((left + right) / 2 - x) / width, 1 - ((bottom + top) / 2 - y) / height] };
+  }).sort((a, b) => a.spot[0] - b.spot[0]);
+}
+
 // How much two of these pictures differ: the greatest difference of a pixel, up to 255. On a busy computer the same
 // page can come out one shade lighter or darker.
 export const difference = (page, first, second) => page.evaluate(async (urls) => {

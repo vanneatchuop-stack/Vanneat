@@ -12,7 +12,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { withPhone } from "../../poster/source/phone.mjs";
 import { canvasPage, finger, logo, printBook, qrCode, saveForChat, spread } from "../../poster/source/sheet.mjs";
-import { PAGES, reportPage, takePage } from "./pages.mjs";
+import { PAGES, placeOf, placePhotos, reportPage, SPOTS, takePage } from "./pages.mjs";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const folder = process.argv[2];
@@ -35,11 +35,11 @@ const ROWS = [
   ] },
   { height: 168, cells: [
     { name: "pair", words: [["heading", "ចំណងជើង"], ["pair", "មុន និងក្រោយ"]] },
+    { name: "plan", words: [["plan", "ប្លង់ដែលមានលេខរូបថត"]] },
     { name: "photo", words: [["edit", "ចុចលើរូបថតដើម្បីកែ"]] },
-    { name: "crop", words: [["crop", "បង្វិល និងច្រឹប"]] },
   ] },
   { height: 104, cells: [
-    { name: "draw", words: [["arrow", "គូរ និងបន្ថែមអក្សរ"]] },
+    { name: "draw", words: [["crop", "បង្វិល ច្រឹប"], ["arrow", "គូរ និងសរសេរ"]] },
     { name: "earlier", words: [["earlier", "រូបថតមុន ពីរបាយការណ៍ចាស់"]] },
     { name: "sign", words: [["pen", "ហត្ថលេខា"], ["checker", "អ្នកពិនិត្យ"]] },
   ] },
@@ -113,10 +113,6 @@ async function onePhoto({ page, topOf, from, tall, shoot }) {
   await tall(800, NEAR);
   await page.locator("#photos .thumb").nth(1).click(); // the one with an arrow and a text
   await shoot("photo", async (height) => (await topOf(".photo-tools")) + 62 - height, "#draw-open");
-  await page.locator("#crop-open").click();
-  await tall(320, NEAR);
-  await shoot("crop", (height) => 320 - height, "#turn-right");
-  await page.locator("#crop-done").click();
   await page.locator("#draw-open").click();
   await tall(300, 410);
   await shoot("draw", (height) => 300 - height);
@@ -126,6 +122,15 @@ async function onePhoto({ page, topOf, from, tall, shoot }) {
   await page.locator("#earlier-reports .use").nth(1).click();
   await page.locator("#earlier-photos button").nth(1).waitFor();
   await shoot("earlier", from("#earlier-photos", 5), "#earlier-photos button:first-child", 0.7);
+}
+
+// The second photo still has to be put on the plan.
+async function plan({ page, tall, shoot }) {
+  await tall(560, NEAR);
+  await placePhotos(page, [SPOTS[0], undefined, SPOTS[2]]);
+  await page.locator("#plan-photos label").nth(1).click();
+  const board = await page.locator("#plan-board").boundingBox();
+  await shoot("plan", (height) => board.y + (board.height - height) / 2, await placeOf(page, SPOTS[1]), 1);
 }
 
 async function signatures({ page, from, scrollTo, tall, shoot }) {
@@ -195,15 +200,15 @@ await withPhone(async (open, browser) => {
       page, topOf, tall,
       from: (selector, more = 8) => async () => (await topOf(selector)) - more,
       scrollTo: (selector, y) => page.locator(selector).evaluate((e, to) => scrollBy(0, e.getBoundingClientRect().top - to), y),
-      // Takes a picture from top(height) down. The finger is on the element tap: this far across it, or else
-      // beside its middle, so that its icon stays visible.
+      // Takes a picture from top(height) down. The finger is on the element or the box tap: this far across it, or
+      // else beside its middle, so that its icon stays visible.
       async shoot(name, top, tap, across, view = page) {
         await page.waitForTimeout(450);
         const { width } = page.viewportSize();
         const height = (ROWS.find((row) => row.cells.some((cell) => cell.name === name)).height * width) / WIDTH;
         const y = await top(height);
         if (tap) {
-          const box = await view.locator(tap).boundingBox();
+          const box = tap.width === undefined ? await view.locator(tap).boundingBox() : tap;
           const [x, down] = across ? [box.width * across, 4] : [box.width / 2 + 13, 13];
           taps[name] = [(box.x + x) / width, (box.y + box.height / 2 + down - y) / height];
         }
@@ -212,7 +217,7 @@ await withPhone(async (open, browser) => {
     });
   }
 
-  await Promise.all([pictures(report), pictures(chat), pictures(photos), pictures(onePhoto), pictures(signatures), pictures(sending), ...Object.keys(PAGES).map((name) => takePage(open, name, folder))]);
+  await Promise.all([pictures(report), pictures(chat), pictures(photos), pictures(onePhoto), pictures(plan), pictures(signatures), pictures(sending), ...Object.keys(PAGES).map((name) => takePage(open, name, folder))]);
 
   const symbols = read("../../public/index.html");
   const icon = (name) => {

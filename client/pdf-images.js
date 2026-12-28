@@ -2,7 +2,8 @@ import { PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from "pdf-lib"
 import { toPng } from "./raster.js";
 
 // Takes the images back out of a PDF made by createPdf: { photos, logos }. photos has first all photos in their
-// original order, and then the pictures that were put on them. The logos are the first other images.
+// original order, then the pictures that were put on them, and at the end the plan if there is one. The logos are the
+// first other images.
 export async function readImages(pdf, logoCount = 0) {
   const doc = await PDFDocument.load(pdf);
   const has = (key, value) => ({ dict }) => dict.get(PDFName.of(key)) === PDFName.of(value);

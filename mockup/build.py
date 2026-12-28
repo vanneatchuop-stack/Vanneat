@@ -51,8 +51,8 @@ with tempfile.TemporaryDirectory() as work:
     write(f"{app}/app.js", main + read(f"{HERE}/live.js"))
     font = once(read(f"{app}/font.js"), """  const res = await fetch(`/fonts/google-sans-${style}.ttf`);
   if (!res.ok) throw new Error(`font not loaded: ${res.status}`);
-  const file = new Uint8Array(await res.arrayBuffer());
-""", "  const file = FILES[style];\n")
+  return new Uint8Array(await res.arrayBuffer());
+""", "  return FILES[style];\n")
     for name in ("regular", "bold"):
         shutil.copy(f"{PROJECT}/public/fonts/google-sans-{name}.ttf", f"{app}/{name}.ttf")
     write(f"{app}/font.js", 'import regular from "./regular.ttf";\nimport bold from "./bold.ttf";\nconst FILES = { regular, bold };\n' + font)

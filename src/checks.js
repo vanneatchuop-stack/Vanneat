@@ -2,7 +2,7 @@ import { fileName } from "../shared/file-name.js";
 import { directory } from "./directory.js";
 import { signButton } from "./reminders.js";
 import { captionOf, pdfFile, post, storedPdf, telegram } from "./telegram.js";
-import { readUpload } from "./upload.js";
+import { receive } from "./upload.js";
 
 // Reports that someone else on the team checks and signs, on their own phone.
 const MAX_NOTE = 300;
@@ -30,13 +30,7 @@ export async function askToSign(env, userId, fileId, words, author, id, origin) 
 
 // The person who was asked opens the report. They sign it and send it on, or send it back with a note.
 export async function checkedReport(request, env, ctx, user, pathname) {
-  if (pathname === "/api/check/sign") {
-    const { refused, info, pdf } = await readUpload(request);
-    if (refused) return refused;
-    const answer = signed(env, user, info, pdf);
-    ctx?.waitUntil(answer); // also if the app is closed meanwhile
-    return answer;
-  }
+  if (pathname === "/api/check/sign") return receive(request, env, ctx, user, (info, pdf) => signed(env, user, info, pdf));
   const { id, version, note } = await request.json().catch(() => ({}));
   if (pathname === "/api/check/return") return sendBack(env, user, { id, version, note }, new URL(request.url).origin);
   const check = id ? await directory(env).check(String(id)) : null;
