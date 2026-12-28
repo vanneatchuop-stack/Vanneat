@@ -1,7 +1,8 @@
-// Draws the five pictures of a made-up building site for the posters and the guide, into site/.
+// Draws the five pictures of a made-up building site for the poster, the guides and the films into samples/.
 //
-//   cd tools/poster && node draw-photos.mjs
+//   node tools/samples/drawings.mjs
 import { chromium } from "playwright-core";
+import { sample } from "./sample.mjs";
 
 const C = {
   night: "#0e4a48", teal: "#1f7a72", coral: "#ff6a3d", brick: "#d9481f", sky: "#bfe2f5", cream: "#fff2da", sand: "#f0d9ae",
@@ -53,6 +54,6 @@ const browser = await chromium.launch({ channel: "chrome" });
 const page = await browser.newPage({ viewport: { width: 1280, height: 960 } });
 for (const [name, drawing] of Object.entries(scenes)) {
   await page.setContent(`<style>body{margin:0}svg{display:block}</style><svg width="1280" height="960" viewBox="0 0 1280 960">${drawing}</svg>`);
-  await page.screenshot({ path: `site/${name}.jpg`, type: "jpeg", quality: 90 });
+  await page.screenshot({ path: sample(name), type: "jpeg", quality: 90 });
 }
 await browser.close();

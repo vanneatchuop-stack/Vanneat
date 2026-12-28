@@ -10,6 +10,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { withPhone } from "../poster/phone.mjs";
 import { canvasPage, finger, logo, print, qrCode, saveForChat } from "../poster/sheet.mjs";
+import { sample } from "../samples/sample.mjs";
 import { chat as chatWith, START } from "./chat.mjs";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -63,7 +64,7 @@ await withPhone(async (open, browser) => {
     await page.locator("#open-drafts").click();
     await page.locator("#new-draft").click();
     await page.waitForFunction(() => !document.querySelector("#form").hidden && !document.querySelector(".thumb"));
-    await page.setInputFiles("#picker", ["columns", "bricks"].map((name) => fileURLToPath(new URL(`../poster/site/${name}.jpg`, import.meta.url))));
+    await page.setInputFiles("#picker", [sample("columns"), sample("bricks")]);
     await page.waitForFunction(() => document.querySelectorAll(".thumb").length === 2 && !document.querySelector("#submit").disabled);
     const words = page.locator("#photos textarea");
     await words.nth(0).fill("សសរ");

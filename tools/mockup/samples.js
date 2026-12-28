@@ -1,10 +1,10 @@
 // What the mock-up starts with: made-up people, projects and photos.
-import column from "./site-photos/column.jpg";
-import rebar from "./site-photos/rebar.jpg";
-import wall from "./site-photos/wall.jpg";
-import pipe from "./site-photos/pipe.jpg";
-import plan from "./site-photos/plan.jpg";
-import cvn from "./site-photos/cvn.png";
+import column from "../../samples/concrete-column.jpg";
+import rebar from "../../samples/rebar.jpg";
+import wall from "../../samples/wall.jpg";
+import pipe from "../../samples/pipe.jpg";
+import plan from "../../samples/plan.jpg";
+import cvn from "../../logo/cvn-construction-logo-small.png";
 import signature from "./signature.js";
 
 const day = (daysAgo) => {

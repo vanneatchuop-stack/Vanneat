@@ -4,9 +4,10 @@ import {
 import { drawCover } from "./cover.js";
 import { embedLatin } from "./font.js";
 import { makeFooter } from "./footer.js";
-import { MARGIN, PAPERS, arrange } from "./layout.js";
+import { MARGIN, PAPERS, arrange, numberFor } from "./layout.js";
 import { COLORS, FRAME_WIDTH, LABEL, LINE_WIDTH, edgesOf, letterSize, markPath, markSpace, strokesPath } from "./marks.js";
 import { MUTED, RULE, embed, lineWidth, textBlock } from "./pdf-text.js";
+import { toSmall } from "./photo.js";
 import { measureLabel, rasterLabel, textWidth } from "./raster.js";
 import { POINT, pointsOf } from "./spots.js";
 import { drawUnseen, embedUnseen } from "./unseen.js";
@@ -23,6 +24,7 @@ const LOGO_W = 140;
 const LOGO_H = 44;
 const LOGO_GAP = 14;
 const LOGO_SHARE = 0.45; // of the page width, for all logos together
+const MANY = 6; // photos on a page: from this number on they are printed small and need fewer pixels
 const PLAN_SHARE = 0.7; // a plan that is smaller than this, of its size on an empty page, gets the next page
 const PLAN_GAP = 14; // below a plan
 const POINT_LETTERS = 10; // as large as the number at the photo
@@ -232,7 +234,11 @@ export async function createPdf({ paper, perPage, cover, title, details, summary
   const headerWidth = header.reduce((sum, { width }) => sum + width + LOGO_GAP, -LOGO_GAP);
   const headerHeight = Math.max(0, ...header.map(({ height }) => height));
   const images = [];
-  for (const { jpeg } of photos) images.push(await embed(doc, jpeg, "image/jpeg"));
+  const areSmall = numberFor(photos.length, perPage) >= MANY;
+  for (const [i, { jpeg }] of photos.entries()) {
+    const isLarge = !areSmall || i === cover?.photo; // the one on the cover
+    images.push(await embed(doc, isLarge ? jpeg : await toSmall(jpeg), "image/jpeg"));
+  }
   const inserted = new Map();
   for (const mark of photos.flatMap(({ marks }) => marks ?? [])) {
     if (mark.tool === "picture") inserted.set(mark, await embed(doc, mark.jpeg, "image/jpeg"));

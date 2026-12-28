@@ -38,7 +38,7 @@ if [ "${1:-}" = devices ]; then
     "devices-5 devices.mjs pcsmall,pc,pcmax,pcwide$shots")
 fi
 for file in run-[akwy01].mjs run-[!akwy01].mjs; do jobs+=("${file%.mjs} $file"); done
-for name in several computer evening server layout clip; do jobs+=("$name $name.mjs"); done
+for name in several small computer evening server layout clip; do jobs+=("$name $name.mjs"); done
 jobs+=("drag drag.mjs 24")
 printf '%s\n' "${jobs[@]}" | xargs -L 1 -P "${AT_ONCE:-8}" "$BASH" -c 'run "$@"' run
 

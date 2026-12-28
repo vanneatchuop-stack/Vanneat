@@ -1,10 +1,10 @@
 // The report on the posters and in the guide: a week on a made-up building site.
 // phone.html?km has it in Khmer.
-import columns from "./site/columns.jpg";
-import bricks from "./site/bricks.jpg";
-import foundation from "./site/foundation.jpg";
-import building from "./site/building.jpg";
-import cvn from "../mockup/site-photos/cvn.png";
+import columns from "../../samples/columns.jpg";
+import bricks from "../../samples/bricks.jpg";
+import foundation from "../../samples/foundation.jpg";
+import building from "../../samples/building.jpg";
+import cvn from "../../logo/cvn-construction-logo-small.png";
 import signature from "../mockup/signature.js";
 
 const km = location.search === "?km";

@@ -10,8 +10,9 @@
 import { mkdirSync } from "node:fs";
 import { withPhone } from "../poster/phone.mjs";
 import { logo } from "../poster/sheet.mjs";
+import { sample } from "../samples/sample.mjs";
 import { chat, opened, report, START, TOP } from "./chat.mjs";
-import { camera, ease, emptyReport, file, fill, FPS, growing, makeFilm, photo, SCREEN, spoken, step } from "./reel.mjs";
+import { camera, ease, emptyReport, fill, FPS, growing, makeFilm, photo, SCREEN, spoken, step } from "./reel.mjs";
 
 const folder = process.argv[2];
 const TITLE = "វឌ្ឍនភាពប្រចាំសប្តាហ៍";
@@ -43,7 +44,7 @@ async function takePictures(open) {
     }
     await show("chat", chat(START, TOP));
     await point(page, "report", "#tap", [0.6, 0.6]);
-    for (const [name, , part] of PHOTOS) await show(`camera-${name}`, camera(photo(`../poster/site/${name}.jpg`), part));
+    for (const [name, , part] of PHOTOS) await show(`camera-${name}`, camera(photo(name), part));
     await point(page, "shutter", "#shutter", [0.55, 0.6]);
   }
 
@@ -74,7 +75,7 @@ async function takePictures(open) {
     await scrolling("down", 0, down, 0.7);
     for (const [i, [name, words]] of PHOTOS.entries()) {
       await point(page, `camera-${i}`, ".camera", [0.6, 0.6]);
-      await page.setInputFiles("#camera", file(`../poster/site/${name}.jpg`));
+      await page.setInputFiles("#camera", sample(name));
       await page.waitForFunction((n) => document.querySelectorAll(".thumb").length === n && !document.querySelector("#submit").disabled, i + 1);
       await page.waitForTimeout(300);
       await typing(name, `#photos li:nth-child(${i + 1}) textarea`, words);

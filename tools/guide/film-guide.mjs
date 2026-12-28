@@ -11,17 +11,16 @@ import { mkdirSync, readFileSync } from "node:fs";
 import signature from "../mockup/signature.js";
 import { withPhone } from "../poster/phone.mjs";
 import { logo, qrCode } from "../poster/sheet.mjs";
+import { sample } from "../samples/sample.mjs";
 import { chat, report, says, sends, START, START_BAR, TOP } from "./chat.mjs";
 import { CHOICES, placeOf, SPOTS, takePage } from "./pages.mjs";
 import { recorder } from "./record.mjs";
-import { camera, emptyReport, file, fill, gallery, lens, makeFilm, photo, SCREEN, spoken, step } from "./reel.mjs";
+import { camera, emptyReport, fill, gallery, lens, makeFilm, photo, SCREEN, spoken, step } from "./reel.mjs";
 import { FIRST, icon, inLines, isStep, ROWS, TITLE as HEADING } from "./words.mjs";
 
 const [folder, ...only] = process.argv.slice(2);
 const TITLE = "វឌ្ឍនភាពប្រចាំសប្តាហ៍";
 const PROJECT = "Riverside Tower";
-const site = (name) => `../poster/site/${name}.jpg`;
-const other = (name) => `../mockup/site-photos/${name}.jpg`;
 const BOT = "@PhotoReportbyCVN_Bot";
 
 // The scenes in their order. Each has the words of a picture of the guide, by its name and the mark beside the words.
@@ -86,7 +85,7 @@ async function drafts(film) {
   await isAdded(page, 0);
   await fill(page, "#project", "Market Street School");
   await fill(page, "#title", "គ្រឹះអគារ");
-  await page.setInputFiles("#picker", file(site("foundation")));
+  await page.setInputFiles("#picker", sample("foundation"));
   await isAdded(page, 1);
   await page.locator("#open-drafts").click();
   await page.locator(`#draft-list li:has-text("${PROJECT}") .use`).click();
@@ -102,13 +101,13 @@ async function photos(film) {
   await emptyReport(page);
   await top(page, ".photos", 14);
   await film.calm();
-  const mine = ["bricks", "foundation", "building"].map(site), all = [...mine, ...["rebar", "column", "wall", "pipe"].map(other)].map(photo);
+  const mine = ["bricks", "foundation", "building"], all = [...mine, "rebar", "concrete-column", "wall", "pipe"].map(photo);
   await film.scene("photos", { hold: 0.6 });
-  await film.tap(".camera", { act: () => film.cover(camera(photo(site("columns")), "50%")), hold: 0.4 });
+  await film.tap(".camera", { act: () => film.cover(camera(photo("columns"), "50%")), hold: 0.4 });
   await film.tap("#shutter", {
     how: "flash", hold: 0.8,
     async act() {
-      await page.setInputFiles("#camera", file(site("columns")));
+      await page.setInputFiles("#camera", sample("columns"));
       await isAdded(page, 1);
       await film.cover();
     },
@@ -118,7 +117,7 @@ async function photos(film) {
   await film.tap("#choose", {
     how: "down", hold: 1,
     async act() {
-      await page.setInputFiles("#picker", mine.map(file));
+      await page.setInputFiles("#picker", mine.map(sample));
       await isAdded(page, 4);
       await film.cover();
     },
@@ -142,7 +141,7 @@ async function photos(film) {
 
 async function chatting(film) {
   const { page } = film;
-  const [a, b, c] = ["columns", "bricks", "building"].map((name) => photo(site(name)));
+  const [a, b, c] = ["columns", "bricks", "building"].map(photo);
   const album = sends(`<div style="display: grid; grid-template: 92px 76px / 1fr 1fr; gap: 3px; width: 232px">${[a, b, c].map((src, i) => `<img alt="" src="${src}" style="width: 100%; height: 100%; object-fit: cover; ${i ? "" : "grid-column: 1 / 3"}">`).join("")}</div>`);
   await emptyReport(page);
   await film.cover(chat(album, TOP));
@@ -167,12 +166,12 @@ async function plan(film) {
   await film.scene("plan", { hold: 0.7 });
   await film.tap("#add-plan", {
     hold: 0.5,
-    act: () => film.cover(lens(`<div style="display: grid; place-items: center; height: 470px; background: #8a7a66"><img alt="" src="${photo(other("plan"))}" style="width: 316px; transform: rotate(-3deg); box-shadow: 0 6px 22px rgb(18 20 15 / .45)"></div>`)),
+    act: () => film.cover(lens(`<div style="display: grid; place-items: center; height: 470px; background: #8a7a66"><img alt="" src="${photo("plan")}" style="width: 316px; transform: rotate(-3deg); box-shadow: 0 6px 22px rgb(18 20 15 / .45)"></div>`)),
   });
   await film.tap("#shutter", {
     how: "flash", hold: 0.8,
     async act() {
-      await page.setInputFiles("#plan-file", file(other("plan")));
+      await page.setInputFiles("#plan-file", sample("plan"));
       await page.locator("#plan[open]").waitFor();
       await film.cover();
     },
@@ -193,7 +192,7 @@ const onItsSide = (page, name) => page.evaluate(async (src) => {
   pen.rotate(-Math.PI / 2);
   pen.drawImage(image, 0, 0);
   return canvas.toDataURL("image/jpeg", 0.9).split(",")[1];
-}, photo(site(name))).then((data) => ({ name: `${name}.jpg`, mimeType: "image/jpeg", buffer: Buffer.from(data, "base64") }));
+}, photo(name)).then((data) => ({ name: `${name}.jpg`, mimeType: "image/jpeg", buffer: Buffer.from(data, "base64") }));
 
 async function onePhoto(film) {
   const { page } = film;
@@ -201,7 +200,7 @@ async function onePhoto(film) {
   await fill(page, "#project", "Market Street School");
   await page.setInputFiles("#picker", await onItsSide(page, "bricks"));
   await isAdded(page, 1);
-  await page.setInputFiles("#picker", file(site("building")));
+  await page.setInputFiles("#picker", sample("building"));
   await isAdded(page, 2);
   for (const [i, words] of ["រៀបឥដ្ឋ", "តួអគារ"].entries()) await fill(page, `#photos textarea >> nth=${i}`, words);
   await top(page, ".photos", 14);
@@ -237,7 +236,7 @@ async function onePhoto(film) {
 async function several(film) {
   const { page } = film;
   await emptyReport(page);
-  await page.setInputFiles("#picker", ["rebar", "column", "wall", "pipe"].map((name) => file(other(name))));
+  await page.setInputFiles("#picker", ["rebar", "concrete-column", "wall", "pipe"].map(sample));
   await isAdded(page, 4);
   await top(page, ".photos", 14);
   await film.scene("several", { hold: 0.6 });

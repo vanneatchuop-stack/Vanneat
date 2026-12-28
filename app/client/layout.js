@@ -14,6 +14,10 @@ export const COLUMNS = {
 };
 const NUMBERS = Object.keys(COLUMNS.portrait).map(Number);
 
+// The number of photos on a page that a report is laid out for. Only a few photos get as large as if that number had
+// been chosen.
+export const numberFor = (count, perPage) => NUMBERS.find((n) => n >= Math.min(count, perPage));
+
 const GAP = 12; // between two boxes
 const GROUP_GAP = 24; // between two groups in one row
 const ABOVE_HEADING = 8; // more room than between other rows
@@ -328,8 +332,7 @@ export function arrange(cells, page, perPage) {
   const { width, space } = page;
   const isWide = width > space;
   const across = COLUMNS[isWide ? "landscape" : "portrait"];
-  // Only a few photos get as large as if that number had been chosen.
-  const number = NUMBERS.find((n) => n >= Math.min(cells.length, perPage));
+  const number = numberFor(cells.length, perPage);
   const usual = across[number];
   const isGrouped = cells.some(({ heading, joined }) => heading || joined);
   // On a wide page, small groups and pairs may look better side by side, with more photos in a row than usual.

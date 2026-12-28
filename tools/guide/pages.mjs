@@ -1,11 +1,10 @@
 // The right page of the guide: what the finished report looks like. Its pictures are real pages, as the app shows them
 // before a report is sent, in Khmer.
 import { writeFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { sample } from "../samples/sample.mjs";
 
 const MORE = [
-  ["mockup/site-photos/rebar", "ដែកកម្រាល"], ["mockup/site-photos/column", "សសរបេតុង"], ["mockup/site-photos/wall", "ជញ្ជាំង"],
-  ["mockup/site-photos/pipe", "បំពង់ទឹក"], ["poster/site/stairs", "ជណ្តើរ"],
+  ["rebar", "ដែកកម្រាល"], ["concrete-column", "សសរបេតុង"], ["wall", "ជញ្ជាំង"], ["pipe", "បំពង់ទឹក"], ["stairs", "ជណ្តើរ"],
 ];
 
 // Where the photos were taken, in parts of the plan. The fourth one belongs to the third.
@@ -31,7 +30,7 @@ export async function placeOf(page, [x, y]) {
 
 // Adds a plan to the report and puts the photos on it, except those without a spot.
 export async function placePhotos(page, spots) {
-  await page.setInputFiles("#plan-file", fileURLToPath(new URL("../mockup/site-photos/plan.jpg", import.meta.url)));
+  await page.setInputFiles("#plan-file", sample("plan"));
   await page.locator("#plan[open]").waitFor();
   for (const [i, spot] of spots.entries()) {
     if (!spot) continue;
@@ -52,7 +51,7 @@ export async function takePage(open, name, folder) {
     await page.locator("#photos .before .join").click();
   }
   if (more) {
-    await page.setInputFiles("#picker", MORE.slice(0, more).map(([file]) => fileURLToPath(new URL(`../${file}.jpg`, import.meta.url))));
+    await page.setInputFiles("#picker", MORE.slice(0, more).map(([name]) => sample(name)));
     await page.waitForFunction((n) => document.querySelectorAll(".thumb").length === n && !document.querySelector("#submit").disabled, before + more);
     for (const [i, [, caption]] of MORE.slice(0, more).entries()) await page.locator("#photos li:not(.head) textarea").nth(before + i).fill(caption);
   }

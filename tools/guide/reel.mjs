@@ -3,13 +3,14 @@ import { execFileSync } from "node:child_process";
 import { copyFileSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { FACES, finger } from "../poster/sheet.mjs";
+import { sample } from "../samples/sample.mjs";
 
 export const FPS = 30;
 export const SCREEN = { width: 360, height: 600, scale: 1.5 }; // of the phone
 const [LEFT, HIGH, EDGE] = [90, 340, 10]; // where its screen is in the film, which is 720 by 1280, and the edge around it
 const [BROWSERS, PAGES] = [4, 2]; // that draw the film together. Each page of each browser draws its own part.
 const SMALL = 320; // Telegram takes no larger picture for a film
-export const file = (path) => fileURLToPath(new URL(path, import.meta.url));
+const file = (path) => fileURLToPath(new URL(path, import.meta.url));
 
 // The same in the film and here: a slow start and a slow end
 export const ease = (x) => (x < 0.5 ? 4 * x ** 3 : 1 - (2 - 2 * x) ** 3 / 2);
@@ -49,7 +50,7 @@ export async function emptyReport(page) {
 
 // ---- Drawn here, because it belongs to the phone ----
 
-export const photo = (path) => `data:image/jpeg;base64,${readFileSync(file(path)).toString("base64")}`;
+export const photo = (name) => `data:image/jpeg;base64,${readFileSync(sample(name)).toString("base64")}`;
 // The camera, and what it sees
 export const lens = (view) => `<div style="height: 100vh; background: #12140f">
 ${view}

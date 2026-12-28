@@ -2,16 +2,20 @@ import exifr from "exifr/dist/lite.esm.mjs";
 import { WHOLE, partOf, placing } from "./frame.js";
 
 const PHOTO_SIDE = 1280;
+const SMALL = 900 * 675; // pixels of a photo that is printed small: about 240 per inch for two beside each other on A4
+const CLOSE = 1.25; // a photo with up to this many times as many pixels stays as it is
 const LOGO_SIDE = 600;
 const PICTURE_SIDE = 800;
 const GLANCE_SIDE = 640;
 const THUMB_SIDE = 200;
 const PLAN_SIDE = 2000;
 const LARGEST = 400 * 1024; // bytes of a photo, so that a report with 40 of them can be sent
+const LARGEST_SMALL = 200 * 1024; // of one that is printed small
 const LARGEST_PLAN = 1400 * 1024; // so that it can be saved with a project
 const MINUTE = 60 * 1000;
 
 const files = new WeakMap(); // the file that a photo came from, while the app stays open
+const smaller = new WeakMap(); // the copy of each photo that is printed small, because every change makes a new PDF
 
 export async function loadImage(file) {
   const url = URL.createObjectURL(file);
@@ -40,25 +44,28 @@ export function paint(canvas, img, maxSide, { background, frame = WHOLE } = {}) 
   ctx.drawImage(img, 0, 0);
 }
 
-// The browser also applies the camera's rotation. Returns { bytes, width, height }.
-async function redraw(file, maxSide, type, { largest = LARGEST, ...options } = {}) {
+// Returns { bytes, width, height }.
+async function redraw(img, maxSide, type, { best = 0.82, largest = LARGEST, ...options } = {}) {
   const canvas = document.createElement("canvas");
-  paint(canvas, await loadImage(file), maxSide, options);
+  paint(canvas, img, maxSide, options);
+  const { width, height } = canvas;
   let blob;
-  for (const quality of [0.82, 0.7, 0.55, 0.4]) {
+  for (const quality of [best, 0.7, 0.55, 0.4]) {
     blob = await new Promise((resolve) => canvas.toBlob(resolve, type, quality));
     if (blob.size <= largest || type !== "image/jpeg") break; // only photos with many small details are larger
   }
-  return { bytes: await blob.arrayBuffer(), width: canvas.width, height: canvas.height };
+  canvas.width = canvas.height = 0; // gives the memory back at once
+  return { bytes: await blob.arrayBuffer(), width, height };
 }
 
+// The browser also applies the camera's rotation.
 async function asJpeg(file, maxSide, frame) {
-  const { bytes, ...size } = await redraw(file, maxSide, "image/jpeg", { background: "#fff", frame });
+  const { bytes, ...size } = await redraw(await loadImage(file), maxSide, "image/jpeg", { background: "#fff", frame });
   return { jpeg: bytes, ...size };
 }
 
-export const toLogo = async (file) => (await redraw(file, LOGO_SIDE, "image/png")).bytes;
-export const toPlan = async (file) => (await redraw(file, PLAN_SIDE, "image/jpeg", { background: "#fff", largest: LARGEST_PLAN })).bytes;
+export const toLogo = async (file) => (await redraw(await loadImage(file), LOGO_SIDE, "image/png")).bytes;
+export const toPlan = async (file) => (await redraw(await loadImage(file), PLAN_SIDE, "image/jpeg", { background: "#fff", largest: LARGEST_PLAN })).bytes;
 export const toThumb = async (jpeg) => (await asJpeg(new Blob([jpeg], { type: "image/jpeg" }), THUMB_SIDE)).jpeg; // for a list
 export const toPicture = (file) => asJpeg(file, PICTURE_SIDE); // to put on a photo
 
@@ -66,6 +73,27 @@ export async function toJpeg(file) {
   const { jpeg } = await asJpeg(file, PHOTO_SIDE);
   files.set(jpeg, file);
   return jpeg;
+}
+
+// A photo with no more pixels than it needs on a page with many photos. It stays as it is if that would hardly make it
+// smaller: a very wide one, which can fill the width of the page, and one from the PDF of an earlier report.
+export function toSmall(jpeg) {
+  if (!smaller.has(jpeg)) {
+    smaller.set(jpeg, shrink(jpeg).catch((err) => {
+      console.warn("photo not made smaller", err); // a phone with little memory; the report is more important
+      return jpeg;
+    }));
+  }
+  return smaller.get(jpeg);
+}
+
+async function shrink(jpeg) {
+  const img = await loadImage(new Blob([jpeg], { type: "image/jpeg" }));
+  const { width, height } = img;
+  if (width * height <= SMALL * CLOSE) return jpeg;
+  const side = Math.max(width, height) * Math.sqrt(SMALL / (width * height));
+  const { bytes } = await redraw(img, side, "image/jpeg", { background: "#fff", best: 0.78, largest: LARGEST_SMALL });
+  return bytes.byteLength < jpeg.byteLength ? bytes : jpeg;
 }
 
 // The part of a photo in a frame, as { jpeg, width, height }. The file that the photo came from

@@ -1,9 +1,9 @@
-// Draws the four sample "photos", the logo on the sample reports and a made-up floor plan into site-photos/.
+// Draws four pictures that look more like photos, for the mock-up and the guide, and a made-up floor plan into samples/.
 //
-//   cd tools/mockup && node draw-photos.mjs
+//   node tools/samples/photos.mjs
 import { chromium } from "playwright-core";
-import { logo } from "../logo/company.mjs";
 import { FACES } from "../poster/sheet.mjs"; // the app's font
+import { sample } from "./sample.mjs";
 const tex = (id, f, dark, seed) => `<filter id="${id}" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="${f}" numOctaves="5" seed="${seed}"/><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  ${dark} 0 0 0 -${dark * 0.42}"/><feComposite in2="SourceGraphic" operator="in"/><feBlend in2="SourceGraphic" mode="multiply"/></filter>`;
 const rough = `<filter id="rough"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="4" seed="8"/><feDisplacementMap in="SourceGraphic" scale="26"/></filter><filter id="soft"><feGaussianBlur stdDeviation="22"/></filter><filter id="soft2"><feGaussianBlur stdDeviation="7"/></filter>`;
 const wall = `<defs><linearGradient id="wall" x2="1" y2=".3"><stop stop-color="#d9d3c3"/><stop offset="1" stop-color="#bdb5a2"/></linearGradient><linearGradient id="pipe2"><stop stop-color="#eef0ee"/><stop offset=".5" stop-color="#c3c8c6"/><stop offset="1" stop-color="#7f8583"/></linearGradient><linearGradient id="pipe" x2="0" y2="1"><stop stop-color="#eef0ee"/><stop offset=".5" stop-color="#c3c8c6"/><stop offset="1" stop-color="#7f8583"/></linearGradient></defs>
@@ -11,7 +11,7 @@ const wall = `<defs><linearGradient id="wall" x2="1" y2=".3"><stop stop-color="#
     <path d="M0 226h1280v14H0z" fill="#3c382f" opacity=".35" filter="url(#soft2)"/><rect y="168" width="1280" height="58" fill="url(#pipe)"/>
     <g fill="#77736a"><rect x="240" y="150" width="26" height="92" rx="4"/><rect x="1040" y="150" width="26" height="92" rx="4"/></g>`;
 const scenes = {
-  column: `<defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#a9c6dc"/><stop offset="1" stop-color="#e9e6dc"/></linearGradient><linearGradient id="col"><stop stop-color="#7f7d77"/><stop offset=".18" stop-color="#b9b6ad"/><stop offset=".62" stop-color="#cbc8bf"/><stop offset="1" stop-color="#8f8c84"/></linearGradient></defs>
+  "concrete-column": `<defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#a9c6dc"/><stop offset="1" stop-color="#e9e6dc"/></linearGradient><linearGradient id="col"><stop stop-color="#7f7d77"/><stop offset=".18" stop-color="#b9b6ad"/><stop offset=".62" stop-color="#cbc8bf"/><stop offset="1" stop-color="#8f8c84"/></linearGradient></defs>
     <rect width="1280" height="960" fill="url(#sky)"/><path d="M0 420h330v-90h210v60h260v-140h190v170h290v540H0z" fill="#93a09f" opacity=".55" filter="url(#soft2)"/>
     <g filter="url(#c)"><path d="M0 0h1280v120L0 190z" fill="#8a8780"/><path d="M0 190L1280 120v46L0 250z" fill="#6c6963"/><path d="M0 770h1280v190H0z" fill="#a39c8d"/></g>
     <path d="M840 800l440 60v100H700z" fill="#3d3a34" opacity=".4" filter="url(#soft)"/>
@@ -31,12 +31,11 @@ const scenes = {
     <g transform="translate(560 640) rotate(-9)"><rect width="430" height="42" rx="4" fill="#f0c21b"/><path d="${Array.from({length:21},(_,i)=>`M${10+i*20} 0v${i%5?14:26}`).join('')}" stroke="#2a2410" stroke-width="3"/></g>`,
 };
 const b = await chromium.launch({ channel: "chrome" }), p = await b.newPage({ viewport: { width: 1280, height: 960 } });
-const seeds = { column: 3, wall: 4, pipe: 4, rebar: 5 }; // the same wall before and after the work
+const seeds = { "concrete-column": 3, wall: 4, pipe: 4, rebar: 5 }; // the same wall before and after the work
 for (const [name, body] of Object.entries(scenes)) {
   await p.setContent(`<style>body{margin:0}svg{display:block}</style><svg width="1280" height="960" viewBox="0 0 1280 960"><filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="3"/><feColorMatrix values="0 0 0 0 .5  0 0 0 0 .5  0 0 0 0 .5  .5 0 0 0 -.12"/></filter>${tex("c", ".022 .034", 0.95, seeds[name])}${rough}${body}<radialGradient id="v" r=".78"><stop offset=".55" stop-opacity="0"/><stop offset="1" stop-opacity=".42"/></radialGradient><rect width="1280" height="960" filter="url(#grain)" opacity=".3"/><rect width="1280" height="960" fill="url(#v)"/></svg>`);
-  await p.screenshot({ path: `site-photos/${name}.jpg`, type: "jpeg", quality: 82 });
+  await p.screenshot({ path: sample(name), type: "jpeg", quality: 82 });
 }
-await logo(b, "site-photos/cvn.png");
 // The floor plan
 const line = "#3a3f36", thin = "#8d9485";
 const door = (x, y, r, turn) => `<g transform="translate(${x} ${y}) rotate(${turn})"><path d="M0 0H${r}" stroke="#fff" stroke-width="11"/><path d="M0 0V${r}A${r} ${r} 0 0 0 ${r} 0" fill="none" stroke="${thin}" stroke-width="1.6"/></g>`;
@@ -52,5 +51,5 @@ ${door(220, 190, 34, 90)}${door(420, 230, 34, 180)}${door(290, 390, 44, -90)}${d
 const sheet = await b.newPage({ viewport: { width: 640, height: 440 }, deviceScaleFactor: 2.5 });
 await sheet.setContent(`<!doctype html><meta charset="utf-8"><style>${FACES} body{margin:0;background:#fff}</style><svg viewBox="0 0 640 440" style="display:block;width:640px" font-family="Google Sans">${plan}</svg>`);
 await sheet.evaluate(() => document.fonts.ready);
-await sheet.screenshot({ path: "site-photos/plan.jpg", type: "jpeg", quality: 88 });
+await sheet.screenshot({ path: sample("plan"), type: "jpeg", quality: 88 });
 await b.close();

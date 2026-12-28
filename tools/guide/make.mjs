@@ -12,6 +12,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { withPhone } from "../poster/phone.mjs";
 import { canvasPage, finger, logo, printBook, qrCode, saveForChat, spread } from "../poster/sheet.mjs";
+import { sample } from "../samples/sample.mjs";
 import { PAGES, placeOf, placePhotos, reportPage, SPOTS, takePage } from "./pages.mjs";
 import { FIRST, icon, inOneLine, isStep, ROWS, TITLE as HEADING } from "./words.mjs";
 
@@ -33,7 +34,7 @@ async function report({ page, from, tall, shoot }) {
   await page.locator("#new-draft").click();
   await page.locator("#project").fill("Market Street School");
   await page.locator("#title").fill("គ្រឹះអគារ");
-  await page.setInputFiles("#picker", fileURLToPath(new URL("../poster/site/foundation.jpg", import.meta.url)));
+  await page.setInputFiles("#picker", sample("foundation"));
   await page.locator(".thumb").waitFor();
   await page.locator("#open-drafts").click();
   await page.locator("#draft-list li").nth(1).waitFor();
@@ -42,7 +43,7 @@ async function report({ page, from, tall, shoot }) {
 
 // Photos in the chat, and what the bot answers. This one is drawn here, because the chat belongs to Telegram.
 async function chat({ page, tall, shoot }) {
-  const thumbs = ["columns", "bricks", "building"].map((name) => readFileSync(new URL(`../poster/site/${name}.jpg`, import.meta.url)).toString("base64"));
+  const thumbs = ["columns", "bricks", "building"].map((name) => readFileSync(sample(name)).toString("base64"));
   await tall(800);
   await page.evaluate((thumbs) => {
     document.body.innerHTML = `<div id="talk" style="display: grid; gap: 8px; padding: 9px 14px">
