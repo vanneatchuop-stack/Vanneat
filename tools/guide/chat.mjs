@@ -1,4 +1,4 @@
-// The chat with the bot, as the guides and the films show it. It is drawn here, because it belongs to Telegram.
+// The chat with the bot, as the guides and the film show it. It is drawn here, because it belongs to Telegram.
 import { logo } from "../poster/sheet.mjs";
 
 const line = (d, size, width = 2.2) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
@@ -19,11 +19,6 @@ export const report = (file, words) => bubble(`<div id="file" style="display: fl
 <span style="flex: none; display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; background: #c8f423">${line("M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h4", 30)}</span>
 <b style="font-size: 18px; line-height: 1.4">${file}</b></div>
 <p style="margin: 0; padding: 0 18px 18px; font-size: 20px; line-height: 1.6"><b>${words[0]}</b><br>${words.slice(1).join("<br>")}</p>`);
-
-// The report, opened from the chat. page is the address of a picture.
-export const opened = (file, page) => `<div style="display: grid; grid-template: 68px 1fr / 100%; height: 100vh">
-<div style="display: flex; align-items: center; gap: 12px; padding: 0 16px; background: #fff">${line("M15 5l-7 7 7 7", 28)}<b style="flex: 1; overflow: hidden; font-size: 19px; white-space: nowrap; text-overflow: ellipsis">${file}</b></div>
-<img alt="" src="${page}" style="display: block; align-self: center; width: 100%; box-shadow: 0 0 14px rgb(18 20 15 / .2)"></div>`;
 
 // The bar at the top, with the name of the bot
 export const TOP = `<div style="display: flex; align-items: center; gap: 12px; margin: 0 -20px; padding: 10px 20px; background: #fff">

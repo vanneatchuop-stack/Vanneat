@@ -27,11 +27,8 @@ export function joinReports(reports, { title, day, lineName = String }) {
     const words = [newDay && report.date && day(report.date), about].filter(Boolean).join(": ");
     if (words) headings.push({ at: photos.length, text: words.slice(0, MAX_HEADING) });
     for (const { at, text } of own) if (at > 0 && at < report.photos.length) headings.push({ at: photos.length + at, text });
-    // The last photo of a report never belongs to the first one of the next.
     const isOnPlan = Boolean(plan) && sameFile(report.plan, plan);
-    photos.push(...report.photos.map((photo, n) => ({
-      ...photo, pair: Boolean(photo.pair) && n + 1 < report.photos.length, spot: isOnPlan ? photo.spot : undefined,
-    })));
+    photos.push(...report.photos.map((photo) => ({ ...photo, spot: isOnPlan ? photo.spot : undefined })));
   }
   // The summary of each report with its date, and what its lines say, because that is different each day
   const summaries = sorted.map(({ date, overview, lines = [] }) => {

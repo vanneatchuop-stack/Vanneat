@@ -20,8 +20,8 @@ const photo = (jpeg, caption, daysAgo, time, more) => ({
 export const photos = [
   photo(rebar, "Rebar for the slab. Checked, OK", 0, "08:42"),
   photo(column, "", 0, "08:31", { written: { en: "Concrete pillar and orange traffic cone", km: "សសរបេតុង និងកោណចរាចរណ៍ពណ៌ទឹកក្រូច" } }),
-  photo(wall, "Water pipe", 3, "08:20", { pair: true }), // before
-  photo(pipe, "New water pipe and valve", 0, "09:10", { // and after
+  photo(wall, "Water pipe", 3, "08:20"),
+  photo(pipe, "New water pipe and valve", 0, "09:10", {
     marks: [
       { tool: "arrow", color: "yellow", points: [790, 610, 615, 465] },
       { tool: "text", color: "yellow", text: "New valve", lines: ["New valve"], points: [620, 616, 963, 725] },

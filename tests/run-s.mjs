@@ -93,7 +93,6 @@ const changes = {
   summary: type('#summary', '', 'All good'), checker: type('#checker', 'Dara', 'Dara Sok'), caption: type(caption, 'Wall', 'Floor'),
   'date and place under photos': [() => page.uncheck('#stamp'), () => page.check('#stamp')],
   'order of the photos': [move('ArrowDown'), move('ArrowDown')],
-  'before and after': [() => page.locator('.join').first().click(), () => page.locator('.join').first().click()],
   'a heading': [() => page.locator('.title').first().click(), () => page.locator('.drop').first().click()],
   'a missing photo': [async () => { await page.locator('.thumb').first().click(); await page.click('#remove'); }, () => page.click('#undo')],
 };
@@ -132,7 +131,6 @@ const bodies = [];
 page.on('request', (request) => request.url().endsWith('/api/report') && bodies.push([Number(request.headers()['x-info-size']), request.postDataBuffer()]));
 await page.locator('.title').first().click();
 await page.keyboard.type('Level 1');
-await page.locator('.join').first().click();
 await open('checker');
 await write();
 await done();
@@ -179,7 +177,6 @@ await page.setInputFiles('#picker', ['wide.jpg', 'dated.jpg']);
 await page.waitForFunction(() => document.querySelectorAll('.thumb').length === 2 && !document.querySelector('#submit').disabled);
 await page.locator('.title').first().click();
 await page.keyboard.insertText('ជាន់ទី ៣');
-await page.locator('.join').first().click();
 await open('checker');
 ok('the pad in Khmer', await text('#pad p') === 'ពិនិត្យដោយDaraសម្រាប់តែរបាយការណ៍នេះ ដូចដែលវាមាននៅពេលនេះ' && await text('#pad-clear') === 'សម្អាត', await text('#pad p'));
 await write();

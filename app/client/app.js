@@ -10,7 +10,6 @@ import { describeAll } from "./describe.js";
 import { dropOther, keepOther, loadDraft, loadNames, loadOther, saveDraft, saveNames } from "./draft.js";
 import { loadDrafts, othersThan, setUpDrafts, showHowMany } from "./drafts.js";
 import { addPicture, addText, openDrawing } from "./draw.js";
-import { leaveEarlier, openEarlier, setUpEarlier } from "./earlier.js";
 import { hasKhmer, isKhmer, toEnglish } from "./english.js";
 import { setUpFolds, showLine } from "./fold.js";
 import { fontFile } from "./font.js";
@@ -138,10 +137,7 @@ let saveTimer;
 const cards = () => [...list.children].filter((row) => row.photo);
 const wordsOf = (row) => row.querySelector("textarea"); // the caption of a photo, or the heading itself
 
-// A photo with a pair stands beside the next one, as before and after.
-const photoOf = (card) => ({
-  ...card.photo, caption: wordsOf(card).value, pair: Boolean(card.partner) && card.partner === card.nextElementSibling,
-});
+const photoOf = (card) => ({ ...card.photo, caption: wordsOf(card).value });
 
 // Each heading, with the number of photos before it: [{ at, text }]
 function headingsNow() {
@@ -177,7 +173,10 @@ const started = () => Boolean(list.children.length || fields.title.value || fiel
 
 function refresh() {
   const count = cards().length;
-  cards().forEach(refreshCard);
+  for (const card of cards()) { // no second heading right below another one
+    const { previousElementSibling: above } = card;
+    card.querySelector(".title").hidden = Boolean(above && !above.photo);
+  }
   showReturned();
   $("copy-note").hidden = !copy;
   showOwnLines();
@@ -410,15 +409,16 @@ function setAsked(person) {
 fields.checker.addEventListener("input", () => { if (!fields.checker.value.trim()) setAsked(null); });
 
 // What a signature stands for. The author has one for all reports, under the same name, also if an English copy
-// writes it in other letters. The checker signs this report as it is now.
+// writes it in other letters. The checker signs this report as it is now. The false after the place of a photo keeps
+// signatures valid that were written when two photos could be joined.
 function wordsToSign(signer) {
   if (signer === "author") return copy ? copy.names.author : fields.author.value.trim();
   const { number, ...signed } = fields;
   const lines = withWords(linesNow());
   return JSON.stringify([
     Object.values(signed).map((el) => el.value.trim()), $("stamp").checked, headingsNow(),
-    cards().map(photoOf).map(({ jpeg, caption, taken, place, pair, marks = [], spot }) =>
-      [jpeg.byteLength, caption, taken, place, pair, marks.map((mark) => ({ ...mark, jpeg: mark.jpeg?.byteLength })), ...(spot ? [spot] : [])]),
+    cards().map(photoOf).map(({ jpeg, caption, taken, place, marks = [], spot }) =>
+      [jpeg.byteLength, caption, taken, place, false, marks.map((mark) => ({ ...mark, jpeg: mark.jpeg?.byteLength })), ...(spot ? [spot] : [])]),
     ...(placed().length ? [plan.byteLength] : []), ...(lines.length ? [lines] : []),
   ]);
 }
@@ -531,9 +531,7 @@ async function placePhotos() {
   const all = cards();
   await openPlan({
     jpeg: plan,
-    photos: all.map((card) => ({
-      src: card.querySelector("img").src, caption: wordsOf(card).value, spot: card.photo.spot, partner: card.partner ? all.indexOf(card.partner) : undefined,
-    })),
+    photos: all.map((card) => ({ src: card.querySelector("img").src, caption: wordsOf(card).value, spot: card.photo.spot })),
     onChange(spots) {
       for (const [i, spot] of spots.entries()) all[i].photo.spot = spot;
       changed();
@@ -591,26 +589,16 @@ function makeRow(template, words) {
   wordsOf(row).value = words;
   makeSortable(row, row.querySelector(".handle"), {
     bottomBar: bar,
-    onStart: () => row.partner?.classList.add("following"),
     onStep: () => tg.HapticFeedback?.selectionChanged(),
-    onDone(steps) {
-      row.partner?.classList.remove("following");
-      if (steps) glide([...list.children], () => settle(row, steps));
-    },
+    onDone: changed,
   });
   return row;
 }
 
-function addCard({ caption = "", pair, ...photo }) {
+function addCard({ caption = "", ...photo }) {
   const card = makeRow("card", caption);
   setPhoto(card, photo);
   card.querySelector(".quick").addEventListener("click", () => pickPhrases(card));
-  card.querySelector(".join").addEventListener("click", () => {
-    if (card.partner) separate(card);
-    else join(card, card.nextElementSibling);
-    tg.HapticFeedback?.selectionChanged();
-    changed();
-  });
   card.querySelector(".title").addEventListener("click", () => {
     const row = makeHeading("");
     card.before(row);
@@ -640,21 +628,17 @@ function makeHeading(text) {
 function fillList(photos, headings = []) {
   const added = photos.map(addCard);
   for (const { at, text } of headings) list.insertBefore(makeHeading(text), added[at] ?? null);
-  photos.forEach(({ pair }, i) => pair && added[i + 1] && join(added[i], added[i + 1]));
   growAll();
 }
 
 function removeRow(row, message) {
-  const { partner } = row;
   const index = [...list.children].indexOf(row);
-  separate(row);
   row.remove();
   changed();
   say(message);
   offerUndo(() => {
     list.insertBefore(row, list.children[index] ?? null);
     translate(row); // the language may have changed since
-    if (partner && !partner.partner && isBeside(row, partner)) join(row, partner);
     changed();
     row.scrollIntoView({ block: "center" });
   });
@@ -692,57 +676,6 @@ function showCover() {
 $("cover-photos").addEventListener("input", ({ target }) => {
   coverCard = cards()[[...$("cover-photos").children].indexOf(target.parentElement)];
 });
-
-// ---- Before and after: two joined photos ----
-
-const isBeside = (row, other) => row.previousElementSibling === other || row.nextElementSibling === other;
-
-function join(card, other) {
-  card.partner = other;
-  other.partner = card;
-  card.photo.spot = other.photo.spot = card.photo.spot ?? other.photo.spot; // the same place on the plan
-}
-
-function separate(row) {
-  if (row.partner) row.partner = row.partner.partner = null;
-}
-
-// After a row was moved by some steps: joined photos stay together, with nothing between them.
-function settle(row, steps) {
-  const [above, below] = [row.previousElementSibling, row.nextElementSibling];
-  if (above?.partner && above.partner === below) {
-    // The others move, because the row itself would lose the keyboard's focus.
-    if (steps < 0) row.after(above);
-    else row.before(below);
-  }
-  const { partner } = row;
-  if (partner && !isBeside(row, partner)) {
-    if (row.classList.contains("before")) row.after(partner);
-    else row.before(partner);
-  }
-  changed();
-}
-
-// Shows whether a photo is before or after, and only the buttons that make sense.
-function refreshCard(card) {
-  const { partner, previousElementSibling: above, nextElementSibling: below } = card;
-  if (partner && !isBeside(card, partner)) return; // being moved
-  const side = partner && (partner === below ? "before" : "after");
-  card.classList.toggle("before", side === "before");
-  card.classList.toggle("after", side === "after");
-  showSide(card.querySelector(".side"), side);
-  const button = card.querySelector(".join");
-  button.hidden = !partner && !(below?.photo && !below.partner);
-  button.setAttribute("aria-pressed", Boolean(partner));
-  card.querySelector(".title").hidden = side === "after" || Boolean(above && !above.photo);
-}
-
-function showSide(label, side) {
-  label.hidden = !side;
-  if (!side || label.dataset.t === side) return;
-  label.dataset.t = side;
-  setText(label, side);
-}
 
 // ---- Captions and new photos ----
 
@@ -902,13 +835,10 @@ setUpSeveral(showBackButton);
 
 // Remembers the list as it is now. What this returns brings it back.
 function remember() {
-  const rows = [...list.children].map((row) => ({ row, partner: row.partner, words: wordsOf(row).value }));
+  const rows = [...list.children].map((row) => ({ row, words: wordsOf(row).value }));
   return () => {
     list.replaceChildren(...rows.map(({ row }) => row));
-    for (const { row, partner, words } of rows) {
-      row.partner = partner;
-      wordsOf(row).value = words;
-    }
+    for (const { row, words } of rows) wordsOf(row).value = words;
     translate(list); // the language may have changed since
     growAll();
     changed();
@@ -950,7 +880,7 @@ $("several-caption").addEventListener("click", () => {
 });
 
 // The photos go below the others with that heading, or with a new heading to the end of the list. They stay in their
-// order, and the other one of a pair comes along.
+// order.
 $("several-heading").addEventListener("click", () => {
   const wanted = chosen();
   const headings = [...list.children].filter((row) => !row.photo && wordsOf(row).value.trim());
@@ -958,7 +888,7 @@ $("several-heading").addEventListener("click", () => {
     const undo = remember();
     choosePhotos(false);
     const inside = under(row);
-    const moving = cards().filter((card) => (wanted.includes(card) || wanted.includes(card.partner)) && !inside.includes(card));
+    const moving = wanted.filter((card) => !inside.includes(card));
     rearrange(() => {
       if (!row.isConnected) list.append(row);
       (inside.at(-1) ?? row).after(...moving);
@@ -1002,10 +932,7 @@ $("several-remove").addEventListener("click", () => {
   const undo = remember();
   choosePhotos(false);
   rearrange(() => {
-    for (const card of wanted) {
-      separate(card);
-      card.remove();
-    }
+    for (const card of wanted) card.remove();
   });
   say("removedSeveral", wanted.length);
   offerUndo(undo);
@@ -1017,18 +944,17 @@ $("several-remove").addEventListener("click", () => {
 function rowsByTime() {
   const groups = [[]];
   for (const row of list.children) {
-    if (!row.photo) groups.push([[row]], []); // a heading stays where it is
-    else if (row.partner && row.partner === groups.at(-1).at(-1)?.[0]) groups.at(-1).at(-1).push(row);
-    else groups.at(-1).push([row]);
+    if (!row.photo) groups.push([row], []); // a heading stays where it is
+    else groups.at(-1).push(row);
   }
-  return groups.flatMap((blocks) => (blocks[0]?.[0].photo ? byTime(blocks) : blocks)).flat();
+  return groups.flatMap((rows) => (rows[0]?.photo ? byTime(rows) : rows));
 }
 
 $("by-time").addEventListener("click", () => {
   const undo = remember();
   glide([...list.children], () => list.append(...rowsByTime()));
   changed();
-  say("sorted", cards().filter(({ photo, partner }) => !photo.taken && !partner?.photo.taken).length);
+  say("sorted", cards().filter(({ photo }) => !photo.taken).length);
   offerUndo(undo);
 });
 
@@ -1038,13 +964,11 @@ function openSheet(card) {
   selected = card;
   setText($("sheet-title"), "photoNumber", cards().indexOf(card) + 1);
   $("preview").src = card.querySelector("img").src;
-  showSide($("sheet-side"), card.querySelector(".side:not([hidden])")?.dataset.t);
   const { taken, place } = card.photo;
   if (taken || place) $("sheet-stamp").textContent = [formatTaken(taken), formatPlace(place)].filter(Boolean).join("   ");
   else setText($("sheet-stamp"), "noStamp");
   showMarks($("preview-marks"), card.photo);
   $("sheet-caption").value = wordsOf(card).value;
-  $("earlier-open").hidden = Boolean(card.partner) || cards().length >= MAX_PHOTOS;
   $("previous").disabled = !neighbour(-1);
   $("next").disabled = !neighbour(1);
   if (!sheet.open) {
@@ -1108,38 +1032,6 @@ $("picture-open").addEventListener("change", (event) => {
 $("draw").addEventListener("close", showBackButton);
 $("return").addEventListener("close", showBackButton);
 
-// A photo from a report that was sent becomes the "before" of this one.
-setUpEarlier({
-  refused() {
-    sheet.close();
-    refused();
-  },
-  choose(photo) {
-    const after = selected;
-    const before = addCard({ ...photo, pair: false, spot: undefined });
-    after.before(before);
-    join(before, after);
-    const isUntitled = !wordsOf(after).value.trim();
-    if (isUntitled) wordsOf(after).value = photo.caption ?? ""; // the same place
-    sheet.close();
-    growAll();
-    changed();
-    before.scrollIntoView({ block: "center" });
-    say("earlierAdded");
-    offerUndo(() => {
-      separate(after);
-      before.remove();
-      if (isUntitled && wordsOf(after).value === photo.caption) wordsOf(after).value = "";
-      changed();
-    });
-  },
-});
-$("earlier-open").addEventListener("click", () => {
-  openEarlier(fields.project.value.trim(), reportId);
-  showBackButton();
-});
-$("earlier").addEventListener("close", showBackButton);
-
 $("crop-open").addEventListener("click", async () => {
   const card = selected;
   await openCrop(card.photo, (photo) => {
@@ -1161,7 +1053,6 @@ function topLayer() {
   if ($("draw").open) return () => $("draw").close();
   if ($("crop").open) return () => $("crop").close();
   if ($("plan").open) return () => $("plan").close();
-  if ($("earlier").open) return leaveEarlier;
   if ($("phrases").open) return () => $("phrases").close();
   if ($("team").open) return () => $("team").close();
   if ($("under").open) return () => $("under").close();
@@ -1575,8 +1466,8 @@ async function makeReport(key) {
     details: {
       location, overview, lines: lines.length ? lines : undefined, checker, sign, stamp, paper, perPage, headings, cover, asked: person ?? undefined, logos: logos.length, plan: report.plan ? true : undefined,
       copy: copy ? { of: copy.of, names: copy.names } : undefined, joined: isJoined || undefined,
-      photos: report.photos.map(({ caption, taken, place, pair, marks = [], spot }) => {
-        const words = { caption, pair, marks: marks.map(({ jpeg, ...mark }) => mark), spot };
+      photos: report.photos.map(({ caption, taken, place, marks = [], spot }) => {
+        const words = { caption, marks: marks.map(({ jpeg, ...mark }) => mark), spot };
         return stamp ? { ...words, taken, place } : words;
       }),
     },

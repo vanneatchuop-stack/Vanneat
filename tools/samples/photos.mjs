@@ -31,7 +31,7 @@ const scenes = {
     <g transform="translate(560 640) rotate(-9)"><rect width="430" height="42" rx="4" fill="#f0c21b"/><path d="${Array.from({length:21},(_,i)=>`M${10+i*20} 0v${i%5?14:26}`).join('')}" stroke="#2a2410" stroke-width="3"/></g>`,
 };
 const b = await chromium.launch({ channel: "chrome" }), p = await b.newPage({ viewport: { width: 1280, height: 960 } });
-const seeds = { "concrete-column": 3, wall: 4, pipe: 4, rebar: 5 }; // the same wall before and after the work
+const seeds = { "concrete-column": 3, wall: 4, pipe: 4, rebar: 5 }; // two of them have the same wall
 for (const [name, body] of Object.entries(scenes)) {
   await p.setContent(`<style>body{margin:0}svg{display:block}</style><svg width="1280" height="960" viewBox="0 0 1280 960"><filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="3"/><feColorMatrix values="0 0 0 0 .5  0 0 0 0 .5  0 0 0 0 .5  .5 0 0 0 -.12"/></filter>${tex("c", ".022 .034", 0.95, seeds[name])}${rough}${body}<radialGradient id="v" r=".78"><stop offset=".55" stop-opacity="0"/><stop offset="1" stop-opacity=".42"/></radialGradient><rect width="1280" height="960" filter="url(#grain)" opacity=".3"/><rect width="1280" height="960" fill="url(#v)"/></svg>`);
   await p.screenshot({ path: sample(name), type: "jpeg", quality: 82 });

@@ -1,4 +1,4 @@
-// Headings between the photos, and two photos that belong together as before and after.
+// Headings between the photos, and the order of the photos.
 import { env, ok, pdfReader, sent, summary } from './common.mjs';
 import { drawn, openApp, readPdf } from './app.mjs';
 
@@ -7,11 +7,10 @@ const { page, browser, errors, close } = await openApp({ height: 1900 });
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const text = (query) => page.textContent(query);
 
-// The list in short: "#Roof a( b) c" is a heading, a and b as before and after, and c.
+// The list in short: "#Roof a b" is a heading with two photos.
 const rows = () => page.evaluate(() => [...document.querySelectorAll('#photos > li')].map((li) => {
   const words = li.querySelector('textarea').value;
-  if (li.matches('.head')) return `#${words}`;
-  return words + (li.matches('.before') ? '(' : li.matches('.after') ? ')' : '');
+  return li.matches('.head') ? `#${words}` : words;
 }).join(' '));
 const isNow = async (name, expected) => { const now = await rows(); ok(name, now === expected, now); };
 const row = async (words) => page.locator('#photos > li').nth(await page.evaluate(
@@ -65,67 +64,40 @@ await isNow('Undo brings it back', 'a b #Level 2 c d e f');
 await (await part('Level 2', 'textarea')).fill('Level\n2');
 await isNow('a pasted line break has no place in it', 'a b #Level 2 c d e f');
 
-// ---- Before and after ----
-ok('two photos can be joined, but not over a heading or after the end', !(await has('b', '.join')) && !(await has('f', '.join')) && await has('a', '.join') && await has('e', '.join'));
-await tap('a', '.join');
-await isNow('joined', 'a( b) #Level 2 c d e f');
-const pressed = async (words) => (await part(words, '.join')).getAttribute('aria-pressed');
-ok('both buttons show it', eq([await pressed('a'), await pressed('b'), await pressed('c')], ['true', 'true', 'false']));
-ok('named on the photos', eq([await (await part('a', '.side')).textContent(), await (await part('b', '.side')).textContent()], ['Before', 'After']) && !(await has('c', '.side')));
-ok('no heading between them', !(await has('b', '.title')) && await has('a', '.title'));
-await tap('c', '.join');
-await isNow('a second pair', 'a( b) #Level 2 c( d) e f');
+// ---- The order of the photos ----
 await dragAll([
-  ['a', 'b', 'b( a) #Level 2 c( d) e f'], // changes sides
-  ['a', 'd', '#Level 2 c( d) b( a) e f'], // the other one follows
-  ['f', 'a', '#Level 2 c( d) f b( a) e'], // nothing stays between them
-  ['f', 'b', '#Level 2 c( d) b( a) f e'],
-  ['c', 'b', '#Level 2 b( a) c( d) f e'], // nor another pair
-  ['Level 2', 'd', 'b( a) c( d) #Level 2 f e'],
-  ['Level 2', 'a', '#Level 2 b( a) c( d) f e'], // nor a heading
+  ['a', 'b', 'b a #Level 2 c d e f'],
+  ['a', 'd', 'b #Level 2 c d a e f'],
+  ['f', 'a', 'b #Level 2 c d f a e'],
+  ['Level 2', 'b', '#Level 2 b c d f a e'],
 ]);
 await (await part('b', '.handle')).focus();
 await page.keyboard.press('ArrowDown');
-await isNow('arrow keys: changes sides', '#Level 2 a( b) c( d) f e');
+await isNow('arrow keys move a photo', '#Level 2 c b d f a e');
+ok('the keys stay with it', await page.evaluate(() => document.activeElement.closest('li').querySelector('textarea').value === 'b'));
 await page.keyboard.press('ArrowDown');
-await isNow('and passes the next pair', '#Level 2 c( d) a( b) f e');
-ok('the keys stay with the same photo', await page.evaluate(() => document.activeElement.closest('li').querySelector('textarea').value === 'b'));
-await tap('b', '.join');
-await isNow('a tap on either one separates them', '#Level 2 c( d) a b f e');
-ok('a photo before a pair has nobody to join', await has('b', '.join') && await has('a', '.join'));
-await tap('b', '.join');
-ok('nor has one just before', !(await has('a', '.join')));
-await tap('b', '.join');
-await tap('a', '.join');
-
-// ---- On the large photo, and removing one of them ----
-const side = async () => (await page.isVisible('#sheet-side') ? text('#sheet-side') : '');
+await isNow('one more', '#Level 2 c d b f a e');
 await tap('a', '.thumb');
-const sides = [await side()];
-for (const button of ['#next', '#next']) { await page.click(button); sides.push(await side()); }
-ok('named on the large photo as well', eq(sides, ['Before', 'After', '']), sides.join());
-await page.click('#previous');
-await page.click('#previous');
 await page.click('#remove');
-await isNow('without it, the other one is alone', '#Level 2 c( d) b f e');
+await isNow('a photo is removed', '#Level 2 c d b f e');
 await page.click('#undo');
-await isNow('Undo joins them again', '#Level 2 c( d) a( b) f e');
+await isNow('Undo brings it back', '#Level 2 c d b f a e');
+await dragAll([['a', 'b', '#Level 2 c d a b f e']]);
 
 // ---- Khmer, and after closing the app ----
 await page.check('[value=km]');
-ok('Khmer', eq([await (await part('a', '.side')).textContent(), await (await part('b', '.side')).textContent()], ['មុន', 'ក្រោយ'])
-  && eq(await page.evaluate(() => ['.join', '.title', '.drop'].map((q) => document.querySelector(`#photos ${q}`).getAttribute('aria-label'))), ['មុន និងក្រោយ ជាមួយរូបថតបន្ទាប់', 'បន្ថែមចំណងជើងរងខាងលើ', 'លុបចំណងជើងរង']));
+ok('Khmer', eq(await page.evaluate(() => ['.title', '.drop'].map((q) => document.querySelector(`#photos ${q}`).getAttribute('aria-label'))), ['បន្ថែមចំណងជើងរងខាងលើ', 'លុបចំណងជើងរង']));
 await page.check('[value=en]');
 await page.waitForTimeout(600);
 await page.reload();
 await page.waitForFunction(() => document.querySelectorAll('.thumb').length === 6);
-await isNow('kept after closing', '#Level 2 c( d) a( b) f e');
+await isNow('kept after closing', '#Level 2 c d a b f e');
 
 // ---- In the PDF and in the list of sent reports ----
 await tap('f', '.title');
 await page.keyboard.type('Roof');
 await tap('e', '.title'); // stays empty
-await isNow('three headings', '#Level 2 c( d) a( b) #Roof f # e');
+await isNow('three headings', '#Level 2 c d a b #Roof f # e');
 const send = async () => { await page.click('#submit'); await drawn(page); await page.click('#send'); await page.waitForSelector('#done:visible'); };
 await send();
 const reader = await pdfReader(browser);
@@ -135,10 +107,10 @@ const find = (words) => pages[0].filter((i) => i.text === words)[0];
 ok('on one page', pages.length === 1, pages.length);
 ok('headings above their photos', find('Level 2').y > find('1').y && find('Roof').y > find('5').y && find('Roof').x === 30,
   JSON.stringify([find('Level 2'), find('1'), find('Roof'), find('5')]));
-ok('photos of a pair beside each other', find('1').y === find('2').y && find('3').y === find('4').y && find('1').x < find('2').x, JSON.stringify(['1', '2', '3', '4'].map(find)));
+ok('two photos beside each other', find('1').y === find('2').y && find('3').y === find('4').y && find('1').x < find('2').x, JSON.stringify(['1', '2', '3', '4'].map(find)));
 ok('in the same order', eq(['c', 'd', 'a', 'b', 'f', 'e'].map((words, i) => [find(words).y, find(words).x > find(String(i + 1)).x]), ['1', '2', '3', '4', '5', '6'].map((n) => [find(n).y, true])));
 const details = JSON.parse((await env.dir.report((await env.dir.reports(42, [], Date.now() + 1e4, 1))[0].id)).details);
-ok('saved with the report', eq(details.headings, [{ at: 0, text: 'Level 2' }, { at: 4, text: 'Roof' }, { at: 5, text: '' }]) && eq(details.photos.map(({ pair }) => pair), [true, false, true, false, false, false]), JSON.stringify(details.headings));
+ok('saved with the report', eq(details.headings, [{ at: 0, text: 'Level 2' }, { at: 4, text: 'Roof' }, { at: 5, text: '' }]), JSON.stringify(details.headings));
 const reopen = async (button) => {
   await page.locator('#open-history:visible, #done-history:visible').click();
   await page.waitForFunction(() => document.querySelectorAll('#reports li').length && !document.querySelector('#history').inert);
@@ -148,9 +120,19 @@ const reopen = async (button) => {
   await page.waitForFunction(() => document.querySelectorAll('.thumb').length === 6);
 };
 await reopen('edit');
-await isNow('a sent report opens with its groups', '#Level 2 c( d) a( b) #Roof f # e');
+await isNow('a sent report opens with its groups', '#Level 2 c d a b #Roof f # e');
 await reopen('copy');
-await isNow('and so does its copy', '#Level 2 c( d) a( b) #Roof f # e');
+await isNow('and so does its copy', '#Level 2 c d a b #Roof f # e');
+// A report from the time when two photos could be joined as before and after
+const [{ id }] = await env.dir.reports(42, [], Date.now() + 1e4, 1);
+const { title, number, date, author, file_id: fileId } = await env.dir.report(id);
+await env.dir.saveReport({ id, userId: 42, groups: [], title, number, date, author, fileId, details: JSON.stringify({ ...details, photos: details.photos.map((photo, i) => ({ ...photo, pair: i % 2 === 0 })) }) });
+await reopen('edit');
+await isNow('one with joined photos opens too', '#Level 2 c d a b #Roof f # e');
+await send();
+ok('and they are ordinary photos then', (await printed()).flat().every(({ text: words }) => !['Before', 'After'].includes(words)) && !(await env.dir.report(id)).details.includes('pair'));
+await page.click('#again');
+await add(['g']);
 await page.click('#restart');
 ok('starting over clears all of them', await page.locator('#photos > li').count() === 0);
 

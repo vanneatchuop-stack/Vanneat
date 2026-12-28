@@ -36,7 +36,7 @@ export function makePdf({ language, title, project, number, location, author, ov
     labels: {
       number: (n) => words("digits", n), page: (i, n) => words("pageNumber", i, n), contents: words("contents"), summary: words("summary"),
       plan: words("whereTaken"),
-      continued: (heading) => words("continued", heading), before: words("before"), after: words("after"), sign: words("signHere"),
+      continued: (heading) => words("continued", heading), sign: words("signHere"),
     },
   });
 }

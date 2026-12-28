@@ -17,7 +17,7 @@ const HEAD = "margin: 0; font-weight: 700; font-size: 88px; line-height: 1.26";
 const TEXT = "margin: 0; font-size: 19px; line-height: 1.65";
 
 const design = (src) => `<div style="position: relative; width: 794px; height: 1123px; box-sizing: border-box; overflow: hidden; background: #c8f423; color: #12140f; font-family: 'Google Sans', 'Noto Sans Khmer', Arial, sans-serif">
-<img src="${src("sheet")}" alt="ឯកសារ PDF ដែលរួចរាល់ មានចំណងជើង រូបថតមុន និងក្រោយ និងហត្ថលេខា" style="position: absolute; left: 388px; top: 574px; width: 352px; height: 498px; display: block; box-shadow: 10px 10px 0 #98bb14">
+<img src="${src("sheet")}" alt="ឯកសារ PDF ដែលរួចរាល់ មានចំណងជើង រូបថត និងហត្ថលេខា" style="position: absolute; left: 388px; top: 574px; width: 352px; height: 498px; display: block; box-shadow: 10px 10px 0 #98bb14">
 <div style="position: absolute; left: 374px; top: -65px; width: 380px; height: 646px; box-sizing: border-box; padding: 0 12px 12px; background: #12140f; border-radius: 0 0 50px 50px">
 <div style="position: relative; width: 356px; height: 634px; overflow: hidden; border-radius: 0 0 39px 39px; background: #e9ebe5">
 <img src="${src("phone")}" alt="កម្មវិធី Photo Report មានបញ្ជីរូបថត និងប៊ូតុងបង្កើត PDF" style="position: absolute; left: 0; bottom: 0; width: 356px; height: 730px; display: block">

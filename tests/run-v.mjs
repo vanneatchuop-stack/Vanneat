@@ -92,7 +92,6 @@ await page.check('[value=portrait]');
 await page.fill('#title', 'របាយការណ៍ប្រចាំសប្តាហ៍ អគារនៅមាត់ទន្លេ');
 await page.check('#sign');
 await page.fill('#checker', 'សុខ ចាន់ថា');
-await page.locator('.join').nth(4).click();
 await page.check('[value=km]');
 await page.setInputFiles('#logo-file', ['logo.png', 'logo-tall.png']);
 await page.waitForFunction(() => document.querySelectorAll('#logos .logo').length === 2);
@@ -104,7 +103,7 @@ ok('the author stands at the end instead', /រៀបចំដោយ/.test(plain
 
 // ---- Finding Khmer words ----
 const all = plain.join('\n');
-for (const word of ['ដែកសសរនៅជាន់ទីពីរ', 'សសរ', 'ជាន់ទីពីរ', 'សប្តាហ៍', 'អគារ', 'មាត់ទន្លេ', 'ពិនិត្យដោយ', 'សុខ ចាន់ថា', 'មុន', 'ក្រោយ', 'ខែធ្នូ', 'ទំព័រទី', 'Entrance']) ok(`finds ${word}`, all.includes(word));
+for (const word of ['ដែកសសរនៅជាន់ទីពីរ', 'សសរ', 'ជាន់ទីពីរ', 'សប្តាហ៍', 'អគារ', 'មាត់ទន្លេ', 'ពិនិត្យដោយ', 'សុខ ចាន់ថា', 'ខែធ្នូ', 'ទំព័រទី', 'Entrance']) ok(`finds ${word}`, all.includes(word));
 const picture = await reader.evaluate(async (data) => { // where the words are found, and whether something is drawn there
   const doc = await pdfjsLib.getDocument({ data: Uint8Array.from(atob(data), (c) => c.charCodeAt(0)) }).promise;
   const sheet = await doc.getPage(2);

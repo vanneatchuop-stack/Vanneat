@@ -8,10 +8,10 @@ bot Telegram ដែលមានកម្មវិធី៖ ក្រុមកា
 
 | Folder | What is in it | មានអ្វីខ្លះ |
 | --- | --- | --- |
-| `guide` | The guides to hand out: pictures, and films with a voice, in Khmer | ការណែនាំជាភាសាខ្មែរ៖ រូបភាព និងវីដេអូមានសំឡេង |
+| `guide` | The guides to hand out: pictures, and a film with a voice, in Khmer | ការណែនាំជាភាសាខ្មែរ៖ រូបភាព និងវីដេអូមានសំឡេង |
 | `poster` | The poster, for A4 and A3 | ផ្ទាំងរូបភាព សម្រាប់ A4 និង A3 |
 | `logo` | The bot's logo, and the company's logo for reports | ឡូហ្គោរបស់ bot និងឡូហ្គោក្រុមហ៊ុនសម្រាប់របាយការណ៍ |
-| `samples` | The sample photos and the plan in the guides, the films and the poster | រូបថតគំរូ និងប្លង់ សម្រាប់ការណែនាំ វីដេអូ និងផ្ទាំងរូបភាព |
+| `samples` | The sample photos and the plan in the guides, the film and the poster | រូបថតគំរូ និងប្លង់ សម្រាប់ការណែនាំ វីដេអូ និងផ្ទាំងរូបភាព |
 | `app` | The program | កូដរបស់កម្មវិធី |
 | `tools` | Scripts that make the guides, the poster, the logos and the sample photos, and that set up the bot | កូដសម្រាប់បង្កើតការណែនាំ ផ្ទាំងរូបភាព ឡូហ្គោ និងរូបថតគំរូ |
 | `tests` | Checks of everything the app does | កូដសម្រាប់សាកល្បងកម្មវិធី |

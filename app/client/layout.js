@@ -2,7 +2,7 @@
 // other: six photos are two across on portrait paper and three across on landscape paper. The photos in a row are
 // equally high, so an upright photo takes less of the width than a wide one. In a box that would be much wider than
 // its photo, the words stand beside the photo and not below it. A group of photos with a heading starts a new row, or
-// stands beside another one if both fit in the row. Two joined photos stay beside each other. All sizes are in points.
+// stands beside another one if both fit in the row. All sizes are in points.
 
 export const PAPERS = { portrait: [595.28, 841.89], landscape: [841.89, 595.28] }; // A4
 export const MARGIN = 30; // around each page
@@ -34,8 +34,8 @@ const STRIP = 1.04; // photos may be this much higher than usual if they fill th
 const GREY = 0.3; // empty room beside the photos, in their boxes
 const CRAMPED = 0.5; // photos that are this much lower than on an empty page are too small
 
-// For a report with headings or joined photos, all page breaks are chosen together, so these
-// are added up over the photos of a page.
+// For a report with headings, all page breaks are chosen together, so these are added up over the
+// photos of a page.
 const TIGHT = 0.45; // photos that are this much lower than usual are small,
 const SMALL = 6; // and what is lower than that counts this many times
 const PAGE = 3; // one more page
@@ -48,7 +48,7 @@ const tallestIn = (rows) => Math.max(...rows.map(({ size }) => size));
 
 // The room above a row, which is none at the top of a page, and the room before a box in its row
 const above = ({ headings }, i) => (i ? GAP + (headings.length ? ABOVE_HEADING : 0) : 0);
-const before = ({ second, heading }, i) => (!i || second ? 0 : heading ? GROUP_GAP : GAP);
+const before = ({ heading }, i) => (!i ? 0 : heading ? GROUP_GAP : GAP);
 const heightOf = (rows) => rows.reduce(
   (sum, row, i) => sum + above(row, i) + row.headingHeight + row.height + row.textHeight, 0,
 );
@@ -79,22 +79,18 @@ function withRoom(items, columns) {
   return items.map((item, i) => ({ ...item, beside: item.shape <= 1 || alike ? rooms[i] : 0 }));
 }
 
-// A joined photo needs a place for the next one in the same row.
-const places = ({ joined }) => (joined ? 2 : 1);
-
 function divide(items, columns) {
   const rows = [];
   for (const item of items) {
     const row = rows.at(-1);
-    const needed = item.heading ? item.group : places(item);
-    const fits = row && (item.second || row.length + needed <= columns);
+    const fits = row && row.length + (item.heading ? item.group : 1) <= columns;
     // Beside the end of a longer group, a heading would seem to stand above that one too.
     if (fits && (!item.heading || row[0].heading)) row.push(item);
     else rows.push([item]);
   }
   // A shorter row is laid out as if it went on with photos like its last one, to stay in line with the others.
   return rows.map((row) => {
-    const more = { ...row.at(-1), cell: null, joined: false, second: false, heading: undefined, textHeight: () => 0 };
+    const more = { ...row.at(-1), cell: null, heading: undefined, textHeight: () => 0 };
     return [...row, ...Array(Math.max(0, columns - row.length)).fill(more)];
   });
 }
@@ -152,8 +148,8 @@ function layRow(cells, wanted, width, words, strip) {
     if (other?.size > height) return other;
   }
   const tall = besideHeight(height, text);
-  const boxes = cells.map(({ cell, shape, joined, second, beside }, i) => ({
-    cell, joined, second, width: widths[i], photoWidth: beside ? Math.min(tall * shape, widths[i] - beside) : undefined,
+  const boxes = cells.map(({ cell, shape, beside }, i) => ({
+    cell, width: widths[i], photoWidth: beside ? Math.min(tall * shape, widths[i] - beside) : undefined,
   }));
   const outer = Math.max(below.length ? height + text : tall, ...cells.map(({ beside, textHeight }) => (beside ? textHeight(beside) : 0)));
   const headings = [];
@@ -267,9 +263,9 @@ function fillInTurn(items, { width, space, first, last, columns }, perPage) {
   return pages;
 }
 
-// Chooses all page breaks together, from the last page to the first, for a report with headings or
-// joined photos. A page may have fewer photos than chosen if that keeps a group together or its
-// photos large, and photos do not get larger on a page with only a few of them.
+// Chooses all page breaks together, from the last page to the first, for a report with headings.
+// A page may have fewer photos than chosen if that keeps a group together or its photos large, and photos
+// do not get larger on a page with only a few of them.
 function chooseBreaks(items, { width, space, first, last, columns, full }, perPage) {
   // A page with short words and no headings: how high its photos get, and how good it is
   const usualPage = (count, tries) => {
@@ -281,14 +277,14 @@ function chooseBreaks(items, { width, space, first, last, columns, full }, perPa
   const { highest } = usualPage(Math.min(items.length, perPage), columns);
   const { score: good } = usualPage(perPage, [[full]]); // photos may be as small as on a page with all that were chosen
 
+  // The photo that begins a page, below the heading of its group
+  const beginning = (photo) => (!photo.heading && photo.again ? { ...photo, heading: photo.again } : photo);
+
   // The best pages for the photos from this one on: { value, pages }, where free is the room on the first of them
   function choose(start, free) {
     let best = null;
     for (let count = Math.min(perPage, items.length - start); count; count--) {
-      const photos = items.slice(start, start + count);
-      if (photos.at(-1).joined) continue;
-      const [{ heading, again }] = photos;
-      if (!heading && again) photos[0] = { ...photos[0], heading: again };
+      const photos = [beginning(items[start]), ...items.slice(start + 1, start + count)];
       const next = items[start + count];
       const plan = planPage(photos, { width, columns, highest, free: free - (next ? 0 : last) });
       if (!plan) continue;
@@ -308,9 +304,8 @@ function chooseBreaks(items, { width, space, first, last, columns, full }, perPa
     return known.get(start);
   }
   function crowded(start) {
-    const end = start + places(items[start]);
-    const after = pagesFrom(end);
-    return { value: after.value, pages: [...crowdedPages(items.slice(start, end), { width, space, last }, end === items.length), ...after.pages] };
+    const after = pagesFrom(start + 1);
+    return { value: after.value, pages: [...crowdedPages([beginning(items[start])], { width, space, last }, start + 1 === items.length), ...after.pages] };
   }
 
   // A long summary can leave so little room that the photos look better from the second page on.
@@ -318,41 +313,34 @@ function chooseBreaks(items, { width, space, first, last, columns, full }, perPa
   return here && here.value >= later.value - PAGE - BARE ? here.pages : [[], ...later.pages];
 }
 
-// cells: [{ shape, textHeight(width), heading, again, joined }]. shape is the width of a photo divided by
+// cells: [{ shape, textHeight(width), heading, again }]. shape is the width of a photo divided by
 // its height, and textHeight says how much room its words need in a box of that width. A heading, { height(width) },
 // starts a group with this photo, and again is what stands above it if a page starts here in the middle of a group.
-// A joined photo stays beside the next one, without a gap.
 // page: { width, space, first, last }: the size of a page, the height that is free on the first page, and
 // the height that the last page needs below its photos.
 // Returns the pages, each a list of rows: { above, headings, headingHeight, height, textHeight, boxes }, where above
 // is the room between the row and the one before. headings: [{ heading, x, width }], all above the photos of the row.
-// boxes: [{ cell, x, width, photoWidth, joined, second }]. A box with a photoWidth has its words beside the photo,
-// which is as high as the row with its words, and second is the one after a joined photo.
+// boxes: [{ cell, x, width, photoWidth }]. A box with a photoWidth has its words beside the photo, which is as high as
+// the row with its words.
 export function arrange(cells, page, perPage) {
   const { width, space } = page;
   const isWide = width > space;
   const across = COLUMNS[isWide ? "landscape" : "portrait"];
   const number = numberFor(cells.length, perPage);
   const usual = across[number];
-  const isGrouped = cells.some(({ heading, joined }) => heading || joined);
-  // On a wide page, small groups and pairs may look better side by side, with more photos in a row than usual.
+  const isGrouped = cells.some(({ heading }) => heading);
+  // On a wide page, small groups may look better side by side, with more photos in a row than usual.
   const more = isGrouped && isWide ? [2, 3, 4, 5].filter((n) => n > usual && n <= Math.max(4, usual + 1)) : [];
   const fewer = [3, 2, 1].filter((n) => n < usual && number % n === 0); // with full rows
   // Three rows of a wide page can leave no room for the signatures. Then nine photos stand in two.
   const columns = [[usual, ...more], ...[...(isWide && number === 9 ? [5] : []), ...fewer].map((n) => [n])];
-  let second = false;
-  const items = cells.map((cell, i) => {
-    const joined = Boolean(!second && cell.joined && cells[i + 1] && !cells[i + 1].heading);
-    const isPair = joined || second;
+  const items = cells.map((cell) => {
     // The room for words beside the photo, for a page with this many photos in a row and on the whole page
     const beside = (inRow, count = number) => {
-      if (isPair) return 0;
       const lines = Math.ceil(count / inRow);
       return roomBeside(cell, { width: (width - GAP * (inRow - 1)) / inRow, height: (space - GAP * (lines - 1)) / lines });
     };
-    const item = { ...cell, cell, joined, second, narrowest: narrowest(cell, isPair ? width / 2 : width), beside };
-    second = joined;
-    return item;
+    return { ...cell, cell, narrowest: narrowest(cell, width), beside };
   });
   const starts = [...items.keys()].filter((i) => items[i].heading);
   for (const [n, start] of starts.entries()) items[start].group = (starts[n + 1] ?? items.length) - start; // photos in it

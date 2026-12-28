@@ -1,4 +1,4 @@
-// The short form with its folded parts, and a "before" photo from a report that was sent.
+// The short form with its folded parts.
 import { env, hook, ok, pdfReader, sent, state, summary } from './common.mjs';
 import { drawn, openApp, readPdf } from './app.mjs';
 
@@ -63,120 +63,11 @@ await page.uncheck('#cover');
 await page.fill('#summary', '');
 await page.click('#more summary');
 
-// ---- Reports to choose from ----
-const add = async (...files) => {
-  const before = await page.locator('.thumb').count();
-  await page.setInputFiles('#picker', files);
-  await page.waitForFunction((n) => document.querySelectorAll('.thumb').length === n && !document.querySelector('#submit').disabled, before + files.length);
-};
-const captions = () => page.locator('#photos li:not(.head) textarea').evaluateAll((all) => all.map((e) => e.value));
-const caption = (i, words) => page.locator('#photos li:not(.head) textarea').nth(i).fill(words);
-const send = async () => { await page.click('#submit'); await drawn(page); await page.click('#send'); await page.waitForSelector('#done:visible'); };
-await page.fill('#title', 'Last week');
-await page.fill('#project', 'Riverside Tower');
-await add('dated.jpg', 'tall.jpg');
-await caption(0, 'Entrance');
-await caption(1, 'Column C4');
-await page.locator('.thumb').nth(1).click();
-await page.click('#text-open');
-await page.fill('#words-text', 'C4');
-await page.click('#words-form button');
-await page.click('#draw-done');
-await page.click('#sheet-close');
-await send();
-await page.click('#again');
-await page.fill('#title', 'Other project');
-await page.fill('#project', 'Market Street School');
-await add('plain.jpg');
-await caption(0, 'Gate');
-await send();
-await env.dir.saveReport({ id: 'empty', userId: 42, groups: [], number: '', title: 'Without photos', date: '2026-12-01', author: '', fileId: 'f', details: JSON.stringify({ project: 'Riverside Tower', photos: [] }) });
-await page.click('#again');
+// ---- A number that is taken: the closed part shows the new one ----
 await page.fill('#title', 'This week');
 await page.fill('#project', 'Riverside Tower');
-await add('wide.jpg', 'plain.jpg');
-await caption(1, 'Roof');
-
-const reports = () => page.locator('#earlier-reports .name').allTextContents();
-const quiet = () => page.waitForFunction(() => { const status = document.querySelector('#earlier-status').textContent; return !status.startsWith('Loading') && (document.querySelector('#earlier-reports li') || document.querySelector('#earlier-photos button') || status); });
-const openPicker = async (i) => { await page.locator('.thumb').nth(i).click(); await page.click('#earlier-open'); await quiet(); };
-let loads = 0;
-page.on('request', (request) => { if (request.url().endsWith('/api/history/pdf')) loads++; });
-await openPicker(0);
-ok('the reports of this project, if they have photos', eq(await reports(), ['Last week']) && await page.inputValue('#earlier-search') === 'Riverside Tower' && (await text('#earlier-reports .about')).startsWith('Riverside Tower  |  25/12/2026'), (await reports()).join());
-await page.click('#earlier-clear');
-await page.waitForFunction(() => document.querySelectorAll('#earlier-reports li').length === 2);
-ok('or all of them', eq(await reports(), ['Other project', 'Last week']) && await page.isHidden('#earlier-clear'));
-await page.fill('#earlier-search', 'nothing like this');
-await page.waitForFunction(() => !document.querySelectorAll('#earlier-reports li').length);
-ok('nothing found', (await text('#earlier-status')).startsWith('No sent report with photos'));
-await page.click('#earlier-clear');
-await page.waitForFunction(() => document.querySelectorAll('#earlier-reports li').length === 2);
-let refuse = true;
-await page.route('**/api/history/pdf', (route) => (refuse ? route.abort() : route.continue()));
-await page.locator('#earlier-reports .use').nth(1).click();
-await page.waitForSelector('#earlier-status.error');
-ok('a bad connection', (await text('#earlier-status')).startsWith('That did not work') && await page.locator('#earlier-reports li').count() === 2);
-refuse = false;
-await page.locator('#earlier-reports .use').nth(1).click();
-await page.waitForSelector('#earlier-photos button');
-await page.waitForFunction(() => document.querySelectorAll('#earlier-photos .label').length === 1);
-ok('its photos, with what was drawn on them', eq(await page.locator('#earlier-photos .name').allTextContents(), ['Entrance', 'Column C4']) && await page.isHidden('#earlier-box') && await page.isHidden('#earlier-reports'));
-ok('the back button goes to the reports, and then leaves', await page.evaluate(() => { window.back_(); return document.querySelector('#earlier').open && document.querySelector('#earlier-photos').hidden; }));
-await quiet();
-await page.evaluate(() => window.back_());
-ok('back at the large photo', await page.evaluate(() => !document.querySelector('#earlier').open && document.querySelector('#sheet').open && window.backShown));
-
-// ---- The photo becomes the "before" ----
-const [again] = [loads];
-await page.click('#earlier-open');
-await page.waitForSelector('#earlier-photos button');
-ok('the photos of the last report are there at once', loads === again && await page.locator('#earlier-photos button').count() === 2, loads);
-await page.locator('#earlier-photos button').nth(1).click();
-const pairs = () => page.locator('.before + .after').count();
-await page.waitForSelector('.before .marks .label', { state: 'attached' });
-ok('it stands before this one, with its words and drawing', eq(await captions(), ['Column C4', 'Column C4', 'Roof']) && await pairs() === 1 && await page.locator('.before .marks .label').count() === 1 && !(await page.evaluate(() => document.querySelector('#sheet').open)), JSON.stringify(await captions()));
-ok('says so', await text('#status') === 'The earlier photo is now the “Before” of this one.', await text('#status'));
-await page.click('#undo');
-ok('undone', eq(await captions(), ['', 'Roof']) && await pairs() === 0, JSON.stringify(await captions()));
-await openPicker(0);
-await page.locator('#earlier-photos button').nth(1).click();
-await openPicker(2);
-await page.locator('#earlier-photos button').first().click();
-ok('a caption that is there stays', eq(await captions(), ['Column C4', 'Column C4', 'Entrance', 'Roof']) && await pairs() === 2, JSON.stringify(await captions()));
-await page.locator('.thumb').nth(3).click();
-ok('one is enough', await page.isHidden('#earlier-open'));
-await page.click('#sheet-close');
-await page.waitForTimeout(600);
-await page.reload();
-await page.waitForFunction(() => document.querySelectorAll('.thumb').length === 4);
-await page.waitForSelector('#groups label');
-ok('kept after closing', await pairs() === 2 && eq(await captions(), ['Column C4', 'Column C4', 'Entrance', 'Roof']));
-await send();
-const reader = await pdfReader(browser);
-const words = (await readPdf(reader, sent.findLast((m) => m.buf).buf)).flat().map((item) => item.text);
-ok('the PDF has both pairs', words.filter((word) => word === 'Before').length === 2 && words.filter((word) => word === 'After').length === 2 && words.includes('C4'), words.join(' ').slice(0, 300));
-await page.click('#edit-report');
-await page.waitForSelector('#form:visible');
-await page.locator('#photos li').nth(3).locator('.join').click();
-await openPicker(3);
-ok('the report on the screen is not an earlier one', eq(await reports(), ['Last week']), (await reports()).join());
-await page.evaluate(() => window.back_());
-await page.click('#sheet-close');
-
-// A sent report that is opened again does not offer its own photos, although they were just looked at
-await page.waitForTimeout(400);
-await page.click('#open-history');
-await page.waitForFunction(() => document.querySelectorAll('#reports li').length === 4 && !document.querySelector('#history').inert);
-await page.locator('#reports li', { hasText: 'Last week' }).locator('summary').click();
-await page.locator('#reports li', { hasText: 'Last week' }).locator('.edit').click();
-await page.waitForFunction(() => document.querySelector('#title').value === 'Last week');
-await openPicker(0);
-ok('a report does not offer its own photos', await page.locator('#earlier-photos button').count() === 0 && !(await reports()).includes('Last week'), (await reports()).join());
-await page.evaluate(() => window.back_());
-await page.click('#sheet-close');
-
-// A number that is taken: the closed part shows the new one
+await page.setInputFiles('#picker', ['wide.jpg']);
+await page.waitForFunction(() => document.querySelectorAll('.thumb').length === 1 && !document.querySelector('#submit').disabled);
 await page.locator('#groups label').first().click();
 await page.click('#facts summary');
 await page.fill('#number', 'N-1');
@@ -187,29 +78,6 @@ await drawn(page);
 await page.click('#send');
 await page.waitForSelector('#form:visible');
 ok('the line shows the next number', (await line('#facts')).startsWith('N-2  |  ') && (await text('#status')).startsWith('Report no. N-1 is already used'), await line('#facts'));
-await page.click('#open-drafts');
-await page.waitForFunction(() => document.querySelectorAll('#draft-list li').length === 2);
-await page.locator('#draft-list .use').nth(1).click();
-await page.waitForFunction(() => document.querySelectorAll('.thumb').length === 4);
-
-// Another project without reports, more pages, and no access any more
-await page.fill('#project', 'New project');
-await openPicker(3);
-await page.waitForFunction(() => document.querySelector('#earlier-search').value === '' && document.querySelectorAll('#earlier-reports li').length === 2);
-ok('no report of this project: all of them', eq(await reports(), ['Other project', 'Last week']));
-await page.evaluate(() => window.back_());
-await page.click('#sheet-close');
-for (let i = 0; i < 35; i++) { await env.dir.saveReport({ id: `p${i}`, userId: 42, groups: [], number: '', title: `P${i}`, date: '2026-12-01', author: '', fileId: 'f', details: JSON.stringify({ project: 'Many', photos: [{ caption: '' }] }) }); await new Promise((go) => setTimeout(go, 2)); }
-await page.fill('#project', 'Many');
-await openPicker(3);
-await page.waitForFunction(() => document.querySelectorAll('#earlier-reports li').length === 30);
-await page.click('#earlier-older');
-await page.waitForFunction(() => document.querySelectorAll('#earlier-reports li').length === 35);
-ok('older ones', await page.isHidden('#earlier-older'));
-await page.route('**/api/history', (route) => route.fulfill({ status: 403, body: 'no' }));
-await page.fill('#earlier-search', 'P1');
-await page.waitForSelector('#private:visible');
-ok('someone who may not use the bot any more', await page.evaluate(() => ![...document.querySelectorAll('dialog')].some((dialog) => dialog.open)));
 
 ok('no page errors', !errors.length, errors.join());
 summary();

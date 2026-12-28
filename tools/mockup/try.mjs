@@ -92,14 +92,11 @@ async function writing() {
   await phone.locator("#phrases-close").click();
   ok("quick captions", (await cards.nth(1).locator("textarea").inputValue()) === "General view");
 
-  // Headings, and before and after
+  // Headings
   await pdfChanges(() => phone.locator("#photos .head textarea").first().fill("Level 5"));
-  await cards.nth(2).locator(".join").scrollIntoViewIfNeeded();
+  await cards.nth(2).scrollIntoViewIfNeeded();
   await picture("list");
-  await pdfChanges(() => cards.nth(2).locator(".join").click());
-  const separated = (await phone.locator("#photos .before").count()) === 0;
-  await pdfChanges(() => cards.nth(2).locator(".join").click());
-  ok("headings, and before and after change the PDF", separated && (await phone.locator("#photos .before + .after").count()) === 1);
+  ok("headings change the PDF", (await phone.locator("#photos .head textarea").first().inputValue()) === "Level 5");
 
   // Signing with a finger. A change afterwards takes the signature away.
   const signed = () => phone.locator("[data-signer=checker] .ink path").count();
@@ -208,8 +205,8 @@ async function sending() {
     await phone.locator("#reports summary").nth(i).click();
     await phone.locator("#reports .copy").nth(i).click();
     await phone.locator("#form").waitFor();
-    const counts = await Promise.all(["li:not(.head)", ".head", ".before + .after", ".label"].map((part) => phone.locator(`#photos ${part}`).count()));
-    ok(`copy as new ${i}`, counts.join() === [photos, headings, 1, 1].join(), counts.join());
+    const counts = await Promise.all(["li:not(.head)", ".head", ".label"].map((part) => phone.locator(`#photos ${part}`).count()));
+    ok(`copy as new ${i}`, counts.join() === [photos, headings, 1].join(), counts.join());
     if (i) continue;
     await phone.locator("#open-history").click();
     await phone.locator("#reports li").nth(3).waitFor();
@@ -406,23 +403,11 @@ async function translating() {
   ok("each project has its own numbers", numbers.join() === "013,RT-007,001", numbers.join());
 }
 
-// The short form, and a photo from an earlier report
-async function comparing() {
-  const { page, phone, picture } = await open(computer, true);
+// The short form
+async function brief() {
+  const { phone, picture } = await open(computer, true);
   await picture("short");
   ok("the short form", (await phone.locator("#summary").isHidden()) && (await phone.locator("#facts .line").textContent()).startsWith("RT-007  |  ") && (await phone.locator("#more .line").textContent()) === "Landscape, 6 photos per page  |  Plan  |  Summary  |  Signature", await phone.locator("#more .line").textContent());
-  await phone.locator("#photos .thumb").nth(0).click();
-  await phone.locator("#earlier-open").click();
-  await phone.locator("#earlier-reports li").nth(1).waitFor();
-  await picture("earlier");
-  await phone.locator("#earlier-reports .use").nth(1).click();
-  await phone.locator("#earlier-photos button").nth(1).waitFor();
-  await page.waitForTimeout(300);
-  await picture("earlier-photos");
-  await phone.locator("#earlier-photos button").nth(0).click();
-  await page.waitForTimeout(900);
-  await picture("compared");
-  ok("the earlier photo is the before", (await phone.locator("#photos .before + .after").count()) === 2 && (await phone.locator("#photos li:not(.head)").count()) === 5);
 }
 
 // A report from photos in the chat
@@ -607,7 +592,7 @@ async function dark() {
 
 // Five at a time: with more of them, the pages wait too long for each other.
 const wanted = process.argv.slice(3);
-const all = [writing, sending, helping, returning, translating, several, comparing, chatting, atOnce, wide, collecting, placing, waiting, around, small, dark]
+const all = [writing, sending, helping, returning, translating, several, brief, chatting, atOnce, wide, collecting, placing, waiting, around, small, dark]
   .filter(({ name }) => !wanted.length || wanted.includes(name));
 await Promise.all(Array.from({ length: 5 }, async () => {
   for (let next = all.shift(); next; next = all.shift()) {

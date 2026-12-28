@@ -21,8 +21,8 @@ const LARGEST = 8; // times as large as the whole plan
 let now; // { photos, current, onChange, onRemove }: what is on the page
 let view; // { scale, x, y, width, height } of the plan on the board, where scale 1 shows all of it
 
-// photos: [{ src, caption, spot, partner }], where partner is the index of the other one of a pair, which has the same
-// spot. onChange(spots) gets the spots of all photos after each change, and onRemove() is there to remove the plan.
+// photos: [{ src, caption, spot }]. onChange(spots) gets the spots of all photos after each change, and onRemove() is
+// there to remove the plan.
 export async function openPlan({ jpeg, ...page }) {
   const url = URL.createObjectURL(new Blob([jpeg], { type: "image/jpeg" }));
   image.src = url;
@@ -118,9 +118,8 @@ function showPhoto() {
 
 strip.addEventListener("input", ({ target }) => choose([...strip.children].indexOf(target.parentElement)));
 
-// The other one of a pair always comes along.
 function place(indexes, spot) {
-  for (const i of indexes) for (const one of [i, now.photos[i].partner ?? i]) now.photos[one].spot = spot;
+  for (const i of indexes) now.photos[i].spot = spot;
 }
 const tell = () => now.onChange(now.photos.map(({ spot }) => spot));
 

@@ -21,8 +21,7 @@ one = join(report('2026-12-22', 'A', ['a1'], { overview: 'Started. ' }), report(
 ok('the summaries come with their dates', one.overview === '22/12/2026: Started.\n24/12/2026: Ready.\nNext: roof', one.overview);
 one = join(report('2026-12-22', 'A', ['a1'], { project: 'Tower' }), report('2026-12-22', 'B', ['b1'], { project: 'School', headings: [{ at: 0, text: 'Gate' }] }));
 ok('different projects are named', one.project === '' && eq(plan(one), ['0 <22>: Tower, A', '1 School, Gate']), plan(one).join());
-one = join(report('2026-12-22', 'A', ['a1'], { photos: [{ caption: 'a1', pair: true }, { caption: 'a2', pair: true }] }), report('2026-12-23', 'B', ['b1'], { stamp: false, perPage: '4', sign: true, checker: 'X' }));
-ok('before and after stays inside its report', eq(one.photos.map((p) => p.pair), [true, false, false]));
+one = join(report('2026-12-22', 'A', ['a1', 'a2']), report('2026-12-23', 'B', ['b1'], { stamp: false, perPage: '4', sign: true, checker: 'X' }));
 ok('the look comes from the latest one', one.perPage === '4' && one.sign === true && one.checker === 'X' && one.stamp === true);
 one = join(report('', 'A', ['a1']), report('2026-12-23', 'B'.repeat(150), ['b1']), report('2026-12-23', 'C', ['c1'], { overview: 'x'.repeat(2000) }));
 ok('without a date, and not too long', plan(one).length === 2 && one.headings.every(({ text }) => text.length <= 100) && one.overview.length === 2000, plan(one).map((words) => words.length).join());
@@ -47,7 +46,7 @@ const add = async (...files) => {
 const send = async () => { await page.click('#submit'); await drawn(page); await page.click('#send'); await page.waitForSelector('#done:visible'); };
 const captions = async (...words) => { for (const [i, word] of words.entries()) await page.locator('#photos li:not(.head) textarea').nth(i).fill(word); };
 for (const [date, title, files, words, summaryText, more] of [
-  ['2026-12-23', 'Brickwork', ['tall.jpg', 'wide.jpg'], ['Wall before', 'Wall after'], 'Wall is up.', async () => { await page.locator('.join').first().click(); }],
+  ['2026-12-23', 'Brickwork', ['tall.jpg', 'wide.jpg'], ['Wall before', 'Wall after'], 'Wall is up.', null],
   ['2026-12-22', 'Columns', ['dated.jpg'], ['Column C4'], 'Columns are ready.', async () => {
     await page.locator('.title').first().click();
     await page.keyboard.insertText('Level 3');
@@ -107,11 +106,11 @@ await page.click('#make-one');
 await page.waitForSelector('#form:visible');
 const now = await page.evaluate(() => ({
   title: document.querySelector('#title').value, project: document.querySelector('#project').value, summary: document.querySelector('#summary').value,
-  rows: [...document.querySelectorAll('#photos li')].map((row) => row.querySelector('textarea').value), pairs: document.querySelectorAll('.before + .after').length, labels: document.querySelectorAll('.thumb .marks .label').length,
+  rows: [...document.querySelectorAll('#photos li')].map((row) => row.querySelector('textarea').value), labels: document.querySelectorAll('.thumb .marks .label').length,
 }));
 ok('one report, with a heading for each day', eq(now, {
   title: 'Weekly report', project: 'Riverside Tower', summary: '22/12/2026: Columns are ready.\n23/12/2026: Wall is up.',
-  rows: ['22 December 2026: Level 3', 'Column C4', '23 December 2026', 'Wall before', 'Wall after', '24 December 2026', 'Roof 1', 'Roof 2'], pairs: 1, labels: 1,
+  rows: ['22 December 2026: Level 3', 'Column C4', '23 December 2026', 'Wall before', 'Wall after', '24 December 2026', 'Roof 1', 'Roof 2'], labels: 1,
 }), JSON.stringify(now));
 ok('says what to do next, and keeps the other report', await text('#status') === '3 reports, from 22/12 to 24/12. Check the title and the headings.' && await text('#other-count') === '1', await text('#status'));
 await page.fill('#date', '2026-12-25');

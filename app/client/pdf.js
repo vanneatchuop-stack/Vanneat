@@ -8,7 +8,7 @@ import { MARGIN, PAPERS, arrange, numberFor } from "./layout.js";
 import { COLORS, FRAME_WIDTH, LABEL, LINE_WIDTH, edgesOf, letterSize, markPath, markSpace, strokesPath } from "./marks.js";
 import { MUTED, RULE, embed, lineWidth, textBlock } from "./pdf-text.js";
 import { toSmall } from "./photo.js";
-import { measureLabel, rasterLabel, textWidth } from "./raster.js";
+import { rasterLabel, textWidth } from "./raster.js";
 import { POINT, pointsOf } from "./spots.js";
 import { drawUnseen, embedUnseen } from "./unseen.js";
 
@@ -16,7 +16,6 @@ const FOOTER = 16; // room above the margin for the line at the bottom
 const PAD = 6;
 const NUMBER_GAP = 5; // between a photo's number and its caption
 const HEADING_GAP = 5; // between a heading and its photos
-const TAG_EDGE = 6; // between "Before" or "After" and the edges of the photo
 const SIGN_W = 190;
 const SIGN_H = 78;
 const SIGNED_H = 96; // with a signature between the name and the line
@@ -123,22 +122,6 @@ function drawMarks(page, marks, inserted, image, x, top, width) {
   }
 }
 
-// "Before" or "After", which stands on both photos of every pair: the label as a picture, with
-// its size in letter heights.
-async function makeTag(doc, text) {
-  const size = 56;
-  const { lines, width, height } = await measureLabel(text, size, Infinity);
-  const png = await rasterLabel({ tool: "text", color: "ink", text, lines, points: [0, 0, width, height] });
-  return { lines, image: await embed(doc, png, "image/png"), width: width / size, height: height / size };
-}
-
-function drawTag(page, { lines, image, width, height }, photo) {
-  const size = Math.max(8, Math.min(photo.height * 0.065, 13));
-  const [x, y] = [photo.x + TAG_EDGE, photo.y + TAG_EDGE];
-  page.drawImage(image, { x, y, width: width * size, height: height * size });
-  drawLabelWords(page, lines, size, x, y + height * size);
-}
-
 // Draws a plan at x, top, with the points where photos were taken. Each opens the first one of its photos when tapped:
 // target(photo) says where that is, once all of them are on their pages. Returns what adds these links.
 async function drawPlan(doc, font, page, image, points, target, { x, top, width, height }) {
@@ -198,11 +181,11 @@ function recorded(page, unseen) {
 }
 
 // report: { paper, perPage, cover: { photo, project, about }, title, details, lines: [{ name, value }], summary, date, file, logos, plan,
-// photos: [{ jpeg, caption, taken, place, marks, pair, spot }], headings: [{ at, text }], signers: [{ role, name, signature, signed }],
-// labels: { number(n), page(i, n), contents, summary, plan, continued(heading), before, after, sign } }
+// photos: [{ jpeg, caption, taken, place, marks, spot }], headings: [{ at, text }], signers: [{ role, name, signature, signed }],
+// labels: { number(n), page(i, n), contents, summary, plan, continued(heading), sign } }
 // With a cover, the photo with that index stands large on a page before the others. file is the name at the bottom.
-// A photo with a pair stands beside the next one, as before and after. A heading stands above the photo that
-// has this many others before it. A signature is a list of strokes, and signed says when it was written.
+// A heading stands above the photo that has this many others before it. A signature is a list of strokes, and signed
+// says when it was written.
 // A plan is a JPEG, which stands before the photos with the numbers of those that have a spot on it (see spots.js).
 // Returns { pdf, pages: [{ width, height, steps: [{ name, args, edge }] }] }. preview.js can show the pages.
 export async function createPdf({ paper, perPage, cover, title, details, lines, summary, date, file, logos, plan, photos, headings, signers, labels }) {
@@ -246,8 +229,6 @@ export async function createPdf({ paper, perPage, cover, title, details, lines, 
     if (mark.tool === "picture") inserted.set(mark, await embed(doc, mark.jpeg, "image/jpeg"));
     if (mark.tool === "text") inserted.set(mark, await embed(doc, await rasterLabel(mark), "image/png"));
   }
-  const tags = [];
-  if (photos.some(({ pair }) => pair)) for (const words of [labels.before, labels.after]) tags.push(await makeTag(doc, words));
 
   // Some previews show an unpainted page as black.
   const pages = [];
@@ -328,7 +309,7 @@ export async function createPdf({ paper, perPage, cover, title, details, lines, 
     return { block, height: (width) => block(width).height + HEADING_GAP };
   };
   let again; // the heading of a group, for a page that starts in the middle of it
-  const cells = photos.map(({ caption, taken, place, marks, pair }, i) => {
+  const cells = photos.map(({ caption, taken, place, marks }, i) => {
     // Several headings can stand above one photo. Those without a photo below them are not printed.
     const above = headings.filter(({ at }) => at === i).map((heading) => heading.text.trim()).filter(Boolean).join("\n");
     if (above) again = makeHeading(labels.continued(above));
@@ -341,7 +322,7 @@ export async function createPdf({ paper, perPage, cover, title, details, lines, 
     });
     return {
       index: i, image: images[i], marks, words, shape: images[i].width / images[i].height,
-      heading: above ? { ...makeHeading(above), entries: above.split("\n") } : undefined, again, joined: pair,
+      heading: above ? { ...makeHeading(above), entries: above.split("\n") } : undefined, again,
       textHeight: (width) => PAD * 2 + words(width).caption.height + words(width).stamp.height,
     };
   });
@@ -361,18 +342,16 @@ export async function createPdf({ paper, perPage, cover, title, details, lines, 
         await heading.block(width).draw(page, MARGIN + x, top);
         for (const words of heading.entries ?? []) contents.push({ words, page: pages.length, top });
       }
-      for (const { cell: { index, image, marks, words }, x: start, width, photoWidth, joined, second } of boxes) {
+      for (const { cell: { index, image, marks, words }, x: start, width, photoWidth } of boxes) {
         places[index] = [page.ref, "XYZ", null, y + 6, null];
         const x = MARGIN + start;
         const beside = photoWidth !== undefined; // the words, and not below the photo
         const area = beside ? { width: photoWidth, height: height + textHeight } : { width, height }; // for the photo
         const size = image.scaleToFit(area.width, area.height);
-        const left = (area.width - size.width) * (joined ? 1 : second ? 0 : 0.5); // joined photos touch each other
-        const place = { x: x + left, y: y - (area.height + size.height) / 2, ...size };
+        const place = { x: x + (area.width - size.width) / 2, y: y - (area.height + size.height) / 2, ...size };
         page.drawRectangle({ x, y: y - area.height, ...area, color: BACKDROP });
         page.drawImage(image, place);
         if (marks?.length) page.inside(place, () => drawMarks(page, marks, inserted, image, place.x, place.y + place.height, place.width));
-        if (joined || second) drawTag(page, tags[second ? 1 : 0], place);
         const [wordsX, wordsY, wordsWidth] = beside ? [x + photoWidth, y, width - photoWidth] : [x, y - height, width];
         const { caption, stamp } = words(wordsWidth);
         await caption.draw(page, wordsX + PAD, wordsY - PAD);

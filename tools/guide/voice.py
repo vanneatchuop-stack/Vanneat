@@ -1,4 +1,4 @@
-"""Speaks the words of the films in Khmer: each sentence in voice/words.json becomes voice/<name>.m4a.
+"""Speaks the words of the film in Khmer: each sentence in voice/words.json becomes voice/<name>.m4a.
 
     python tools/guide/voice.py [<name> ...]       all of them, or only these
 
@@ -27,7 +27,7 @@ SAMPLE = VOICE / "sample.m4a"
 SPEAKER = "A Khmer woman, a friendly teacher who explains slowly and clearly, warm voice, studio recording"
 SEED = 3  # of the sample. Every number gives this speaker another voice, and this one has the cleanest sound of those tried.
 MODELS = [os.environ.get("VOICE_MODEL", "mlx-community/VoxCPM2-8bit"), os.environ.get("LISTEN_MODEL", "seanghay/Qwen3-ASR-0.6B-Khmer")]
-EXAMPLE = "offline"  # what the sample says: more than five seconds, all of it Khmer
+EXAMPLE = "គ្មានអ៊ីនធឺណិត ក៏ផ្ញើបាន។ ពេលមានអ៊ីនធឺណិតវិញ របាយការណ៍នឹងត្រូវបានផ្ញើដោយស្វ័យប្រវត្តិ។"  # what the sample says: more than five seconds, all of it Khmer
 RATE = 48000  # samples per second
 TRIES = 10
 GOOD = 0.02  # share of the letters that may be heard wrong before it tries again
@@ -123,7 +123,7 @@ def main(names):
 
     texts = json.loads((VOICE / "words.json").read_text(encoding="utf8"))
     if not SAMPLE.exists():
-        _, samples, heard = speak(texts[EXAMPLE], SEED, instruct=SPEAKER)
+        _, samples, heard = speak(EXAMPLE, SEED, instruct=SPEAKER)
         save(samples, SAMPLE)
         print("sample:", heard)
     sample = load(SAMPLE)

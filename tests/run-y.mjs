@@ -27,7 +27,7 @@ const open = async (title) => { await page.locator('#draft-list .use', { hasText
 const state_ = () => page.evaluate(() => ({
   title: document.querySelector('#title').value, project: document.querySelector('#project').value, number: document.querySelector('#number').value,
   captions: [...document.querySelectorAll('#photos li:not(.head) textarea')].map((e) => e.value), headings: [...document.querySelectorAll('#photos .head textarea')].map((e) => e.value),
-  pairs: document.querySelectorAll('.before + .after').length, marks: document.querySelectorAll('.thumb .marks .label').length, summary: document.querySelector('#summary').value,
+  marks: document.querySelectorAll('.thumb .marks .label').length, summary: document.querySelector('#summary').value,
   paper: document.querySelector('#paper :checked').value, perPage: document.querySelector('#per-page :checked').value, cover: document.querySelector('#cover').checked,
   sign: document.querySelector('#sign').checked, checker: document.querySelector('#checker').value, inks: document.querySelectorAll('#signatures .ink path').length,
   language: document.querySelector('#languages :checked').value, logos: document.querySelectorAll('#logos .logo').length,
@@ -50,7 +50,6 @@ await add('dated.jpg', 'tall.jpg', 'wide.jpg', 'plain.jpg');
 await page.locator('#photos textarea').nth(0).fill('Entrance');
 await page.locator('.title').nth(1).click();
 await page.keyboard.insertText('Level 3');
-await page.locator('.join').nth(2).click();
 await page.locator('.thumb').nth(1).click();
 await page.click('#text-open');
 await page.fill('#words-text', 'C4');

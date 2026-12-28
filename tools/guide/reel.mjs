@@ -1,4 +1,4 @@
-// What the two films share: pictures of the phone become a film, with a few words above it and a finger that taps.
+// How the film is made: pictures of the phone become a film, with a few words above it and a finger that taps.
 import { execFileSync } from "node:child_process";
 import { copyFileSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";

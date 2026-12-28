@@ -43,7 +43,7 @@ await add('ab', without, without);
 ok('without any times there is no button', !(await button.isVisible()));
 await clear();
 
-// ---- Headings, and before and after ----
+// ---- Headings ----
 await add('abcdef', ...['16:00:00', '09:00:00', '15:00:00', '10:00:00', '14:00:00', '08:00:00'].map((time) => at(`2026:12:28 ${time}`)));
 await page.locator('#photos .title').nth(3).click();
 await page.keyboard.insertText('Roof');
@@ -51,12 +51,6 @@ await button.click();
 ok('each heading keeps its photos', (await rows()) === 'b c a #Roof f d e', await rows());
 await clear();
 await add('abcd', at('2026:12:01 07:00:00'), at('2026:12:28 12:00:00'), at('2026:12:28 13:00:00'), at('2026:12:28 09:00:00'));
-await page.locator('#photos .join').first().click();
-ok('a pair', (await page.locator('#photos .before textarea').inputValue()) === 'a' && (await page.locator('#photos .after textarea').inputValue()) === 'b');
-await button.click();
-ok('it stays together, by the time of the later photo', (await rows()) === 'd a b c' && (await page.locator('#photos .before textarea').inputValue()) === 'a', await rows());
-await page.click('#undo');
-ok('and is still one after Undo', (await rows()) === 'a b c d' && (await page.locator('#photos .after textarea').inputValue()) === 'b', await rows());
 await button.click();
 
 // ---- Kept, and in the report ----
@@ -64,25 +58,25 @@ await page.fill('#title', 'Sorted');
 await page.waitForTimeout(600);
 await page.reload();
 await page.waitForFunction(() => document.querySelectorAll('.thumb').length === 4);
-ok('the phone has kept the order', (await rows()) === 'd a b c' && !(await button.isVisible()), await rows());
+ok('the phone has kept the order', (await rows()) === 'a d b c' && !(await button.isVisible()), await rows());
 await page.click('#submit');
 await drawn(page);
 await page.click('#send');
 await page.waitForSelector('#done:visible');
 const words = (await readPdf(await pdfReader(browser), sent.findLast((m) => m.method === 'sendDocument').buf)).flat().map(({ text }) => text);
-ok('the report has them in this order', words.filter((text) => /^[a-d]$/.test(text)).join(' ') === 'd a b c', words.join(' | '));
+ok('the report has them in this order', words.filter((text) => /^[a-d]$/.test(text)).join(' ') === 'a d b c', words.join(' | '));
 ok('with the time in hours and minutes', words.some((text) => text.endsWith('28/12/2026 09:00')) && !words.some((text) => /\d\d:\d\d:\d\d/.test(text)), words.join(' | '));
 await page.click('#again');
 await page.click('#open-history');
 await page.locator('#reports summary').first().click();
 await page.locator('#reports .copy').first().click();
 await page.waitForFunction(() => document.querySelectorAll('.thumb').length === 4);
-ok('opened again, they are still sorted', (await rows()) === 'd a b c' && !(await button.isVisible()), await rows());
+ok('opened again, they are still sorted', (await rows()) === 'a d b c' && !(await button.isVisible()), await rows());
 await page.locator('#photos .handle').last().press('ArrowUp');
-ok('moved by hand, they can be sorted again', (await rows()) === 'd c a b' && (await button.isVisible()), await rows());
+ok('moved by hand, they can be sorted again', (await rows()) === 'a d c b' && (await button.isVisible()), await rows());
 await page.check('[value=km]');
 await button.click();
-ok('also in Khmer', (await rows()) === 'd a b c' && (await message()) === 'បានតម្រៀបរូបថតតាមពេលវេលាថតហើយ។', `${await rows()} | ${await message()}`);
+ok('also in Khmer', (await rows()) === 'a d b c' && (await message()) === 'បានតម្រៀបរូបថតតាមពេលវេលាថតហើយ។', `${await rows()} | ${await message()}`);
 ok('no errors', !errors.length, errors.join());
 await close();
 summary();

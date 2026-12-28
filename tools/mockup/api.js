@@ -151,7 +151,7 @@ const answers = {
     const report = reports.find((r) => r.id === id);
     if (report.pdf) return report.pdf;
     const photos = report.photos.map((i) => samplePhotos[i])
-      .map((p) => ({ ...p, pair: false, taken: formatTaken(p.taken), place: formatPlace(p.place) }));
+      .map((p) => ({ ...p, taken: formatTaken(p.taken), place: formatPlace(p.place) }));
     // Only its pictures matter: they come back out when the report is opened.
     const labels = { number: String, page: () => "", continued: String, summary: "", sign: "" };
     return (await createPdf({

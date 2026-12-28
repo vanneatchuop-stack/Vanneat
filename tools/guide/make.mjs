@@ -21,6 +21,7 @@ const folder = process.argv[2];
 const TITLE = "Photo Report guide, Khmer";
 const PHONE = 390, NEAR = 350; // The app is this wide in the pictures. NEAR makes it as large on A4 paper as on a real phone.
 const WIDTH = 224, EDGE = 3, GAP = 12, LEFT = 40; // of the pictures on the page
+const widthOf = ({ wide }) => (wide ? WIDTH * 2 + EDGE * 2 + GAP : WIDTH);
 
 async function report({ page, from, tall, shoot }) {
   await tall(800, 365);
@@ -61,7 +62,7 @@ async function photos({ page, topOf, from, scrollTo, tall, shoot }) {
   await shoot("photos", async (height) => (await topOf("#add")) + 72 - height, ".camera");
   await tall(800);
   await scrollTo("#photos .head >> nth=1", 100);
-  await shoot("pair", from("#photos .head >> nth=1", 1));
+  await shoot("heading", from("#photos .head >> nth=1", 1));
   await page.locator("#photos .drop").first().click(); // without the first heading, the first photo is right below the star
   await page.locator("#photos li:not(.head) textarea").first().fill("");
   await page.locator("h2").first().click();
@@ -77,17 +78,15 @@ async function onePhoto({ page, topOf, from, tall, shoot }) {
   await tall(300, 410);
   await shoot("draw", (height) => 300 - height);
   await page.locator("#draw-done").click();
-  await tall(800);
-  await page.locator("#earlier-open").click();
-  await page.locator("#earlier-reports .use").nth(1).click();
-  await page.locator("#earlier-photos button").nth(1).waitFor();
-  await shoot("earlier", from("#earlier-photos", -8), "#earlier-photos button:first-child", 0.7);
+  await page.locator("#crop-open").click();
+  await page.locator("#crop-frame .edge").waitFor();
+  await shoot("crop", (height) => 300 - height, "#turn-right");
 }
 
 // The second photo still has to be put on the plan.
 async function plan({ page, tall, shoot }) {
   await tall(560, NEAR);
-  await placePhotos(page, [SPOTS[0], undefined, SPOTS[2]]);
+  await placePhotos(page, [SPOTS[0], undefined, SPOTS[2], SPOTS[3]]);
   await page.locator("#plan-photos label").nth(1).click();
   const board = await page.locator("#plan-board").boundingBox();
   await shoot("plan", (height) => board.y + (board.height - height) / 2, await placeOf(page, SPOTS[1]), 1);
@@ -98,17 +97,6 @@ async function severalPhotos({ page, from, scrollTo, shoot }) {
   while (await page.locator("#photos .drop").count()) await page.locator("#photos .drop").first().click();
   await scrollTo(".photos", 100);
   await shoot("several", from("#by-time", 6), "#by-time");
-}
-
-async function withoutInternet({ page, tall, shoot }) {
-  await page.locator("#submit").click();
-  await page.waitForFunction(() => [...document.querySelectorAll("#sheets img")].some((img) => img.naturalWidth));
-  await page.evaluate(() => postMessage({ kind: "internet", isOn: false }, "*"));
-  await page.locator("#send").click();
-  await page.waitForFunction(() => document.querySelector("#send").textContent.includes("ម្តងទៀត"));
-  await tall(340);
-  await page.evaluate(() => scrollTo(0, 0));
-  await shoot("offline", (height) => 340 - height);
 }
 
 const onComputer = ({ shoot }) => shoot("computer", () => 0);
@@ -185,7 +173,8 @@ await withPhone(async (open, browser) => {
       async shoot(name, top, tap, across, view = page) {
         await page.waitForTimeout(450);
         const { width } = page.viewportSize();
-        const height = (ROWS.find((row) => row.cells.some((cell) => cell.name === name)).height * width) / WIDTH;
+        const row = ROWS.find(({ cells }) => cells.some((cell) => cell.name === name));
+        const height = (row.height * width) / widthOf(row.cells.find((cell) => cell.name === name));
         const y = await top(height);
         if (tap) {
           const box = tap.width === undefined ? await view.locator(tap).boundingBox() : tap;
@@ -199,7 +188,7 @@ await withPhone(async (open, browser) => {
 
   await Promise.all([
     pictures(report), pictures(chat), pictures(photos), pictures(onePhoto), pictures(plan), pictures(signatures), pictures(sending),
-    pictures(severalPhotos), pictures(withoutInternet), pictures(onComputer, { width: 1280, height: 800, scale: 2 }), ...Object.keys(PAGES).map((name) => takePage(open, name, folder)),
+    pictures(severalPhotos), pictures(onComputer, { width: 1280, height: 800, scale: 2 }), ...Object.keys(PAGES).map((name) => takePage(open, name, folder)),
   ]);
 
   const button = (name) => `<span style="flex: none; display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: #ffffff">${icon(name, 16)}</span>`;
@@ -225,11 +214,11 @@ ${qrCode("កូដ QR សម្រាប់បើក Photo Report ក្នុ�
 </div>
 <div style="position: absolute; left: ${LEFT}px; top: 133px; width: ${(WIDTH + EDGE * 2) * 3 + GAP * 2}px; display: flex; flex-direction: column; gap: 6px">
 ${ROWS.map(({ height, cells }) => `<div style="display: flex; gap: ${GAP}px">
-${cells.map((cell) => `<div style="flex: none; width: ${WIDTH + EDGE * 2}px; display: flex; flex-direction: column; gap: 2px">
+${cells.map((cell) => `<div style="flex: none; width: ${widthOf(cell) + EDGE * 2}px; display: flex; flex-direction: column; gap: 2px">
 <div style="display: flex; gap: 8px">${cell.words.map(label).join("")}</div>
 <div style="position: relative; height: ${height}px; padding: ${EDGE}px; background: #12140f; border-radius: 16px">
-<img src="${src(`guide-${cell.name}`)}" alt="${cell.words.map(([, words]) => inOneLine(words)).join(" ")}" style="display: block; width: ${WIDTH}px; height: ${height}px; border-radius: 13px">
-${taps[cell.name] ? finger(taps[cell.name][0] * WIDTH + EDGE, taps[cell.name][1] * height + EDGE, 30) : ""}
+<img src="${src(`guide-${cell.name}`)}" alt="${cell.words.map(([, words]) => inOneLine(words)).join(" ")}" style="display: block; width: ${widthOf(cell)}px; height: ${height}px; border-radius: 13px">
+${taps[cell.name] ? finger(taps[cell.name][0] * widthOf(cell) + EDGE, taps[cell.name][1] * height + EDGE, 30) : ""}
 </div>
 </div>`).join("\n")}
 </div>`).join("\n")}

@@ -1,5 +1,5 @@
 // The plan with photo numbers stays with its project and with its report: saved projects, sent reports that are opened
-// again, several in one, an earlier photo, unfinished reports and an English copy.
+// again, several in one, unfinished reports and an English copy.
 import { ai, env, ok, pdfReader, sent, state, summary } from './common.mjs';
 import { drawn, openApp, planPage, pointsIn } from './app.mjs';
 import { joinReports } from './project/app/client/join.js';
@@ -175,7 +175,7 @@ ok('a report of another project, without a plan', eq(await mine.kept(), { plan: 
 await fromHistory('Classroom', '.edit');
 ok('and one with its own', eq(await mine.kept(), school) && school.plan !== size, JSON.stringify(school));
 
-// ---- Several in one, and an earlier photo ----
+// ---- Several in one ----
 await openHistory();
 await page.click('#join');
 for (const title of ['Level 3', 'No plan']) await page.locator('#reports li', { hasText: title }).locator('.tick-off').click();
@@ -183,14 +183,6 @@ await page.click('#make-one');
 await page.waitForSelector('#form:visible');
 const together = (await mine.kept());
 ok('two reports in one', together.plan === size && eq([...together.spots].sort(), [...moved, null, null].sort()) && await note() === '2 of 4 photos on the plan', JSON.stringify(together));
-const first = together.spots.findIndex(Boolean);
-await page.locator('.thumb').nth(first).click();
-await page.click('#earlier-open');
-await page.locator('#earlier-reports .use', { hasText: 'Level 3' }).click();
-await page.locator('#earlier-photos button').first().click();
-await page.waitForFunction(() => document.querySelectorAll('.thumb').length === 5);
-const withBefore = (await mine.kept()).spots;
-ok('an earlier “before” photo stands where the “after” is', eq(withBefore.slice(first, first + 2), [together.spots[first], together.spots[first]]) && withBefore.length === 5, JSON.stringify(withBefore));
 
 // ---- An English copy ----
 await page.click('#open-drafts');

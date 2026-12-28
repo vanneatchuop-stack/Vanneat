@@ -1,5 +1,5 @@
 // Where the photos were taken on a plan. The spot of a photo is [x, y], in shares of the plan's width and height. Photos
-// with the same spot, such as before and after, have one point with all their numbers.
+// with the same spot have one point with all their numbers.
 
 // How a point looks, in letter heights
 export const POINT = { height: 1.9, side: 0.5, edge: 0.16, middle: 0.36 }; // middle: from the line of the letters up to theirs

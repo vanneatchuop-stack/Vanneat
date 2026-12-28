@@ -4,14 +4,14 @@ import { writeFileSync } from "node:fs";
 import { sample } from "../samples/sample.mjs";
 
 const MORE = [
-  ["rebar", "ដែកកម្រាល"], ["concrete-column", "សសរបេតុង"], ["wall", "ជញ្ជាំង"], ["pipe", "បំពង់ទឹក"], ["stairs", "ជណ្តើរ"],
+  ["rebar", "ដែកកម្រាល"], ["concrete-column", "សសរបេតុង"], ["wall", "ជញ្ជាំង"], ["pipe", "បំពង់ទឹក"], ["foundation", "គ្រឹះអគារ"],
 ];
 
-// Where the photos were taken, in parts of the plan. The fourth one belongs to the third.
-export const SPOTS = [[0.225, 0.36], [0.5, 0.36], [0.78, 0.36]];
+// Where the photos were taken, in parts of the plan
+export const SPOTS = [[0.225, 0.36], [0.5, 0.36], [0.78, 0.74], [0.78, 0.36]];
 
 // What to choose in the app for each picture. lines are those of the project, with what to write there. plain leaves out
-// the headings and before and after, so that the page is full. english is the copy that the app makes once a report is sent.
+// the headings, so that the page is full. english is the copy that the app makes once a report is sent.
 export const PAGES = {
   report: { lines: { "អាកាសធាតុ": "មេឃស្រឡះ", "ចំនួនកម្មករ": "24", "ម៉ោងធ្វើការ": "7:00 – 17:00" } },
   cover: { cover: true },
@@ -37,7 +37,7 @@ export async function placePhotos(page, spots) {
     await page.locator("#plan-photos label").nth(i).click();
     const { x, y } = await placeOf(page, spot);
     await page.touchscreen.tap(x, y);
-    await page.waitForFunction((n) => document.querySelectorAll("#plan-photos .placed").length > n, i);
+    await page.waitForFunction((n) => document.querySelectorAll("#plan-photos label")[n].classList.contains("placed"), i);
   }
 }
 
@@ -63,7 +63,6 @@ export async function takePage(open, name, folder) {
   }
   if (plain) {
     while (await page.locator("#photos .head .drop").count()) await page.locator("#photos .head .drop").first().click();
-    await page.locator("#photos .before .join").click();
   }
   if (more) {
     await page.setInputFiles("#picker", MORE.slice(0, more).map(([name]) => sample(name)));
@@ -103,7 +102,6 @@ const POINTS = [
   { x: 0.17, y: 0.173, words: "ចំណងជើងរង" },
   { x: 0.8, y: 0.389, words: "ព្រួញ អក្សរ និងរូបភាព<br>លើរូបថត" },
   { x: 0.35, y: 0.45, words: "ការពិពណ៌នា ម៉ោង<br>និងទីតាំងថតរូប" },
-  { x: 0.498, y: 0.644, words: "មុន និងក្រោយ" },
   { x: 0.375, y: 0.9, words: "ហត្ថលេខា" },
   { x: 0.4, y: 0.965, words: "ឈ្មោះឯកសារ ទំព័រ<br>និងកាលបរិច្ឆេទ" },
 ];
@@ -112,7 +110,7 @@ export const CHOICES = [["cover", "ទំព័រក្រប"], ["plan", "ប�
 
 const LEFT = 48, WIDTH = 452, SMALL = 132; // of the large page, and the height of the small ones
 const A4 = Math.SQRT2;
-const point = (i, style) => `<span style="${style}; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; box-sizing: border-box; border: 2px solid #12140f; border-radius: 50%; background: #c8f423; color: #12140f; font-size: 18px; line-height: 1; font-weight: 700">${"១២៣៤៥៦៧៨៩"[i]}</span>`;
+const point = (i, style) => `<span style="${style}; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; box-sizing: border-box; border: 2px solid #12140f; border-radius: 50%; background: #c8f423; color: #12140f; font-size: 18px; line-height: 1; font-weight: 700">${"១២៣៤៥៦៧៨"[i]}</span>`;
 
 // The page, 794 by 1123. src(name) is the address of a picture.
 export const reportPage = (src) => `<div style="position: relative; width: 794px; height: 1123px; box-sizing: border-box; overflow: hidden; background: #12140f; color: #ffffff; font-family: 'Google Sans', 'Noto Sans Khmer', Arial, sans-serif">

@@ -16,9 +16,9 @@ export function glide(rows, change) {
 
 // Lets a card be dragged up and down its list by its handle, or moved with the
 // arrow keys. The neighbours move around the dragged card, because taking the
-// card itself out of the page would end the drag. onDone(steps) says how many
-// places down it went, or up if that is less than 0.
-export function makeSortable(card, handle, { bottomBar, onStart, onStep, onDone }) {
+// card itself out of the page would end the drag. onDone() is called when it has
+// another place.
+export function makeSortable(card, handle, { bottomBar, onStep, onDone }) {
   function swap(neighbour, place) {
     glide([neighbour], place);
     onStep();
@@ -31,7 +31,6 @@ export function makeSortable(card, handle, { bottomBar, onStart, onStep, onDone 
     event.preventDefault();
     handle.setPointerCapture(event.pointerId);
     card.classList.add("dragging");
-    onStart();
     const start = event.clientY;
     const grip = start - card.getBoundingClientRect().top;
     let pointer = start;
@@ -77,18 +76,17 @@ export function makeSortable(card, handle, { bottomBar, onStart, onStep, onDone 
       handle.removeEventListener("pointermove", move);
       card.classList.remove("dragging");
       card.style.transform = "";
-      onDone(placeInList() - from);
+      if (placeInList() !== from) onDone();
     }, { once: true });
     follow();
   });
 
   handle.addEventListener("keydown", (event) => {
     const { previousElementSibling: prev, nextElementSibling: next } = card;
-    const isUp = event.key === "ArrowUp";
-    if (isUp && prev) swap(prev, () => card.after(prev));
+    if (event.key === "ArrowUp" && prev) swap(prev, () => card.after(prev));
     else if (event.key === "ArrowDown" && next) swap(next, () => card.before(next));
     else return;
     event.preventDefault();
-    onDone(isUp ? -1 : 1);
+    onDone();
   });
 }

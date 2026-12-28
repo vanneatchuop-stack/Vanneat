@@ -192,7 +192,6 @@ await page.setInputFiles('#logo-file', ['logo.png', 'logo-tall.png']);
 await page.waitForFunction(() => document.querySelectorAll('#logos .logo').length === 2);
 await page.locator('.title').first().click();
 await page.keyboard.insertText('ជាន់ទី ៣');
-await page.locator('.join').nth(2).click();
 await page.check('#cover');
 await page.locator('#cover-photos label').nth(2).click();
 await page.locator('.thumb').first().click();

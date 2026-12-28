@@ -3,7 +3,7 @@ import { projectKey, scopeOf } from "../shared/project.js";
 import { suggestCaption } from "./caption.js";
 import { askToSign, canReach, checkedReport } from "./checks.js";
 import { directory } from "./directory.js";
-import { sendBook, sendSteps, sendStepsPage } from "./guide.js";
+import { sendBook, sendSteps } from "./guide.js";
 import { collect, forget, imageIn, inbox } from "./inbox.js";
 import { botName, captionOf, fullName, groupsWith, isMember, isPresent, pdfFile, post, storedPdf, telegram } from "./telegram.js";
 import { translate } from "./translate.js";
@@ -97,7 +97,7 @@ async function greet(env, message, origin) {
   const [, command] = /^\/(start|help)\b/.exec(text ?? "") ?? [];
   if (command === "start") await sendSteps(env, chat.id, `${reply}\n\n${SEND_PHOTOS}`, appButtons(origin, true), origin);
   else if (command === "help") {
-    await sendStepsPage(env, chat.id, "A report in three steps\nរបាយការណ៍ក្នុង ៣ ជំហាន", appButtons(origin), origin);
+    await sendSteps(env, chat.id, "A report in three steps\nរបាយការណ៍ក្នុង ៣ ជំហាន", appButtons(origin), origin);
     await sendBook(env, chat.id, EVERYTHING, appButtons(origin), origin);
   } else await telegram(env, "sendMessage", { chat_id: chat.id, text: reply, reply_markup: appButtons(origin, true) });
 }

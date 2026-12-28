@@ -13,49 +13,47 @@ const tap = (id, data) => hook({ callback_query: { id: 'q1', from: { id }, data,
 
 // ---- The guide ----
 const picture = (m, name, id) => m?.method === 'sendPhoto' && m.chat_id === id && m.buf.toString() === name;
-// A film as a file, and the same film by the id under which Telegram keeps it
-const uploaded = (m, id, [name, content, seconds, small]) => m?.method === 'sendVideo' && m.chat_id === id && m.name === name && m.buf?.toString() === content && eq([m.width, m.height, m.duration, m.supports_streaming, m.small], ['720', '1280', seconds, 'true', small]);
-const again = (m, id, [name]) => m?.method === 'sendVideo' && m.chat_id === id && !m.buf && m.video.startsWith(`${name} `);
-const SHORT = ['film.mp4', 'FILM', '23', ['film.jpg', 'SMALL']], LONG = ['film-guide.mp4', 'LONG FILM', '167', ['film-guide.jpg', 'SMALL TOO']];
+// The film as a file, and the same film by the id under which Telegram keeps it
+const uploaded = (m, id) => m?.method === 'sendVideo' && m.chat_id === id && m.name === 'film-guide.mp4' && m.buf?.toString() === 'FILM' && eq([m.width, m.height, m.duration, m.supports_streaming, m.small], ['720', '1280', '153', 'true', ['film-guide.jpg', 'SMALL']]);
+const again = (m, id) => m?.method === 'sendVideo' && m.chat_id === id && !m.buf && m.video.startsWith('film-guide.mp4 ');
 const book = (m, id) => m?.method === 'sendMediaGroup' && m.chat_id === id && eq(m.pages, ['GUIDE', 'REPORT']) && m.media.every((page) => page.type === 'photo') && m.text.startsWith('Everything that the app can do') && !m.media[1].caption;
 const buttons = (m) => (m.reply_markup?.inline_keyboard ?? []).map(([b]) => b.web_app?.url ?? b.callback_data);
 const APP = 'https://bot.example/';
-let news = sent.filter((m) => m.method === 'sendVideo'); // the owner's first start, in openApp
-ok('Start brings the film of the three steps with its sound, and a button for more', news.length === 1 && uploaded(news[0], OWNER, SHORT) && news[0].text.startsWith('You are now the owner') && news[0].text.includes('Or send your photos here') && eq(buttons(news[0]), [APP, 'guide']), JSON.stringify([news[0].text, buttons(news[0])]));
+let news = sent.filter((m) => m.method === 'sendPhoto'); // the owner's first start, in openApp
+ok('Start brings the page with the three steps, and a button for more', news.length === 1 && picture(news[0], 'STEPS', OWNER) && news[0].text.startsWith('You are now the owner') && news[0].text.includes('Or send your photos here') && eq(buttons(news[0]), [APP, 'guide']), JSON.stringify([news[0]?.text, news[0] && buttons(news[0])]));
 [, news] = await since(() => write(OWNER, '/start'));
-ok('the next time without another upload', news.length === 1 && again(news[0], OWNER, SHORT) && news[0].caption.startsWith('Tap the button') && eq(buttons(news[0]), [APP, 'guide']), JSON.stringify(news[0]));
+ok('every time, and no film', news.length === 1 && picture(news[0], 'STEPS', OWNER) && news[0].text.startsWith('Tap the button') && eq(buttons(news[0]), [APP, 'guide']), JSON.stringify(news[0]));
 [, news] = await since(() => write(OWNER, '/help'));
-ok('/help brings the short page, then the book and its film', news.length === 3 && picture(news[0], 'STEPS', OWNER) && news[0].text.startsWith('A report in three steps') && eq(buttons(news[0]), [APP]) && book(news[1], OWNER) && uploaded(news[2], OWNER, LONG) && news[2].text.startsWith('How to use the app, as a film with sound') && eq(buttons(news[2]), [APP]), JSON.stringify(news.map((m) => [m.method, m.text])));
+ok('/help brings the short page, then the book and its film', news.length === 3 && picture(news[0], 'STEPS', OWNER) && news[0].text.startsWith('A report in three steps') && eq(buttons(news[0]), [APP]) && book(news[1], OWNER) && uploaded(news[2], OWNER) && news[2].text.startsWith('How to use the app, as a film with sound') && eq(buttons(news[2]), [APP]), JSON.stringify(news.map((m) => [m.method, m.text])));
 [, news] = await since(() => write(OWNER, 'hello'));
 ok('other words get a button for the guide', news.length === 1 && news[0].method === 'sendMessage' && eq(buttons(news[0]), [APP, 'guide']), JSON.stringify(news[0].reply_markup));
 [, news] = await since(() => tap(OWNER, 'guide'));
-ok('the button brings the book and its film', book(news[0], OWNER) && again(news[1], OWNER, LONG) && news[2].method === 'answerCallbackQuery' && news.length === 3, JSON.stringify(news.map((m) => m.method)));
+ok('the button brings the book and its film, without another upload', book(news[0], OWNER) && again(news[1], OWNER) && news[2].method === 'answerCallbackQuery' && news.length === 3, JSON.stringify(news.map((m) => m.method)));
 [, news] = await since(() => tap(NEW, 'guide'));
 ok('not for strangers', eq(news.map((m) => m.method), ['answerCallbackQuery']));
 [, news] = await since(() => write(NEW, '/help'));
 ok('who can ask to be let in', news.length === 2 && news.every((m) => m.method === 'sendMessage') && news.some((m) => m.text.includes('request was sent')));
 [, news] = await since(() => tap(OWNER, `approve:${NEW}`));
-ok('someone who is let in gets the film', again(news[0], NEW, SHORT) && news[0].caption.startsWith('You can now make photo reports.') && eq(buttons(news[0]), [APP, 'guide']));
+ok('someone who is let in gets the three steps', picture(news[0], 'STEPS', NEW) && news[0].text.startsWith('You can now make photo reports.') && eq(buttons(news[0]), [APP, 'guide']), JSON.stringify(news.map((m) => [m.method, m.text])));
+const guide = async () => (await since(() => tap(OWNER, 'guide')))[1];
 state.version = '"2"';
-[, news] = await since(() => write(OWNER, '/start'));
-const [, next] = await since(() => write(OWNER, '/start'));
-ok('a new film is uploaded once', uploaded(news[0], OWNER, SHORT) && again(next[0], OWNER, SHORT) && next[0].video.endsWith(` ${news[0].message_id}`), JSON.stringify(next[0]));
+news = await guide();
+const next = await guide();
+ok('a new film is uploaded once', uploaded(news[1], OWNER) && again(next[1], OWNER) && next[1].video.endsWith(` ${news[1].message_id}`), JSON.stringify(next[1]));
 state.fail = (m) => m.method === 'sendVideo' && !m.buf;
-[, news] = await since(() => write(OWNER, '/start'));
+news = await guide();
 state.fail = null;
-ok('also when Telegram no longer has it', news.length === 1 && uploaded(news[0], OWNER, SHORT));
-state.missing = '/guide/film.mp4';
-[, news] = await since(() => write(OWNER, '/start'));
+ok('also when Telegram no longer has it', news.length === 3 && uploaded(news[1], OWNER));
+state.missing = '/guide/film-guide.mp4';
+news = await guide();
 state.missing = null;
 state.fail = (m) => m.method === 'sendVideo';
-const [, refused] = await since(() => write(OWNER, '/start'));
+const refused = await guide();
 state.fail = null;
-const [, noFilm] = await since(async () => { state.missing = '/guide/film-guide.mp4'; await tap(OWNER, 'guide'); state.missing = null; });
-ok('without the film they get the page with the three steps', [news, refused].every((got) => got.length === 1 && picture(got[0], 'STEPS', OWNER) && got[0].text.startsWith('Tap the button') && eq(buttons(got[0]), [APP, 'guide'])));
-ok('and the book alone', book(noFilm[0], OWNER) && noFilm[1].method === 'answerCallbackQuery' && noFilm.length === 2);
-state.missing = ['/guide/film.mp4', '/guide/film-guide.mp4', '/guide/steps.jpg', '/guide/guide.jpg'];
+ok('without the film the book comes alone', [news, refused].every((got) => got.length === 2 && book(got[0], OWNER) && got[1].method === 'answerCallbackQuery'));
+state.missing = ['/guide/film-guide.mp4', '/guide/steps.jpg', '/guide/guide.jpg'];
 [, news] = await since(() => write(OWNER, '/start'));
-const [, noBook] = await since(() => tap(OWNER, 'guide'));
+const noBook = await guide();
 state.missing = null;
 ok('without the pictures there are still the words', news.length === 1 && news[0].method === 'sendMessage' && eq(buttons(news[0]), [APP, 'guide']) && noBook[0].method === 'sendMessage' && eq(buttons(noBook[0]), [APP]));
 

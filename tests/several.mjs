@@ -95,10 +95,9 @@ await heading('Roof');
 ok('a heading without photos goes', (await rows()) === 'c e f #Roof b d a', await rows());
 await page.click('#undo');
 ok('and comes back', (await rows()) === 'c e f #Level 3 b d a', await rows());
-await page.locator('#photos .join').first().click(); // c and e are before and after
-await start(1);
-await heading('Pair');
-ok('a pair stays together', (await rows()) === 'f #Level 3 b d a #Pair c e' && await page.evaluate(() => { const [c, e] = [...document.querySelectorAll('#photos > li')].slice(-2); return c.partner === e && e.partner === c; }), await rows());
+await start(0, 1);
+await heading('Gate');
+ok('several under a new heading, at the end', (await rows()) === 'f #Level 3 b d a #Gate c e', await rows());
 
 // ---- Turned ----
 const sizes = () => page.evaluate(() => Promise.all([...document.querySelectorAll('.thumb img')].map(async (img) => { await img.decode(); return [img.naturalWidth, img.naturalHeight]; })));
@@ -114,9 +113,9 @@ ok('with what was drawn on them', Math.abs(x1 - x2) < 1 && Math.abs(y1 - y2) > 1
 
 // ---- Removed ----
 await page.click('#several-remove');
-ok('two are gone', !(await choosing()) && (await rows()) === '#Level 3 d a #Pair c e' && (await message()) === '2 photos removed.', `${await rows()} | ${await message()}`);
+ok('two are gone', !(await choosing()) && (await rows()) === '#Level 3 d a #Gate c e' && (await message()) === '2 photos removed.', `${await rows()} | ${await message()}`);
 await page.click('#undo');
-ok('and back', (await rows()) === 'f #Level 3 b d a #Pair c e', await rows());
+ok('and back', (await rows()) === 'f #Level 3 b d a #Gate c e', await rows());
 await start(0);
 ok('the back button is there', await page.evaluate(() => window.backShown));
 await page.evaluate(() => window.back_());
@@ -127,14 +126,14 @@ await page.fill('#title', 'Several');
 await page.waitForTimeout(600);
 await page.reload();
 await page.waitForFunction(() => document.querySelectorAll('.thumb').length === 6);
-ok('the phone has kept it', (await rows()) === 'f #Level 3 b d a #Pair c e', await rows());
+ok('the phone has kept it', (await rows()) === 'f #Level 3 b d a #Gate c e', await rows());
 await page.click('#submit');
 await drawn(page);
 await page.click('#send');
 await page.waitForSelector('#done:visible');
 const pages = await readPdf(await pdfReader(browser), sent.findLast((m) => m.method === 'sendDocument').buf);
-const words = pages.flat().map(({ text }) => text).filter((text) => /^([a-f]|Level 3|Pair)$/.test(text));
-ok('the report has them in this order', words.join(' ') === 'f Level 3 b d a Pair c e', words.join(' '));
+const words = pages.flat().map(({ text }) => text).filter((text) => /^([a-f]|Level 3|Gate)$/.test(text));
+ok('the report has them in this order', words.join(' ') === 'f Level 3 b d a Gate c e', words.join(' '));
 ok('no errors', !errors.length, errors.join());
 await close();
 summary();
