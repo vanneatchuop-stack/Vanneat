@@ -26,8 +26,8 @@ const toBase64 = (image) => new Promise((resolve, reject) => {
 const fromBase64 = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0)).buffer;
 
 // A saved project, to fill in a report with
-export async function openProject(id) {
-  const project = await (await api("projects/open", { id })).json();
+export async function openProject(id, { signal } = {}) {
+  const project = await (await api("projects/open", { id }, { signal })).json();
   return { ...project, logos: project.logos.map(fromBase64), plan: project.plan ? fromBase64(project.plan) : null };
 }
 

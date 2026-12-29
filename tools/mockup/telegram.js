@@ -1,5 +1,5 @@
-// Stands in for Telegram around the app. Its address says more: phone.html#theme=dark, and for the phone of the person
-// who checks a report also check=<id of the report> and name=<their name>.
+// Stands in for Telegram around the app. Its address says more: phone.html#theme=dark, for the phone of the person who
+// checks a report also check=<id of the report> and name=<their name>, and for another device continue=file and key=sample.
 const addressed = (key) => new URLSearchParams(location.hash.slice(1)).get(key);
 {
   const handlers = {};

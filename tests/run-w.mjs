@@ -38,7 +38,7 @@ const report = (o = {}) => ({
   details: { checker: 'Dara Sok', photos: [] }, check: { who: dara, data }, ...o,
 });
 let [res, news] = await since(() => send('report', report()));
-ok('the author and the checker get it, but no group yet', res.status === 200 && eq(await res.json(), { failed: [], replaces: false, last: 'W-1' }) && news.length === 2 && news[0].chat === String(OWNER) && news[1].chat_id === DARA, JSON.stringify(news.map((m) => m.chat ?? m.chat_id)));
+ok('the author and the checker get it, but no group yet', res.status === 200 && eq(await res.json(), { failed: [], replaces: false, last: 'W-1', at: (await env.dir.report('r1')).sent_at }) && news.length === 2 && news[0].chat === String(OWNER) && news[1].chat_id === DARA, JSON.stringify(news.map((m) => m.chat ?? m.chat_id)));
 ok('the author reads who signs', news[0].caption.startsWith('Rebar\nTower  |  W-1\n\nWaiting for Dara User to sign.') && news[0].caption.includes('រង់ចាំ') && news[0].name === '2026-12-25 Tower Rebar W-1_CVN.pdf', news[0].caption);
 const button = news[1].reply_markup.inline_keyboard[0][0];
 ok('the checker gets the PDF with a button', /^FILE\d+$/.test(news[1].document) && news[1].caption.includes('Test User asks you to check and sign') && button.web_app.url === 'https://bot.example/?check=r1', JSON.stringify(button));

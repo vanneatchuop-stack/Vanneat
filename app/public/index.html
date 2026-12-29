@@ -39,6 +39,7 @@
   <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></symbol>
   <symbol id="i-lines" viewBox="0 0 24 24"><path d="M3.5 6h5M3.5 12h5M3.5 18h5"/><path stroke-width="3" d="M12.5 6h8M12.5 12h8M12.5 18h8"/></symbol>
   <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M11 18h2"/></symbol>
+  <symbol id="i-devices" viewBox="0 0 24 24"><path d="M11.5 19.5H4a1.5 1.5 0 0 1-1.5-1.5V6A1.5 1.5 0 0 1 4 4.5h14A1.5 1.5 0 0 1 19.5 6v1.5"/><rect x="14.5" y="10.5" width="7" height="11" rx="1.5"/></symbol>
   <symbol id="i-plan" viewBox="0 0 24 24"><path d="M3.5 4h17v16h-17zM3.5 12.5H9M13 4v5.5M13 20v-6h7.5"/></symbol>
   <symbol id="i-checker" viewBox="0 0 24 24"><circle cx="9.5" cy="8" r="3.5"/><path d="M3 20a6.5 6.5 0 0 1 9.5-5.8M14.5 18l2.5 2.5 4.5-5"/></symbol>
   <symbol id="i-caption" viewBox="0 0 24 24"><rect x="4" y="3.5" width="16" height="10" rx="1.5"/><path d="M4 17.5h16M4 21h10"/></symbol>
@@ -78,7 +79,8 @@
       <textarea id="title" rows="1" maxlength="200" autocomplete="off" enterkeyhint="done"></textarea></label>
     <div class="wide locatable">
       <label class="field"><span data-t="project"></span>
-        <textarea id="project" rows="1" maxlength="100" autocomplete="off" enterkeyhint="done" data-placeholder="optional"></textarea></label>
+        <textarea id="project" rows="1" maxlength="100" autocomplete="off" enterkeyhint="done" data-placeholder="optional" aria-autocomplete="list" aria-controls="names"></textarea></label>
+      <ul id="names" role="listbox" data-label="projects" hidden></ul>
       <button id="open-projects" class="round" type="button" data-label="projects"><svg><use href="#i-folder"/></svg></button>
     </div>
     <div id="own-lines" class="fields wide" hidden></div>
@@ -149,6 +151,7 @@
           <label><input type="radio" name="per-page" value="6" checked><span>6</span></label>
           <label><input type="radio" name="per-page" value="8"><span>8</span></label>
           <label><input type="radio" name="per-page" value="9"><span>9</span></label>
+          <label><input type="radio" name="per-page" value="12"><span>12</span></label>
         </div></div>
       </div>
       <label class="row"><span data-t="cover"></span><input id="cover" type="checkbox"></label>
@@ -600,6 +603,7 @@
   <li>
     <button class="use" type="button"><b class="avatar" aria-hidden="true"><svg><use href="#i-image"/></svg></b>
       <span><span class="name"></span><span class="about"></span></span><svg class="chosen"><use href="#i-check"/></svg></button>
+    <button class="pass" type="button" data-label="passOn"><svg><use href="#i-devices"/></svg></button>
     <button class="drop remove" type="button" data-label="remove">×</button>
   </li>
 </template>

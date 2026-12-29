@@ -56,7 +56,7 @@ const sendWith = async (perPage) => {
 await page.fill('#title', 'Weekly progress');
 await page.setInputFiles('#picker', await Promise.all([[1600, 1200], [1200, 1600], [1500, 1500]].map((size) => photo(...size))));
 await count(3);
-ok('three photos are printed large, also with nine chosen', eq(sizes(await sendWith(9)), ['1280x960', '960x1280', '1280x1280']));
+ok('three photos are printed large, also with twelve chosen', eq(sizes(await sendWith(12)), ['1280x960', '960x1280', '1280x1280']));
 await page.setInputFiles('#picker', await Promise.all([[2000, 1000], [3000, 900], [1000, 750], [1600, 1200], [1200, 1600], [800, 600]].map((size) => photo(...size))));
 await count(9);
 const FULL = ['1280x960', '960x1280', '1280x1280', '1280x640', '1280x384', '1000x750', '1280x960', '960x1280', '800x600'];
@@ -64,7 +64,7 @@ const FULL = ['1280x960', '960x1280', '1280x1280', '1280x640', '1280x384', '1000
 const SMALL = ['900x675', '675x900', '779x779', '1102x551', '1280x384', '1000x750', '900x675', '675x900', '800x600'];
 const four = await sendWith(4);
 ok('four on a page: every photo as it was', eq(sizes(four), FULL), sizes(four).join(' '));
-for (const perPage of [6, 8, 9]) {
+for (const perPage of [6, 8, 12]) {
   const report = await sendWith(perPage);
   ok(`${perPage} on a page: only the pixels that they need`, eq(sizes(report), SMALL), sizes(report).join(' '));
   ok('and a smaller file', report.pdf.length < four.pdf.length * 0.8, `${four.pdf.length} -> ${report.pdf.length}`);
@@ -74,7 +74,7 @@ ok('on wide paper, too', eq(sizes(await sendWith(6)), SMALL));
 await page.check('[value=portrait]');
 await page.check('#cover');
 await page.locator('#cover-photos label').nth(1).click();
-const cover = await sendWith(9);
+const cover = await sendWith(12);
 ok('the photo on the cover stays large', eq(sizes(cover), SMALL.with(1, FULL[1])), sizes(cover).join(' '));
 await page.uncheck('#cover');
 ok('back to four, they have all their pixels again', eq(bytes(await sendWith(4)), bytes(four)));
@@ -94,17 +94,17 @@ await page.evaluate(() => {
   mark(3, { tool: 'circle', color: 'yellow', points: [300, 100, 800, 400] });
 });
 await page.locator('#photos textarea').nth(0).fill('Columns');
-await page.check('#per-page [value="9"]');
+await page.check('#per-page [value="12"]');
 await wholeAgain();
 // A phone with little memory cannot make them smaller.
 await page.evaluate(() => {
   const real = HTMLCanvasElement.prototype.toBlob;
   HTMLCanvasElement.prototype.toBlob = function (done, type, quality) { return quality === 0.78 ? done(null) : real.call(this, done, type, quality); };
 });
-const large = await sendWith(9);
+const large = await sendWith(12);
 ok('without memory for that, the report is made with the photos as they are', eq(sizes(large), FULL), sizes(large).join(' '));
 await wholeAgain();
-const small = await sendWith(9);
+const small = await sendWith(12);
 ok('with it, they are small', eq(sizes(small), SMALL), sizes(small).join(' '));
 for (const [name, pages] of [['before it is sent', small.pages], ['with large photos', large.pages]]) {
   const { n, out } = await compare(reader, small.pdf, pages, 'small');
@@ -121,7 +121,7 @@ const again = async () => {
   await count(9);
 };
 await again();
-ok('sent again, its photos are the same, byte for byte', eq(bytes(await sendWith(9)), bytes(small)));
+ok('sent again, its photos are the same, byte for byte', eq(bytes(await sendWith(12)), bytes(small)));
 await again();
 ok('also with two on a page', eq(bytes(await sendWith(2)), bytes(small)));
 

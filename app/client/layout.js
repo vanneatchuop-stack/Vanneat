@@ -9,10 +9,14 @@ export const MARGIN = 30; // around each page
 
 // How many photos stand beside each other, for each number of photos on a page
 export const COLUMNS = {
-  portrait: { 1: 1, 2: 1, 3: 1, 4: 2, 6: 2, 8: 2, 9: 3 },
-  landscape: { 1: 1, 2: 2, 3: 3, 4: 2, 6: 3, 8: 4, 9: 3 },
+  portrait: { 1: 1, 2: 1, 3: 1, 4: 2, 6: 2, 8: 2, 9: 3, 12: 3 },
+  landscape: { 1: 1, 2: 2, 3: 3, 4: 2, 6: 3, 8: 4, 9: 3, 12: 4 },
 };
 const NUMBERS = Object.keys(COLUMNS.portrait).map(Number);
+
+// The numbers to choose from. Three or nine on landscape paper are not among them, because wide photos would get no larger
+// than with the next number there. On portrait paper, nine are much larger than twelve if the photos are upright.
+export const CHOICES = { portrait: [2, 3, 4, 6, 8, 9, 12], landscape: [2, 4, 6, 8, 12] };
 
 // The number of photos on a page that a report is laid out for. Only a few photos get as large as if that number had
 // been chosen.

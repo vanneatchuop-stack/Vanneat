@@ -43,12 +43,13 @@ const projectList = () => ({
     .map(({ id, name, location, groups: ids, lines }) => ({ id, name, location, groups: titles(ids), lines, mine: true })),
 });
 
-// The phone of the person who checks a report gets that report from the page around both phones.
+// The page around the phones has what one of them passes on to another: a report to check, or an unfinished one.
+const given = (kind) => new Promise((resolve) => {
+  addEventListener("message", ({ source, data }) => source === parent && data?.kind === kind && resolve(data));
+  parent.postMessage({ kind: `${kind}?` }, "*");
+});
 let request;
-const asked = () => (request ??= new Promise((resolve) => {
-  addEventListener("message", ({ source, data }) => source === parent && data?.kind === "request" && resolve(data));
-  parent.postMessage({ kind: "request?" }, "*");
-}));
+const asked = () => (request ??= given("request"));
 addEventListener("message", ({ source, data }) => {
   const report = source === parent && data?.kind === "signed" && reports.find((r) => r.id === data.id);
   if (report) Object.assign(report, { waiting: undefined, pdf: data.pdf });
@@ -91,7 +92,9 @@ const answers = {
   },
   setup: () => ({
     bot: "your_bot", owner: true, groups, numbers: [...numbers], lines: projects.map(({ name, lines }) => [projectKey(name), lines]),
+    projects: projects.map(({ id, name, location }) => ({ id, name, location })), now: Date.now(),
   }),
+  "draft/open": async () => (await given("unfinished")).file,
   place: () => ({ name: "Street 12, Phnom Penh" }),
   members: membersPage,
   "members/evening": ({ at }) => { evening = at; return membersPage(); },
@@ -181,7 +184,11 @@ export async function upload(path, info, pdf, { onProgress, signal } = {}) {
     parent.postMessage({ kind: "signed", id: info.id, pdf }, "*");
     return { missed: [] };
   }
-  const { details, check, ...rest } = info;
+  if (path === "draft") {
+    parent.postMessage({ kind: "unfinished", ...info, file: await pdf.arrayBuffer() }, "*");
+    return {};
+  }
+  const { details, check, passed, ...rest } = info;
   const scope = scopeOf(info.project, info.groups, myId);
   const key = `${scope} ${info.number}`;
   const counts = info.number && reports.find((r) => r.id === details.copy?.of)?.number !== info.number; // an English copy has the same one
@@ -203,5 +210,5 @@ export async function upload(path, info, pdf, { onProgress, signal } = {}) {
       details: { ...details, ...rest, ...data, from: me, signatures: { author: signature && { strokes: signature, at } }, version: 1, groups: titles(info.groups) },
     }, "*");
   }
-  return { failed: [], replaces, last: numbers.get(scope) ?? "" };
+  return { failed: [], replaces, last: numbers.get(scope) ?? "", at: Date.now() };
 }

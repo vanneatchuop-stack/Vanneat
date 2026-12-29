@@ -144,7 +144,7 @@ const groups=async o=>{for(const g of await env.dir.groups())await env.dir.remov
 state.members={'-21':{9101:'member',9102:'member'},'-22':{9101:'member',9103:'member'},'-23':{9102:'member'},'-2':{9104:'member'}};
 const H=(p,b,l)=>call('/api/history'+p,{'x-init-data':l},JSON.stringify(b??{})),L=async(l,b)=>(await(await H('',b,l)).json()).reports,lasts=async()=>Promise.all((await setup(me)).groups.map(async g=>[g.title,await lastOf(`group:${g.id}`,me)??''])).then(Object.fromEntries),J=JSON.stringify;
 n=sent.length;j=await(await rep({id:'a1',title:'Both',number:'N-1',groups:['-22','-21']},me)).json();let q=sent.slice(n);
-ok('posted in every ticked group',eq(j,{failed:[],replaces:false,last:'N-1'})&&q[0].chat==='9101'&&eq(q.slice(1).map(x=>x.chat_id).sort(),['-21','-22'])&&q[1].document===q[2].document&&q[2].caption==='Both\nN-1',J(j));
+ok('posted in every ticked group',eq(j,{failed:[],replaces:false,last:'N-1',at:(await env.dir.report('a1')).sent_at})&&q[0].chat==='9101'&&eq(q.slice(1).map(x=>x.chat_id).sort(),['-21','-22'])&&q[1].document===q[2].document&&q[2].caption==='Both\nN-1',J(j));
 ok('the first one counts the numbers',eq(await lasts(),{North:'',South:'N-1'}),J(await lasts()));
 ok('each team sees it, and only the names of their own groups',eq((await L(me))[0].groups,['South','North'])&&eq((await L(mate))[0].groups,['North'])&&eq((await L(far))[0].groups,['South']));ok('a group with a similar id does not',(await L(near)).length===0&&(await H('/details',{id:'a1'},near)).status===404);
 ok('opens with the groups in their order',eq((await(await H('/details',{id:'a1'},me)).json()).groups,['-22','-21'])&&eq((await(await H('/details',{id:'a1'},mate)).json()).groups,['-21']));

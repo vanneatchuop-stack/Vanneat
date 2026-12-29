@@ -23,5 +23,5 @@ if (!addressed("check")) {
   });
   import("./samples.js").then(({ photos }) => parent.postMessage({ kind: "samples", photos: [0, 1, 3].map((i) => photos[i]?.jpeg).filter(Boolean) }, "*"));
   window.addEventListener("mock-change", () => { clearTimeout(liveTimer); liveTimer = setTimeout(showLive, 350); });
-  setTimeout(showLive, 600);
+  if (!addressed("continue")) setTimeout(showLive, 600); // the other device goes on with the same report
 }

@@ -45,7 +45,7 @@ const everywhere = (...ids) => ids.map(chat);
 let res = await send();
 let news;
 [, news] = await since(later);
-ok('the first version', eq(res, { failed: [], replaces: false, last: '001' }) && eq(everywhere(OWNER, -100, -200), [[WORDS], [WORDS], [WORDS]]) && !news.length, JSON.stringify(res));
+ok('the first version', eq(res, { failed: [], replaces: false, last: '001', at: res.at }) && eq(everywhere(OWNER, -100, -200), [[WORDS], [WORDS], [WORDS]]) && !news.length, JSON.stringify(res));
 res = await send();
 ok('a corrected one says that it is new, but not to its author', res.replaces && eq(everywhere(OWNER, -100, -200), [[WORDS, WORDS], [WORDS, NEW], [WORDS, NEW]]), JSON.stringify(everywhere(OWNER, -100)));
 ok('the alarm rings at once', state.alarm <= Date.now());
@@ -248,7 +248,7 @@ const original = { id: 'k1', project: 'គម្រោងសាលារៀន',
 await send(original);
 const copy = (o = {}, who, id = OWNER) => send({ id: `k1-en-${id}`, project: 'School project', title: 'Columns', number: '001', groups: [], details: { photos: [{ caption: 'Columns' }], copy: { of: 'k1', names: { project: 'គម្រោងសាលារៀន' } } }, ...o }, who);
 res = await copy();
-ok('it has the same number, which does not count', eq(res, { failed: [], replaces: false, last: '' }) && !(await numbers()).has('project:school project') && (await numbers()).get('project:គម្រោងសាលារៀន') === '001', JSON.stringify(res));
+ok('it has the same number, which does not count', eq(res, { failed: [], replaces: false, last: '', at: res.at }) && !(await numbers()).has('project:school project') && (await numbers()).get('project:គម្រោងសាលារៀន') === '001', JSON.stringify(res));
 ok('Sent reports knows which is which', (await rowOf('k1-en-42')).isCopy && !(await rowOf('k1')).isCopy && (await rowOf('k1')).hasKhmer && !(await rowOf('n1')).hasKhmer && (await rowOf('n2')).hasKhmer, JSON.stringify((await history()).slice(0, 2)));
 const details = await (await post('history/details', { id: 'k1-en-42' })).json();
 ok('it opens as a copy', details.copy.of === 'k1' && details.copy.names.project === 'គម្រោងសាលារៀន' && (await (await post('history/details', { id: 'k1' })).json()).logos === 2);

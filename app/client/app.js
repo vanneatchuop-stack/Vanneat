@@ -7,18 +7,20 @@ import { byTime } from "./by-time.js";
 import { setUpFiles, setUpFullScreen } from "./computer.js";
 import { openCrop, turned } from "./crop.js";
 import { describeAll } from "./describe.js";
-import { dropOther, keepOther, loadDraft, loadNames, loadOther, saveDraft, saveNames } from "./draft.js";
+import { changeOther, dropOther, keepOther, loadDraft, loadNames, loadOther, saveDraft, saveNames } from "./draft.js";
 import { loadDrafts, othersThan, setUpDrafts, showHowMany } from "./drafts.js";
 import { addPicture, addText, openDrawing } from "./draw.js";
 import { hasKhmer, isKhmer, toEnglish } from "./english.js";
 import { setUpFolds, showLine } from "./fold.js";
 import { fontFile } from "./font.js";
 import { growAll, keepOneLine } from "./grow.js";
+import { fetchDraft, sendDraft } from "./handover.js";
 import { isPicking, loadHistory, pick, setUpHistory } from "./history.js";
 import { showMarks } from "./marks.js";
 import { loadMembers, setUpMembers } from "./members.js";
+import { setUpNames } from "./names.js";
 import { fillLines, linesNow, showLines } from "./own-lines.js";
-import { showPlaces } from "./paper.js";
+import { nextChoice, showPaper } from "./paper.js";
 import { openPhrases } from "./phrases.js";
 import { currentPlace, formatPlace, formatTaken, localTime, readStamp, toJpeg, toLogo, toPlan, toThumb } from "./photo.js";
 import { openPlan } from "./plan.js";
@@ -39,6 +41,7 @@ import { getLanguage, hasText, setLanguage, setText, short, t, translate } from 
 const MAX_PHOTOS = 80;
 const MAX_LOGOS = 3;
 const MOST_OPENED = 3; // times that the app sends a report by itself after it was closed
+const PATIENCE = 10; // seconds to wait for a saved project after its name was tapped
 const tg = window.Telegram?.WebApp;
 const $ = (id) => document.getElementById(id);
 const form = $("form");
@@ -66,11 +69,15 @@ let signatures = {}; // { author, checker }, each { strokes, words, at }: what w
 let asked = null; // { id, name } of the person who signs as checker on their own phone, in Telegram's words
 let returned = null; // { name, note } of the person who sent the report back instead of signing it
 let copy = null; // { of, names, usual } of an English copy: the id of its original, the names there, and the form as it was before
+let passed = null; // when this report was last the same as in the user's chat, from where another device can go on with it, by the server's clock
+let edited = false; // it has changed since then
 let isJoined = false; // it was made from several reports, so it is no part of a weekly one
 let coverCard = null; // the card of the photo chosen for the cover page; without one it is the first
 let phrases = []; // the user's own quick captions
 let groups = []; // { id, title } of each group that also gets the report, in the order they were ticked
 let directory = null; // { bot, owner, groups: [{ id, title }] }, once the server has answered
+let savedProjects = []; // { id, name, location } of each project that the team has saved
+let ahead = 0; // milliseconds that the server's clock is ahead of the one here, which can be wrong on a computer
 let lastNumbers = new Map(); // the last number of each project and group, and of the user's own chat, as scopeOf calls them
 let projectLines = null; // the names of the lines that a project has beside the usual ones, by projectKey, once they are known
 
@@ -150,7 +157,7 @@ function headingsNow() {
 // Everything on the screen, for fillForm
 const draftNow = () => ({
   language: getLanguage(),
-  sent, waiting, reportId, numberFixed, logos, plan, signatures, asked, returned, copy, isJoined, groups, other: $("other").checked, cover: coverIndex(),
+  sent, waiting, reportId, numberFixed, logos, plan, signatures, asked, returned, copy, passed, edited, isJoined, groups, other: $("other").checked, cover: coverIndex(),
   stamp: $("stamp").checked, sign: $("sign").checked,
   paper: choice("paper"), perPage: choice("per-page"), suffix: $("suffix").value, phrases,
   ...Object.fromEntries(Object.entries(fields).map(([k, el]) => [k, el.value])),
@@ -184,7 +191,7 @@ function refresh() {
   showSignatures();
   showCover();
   showPlaced();
-  showPlaces($("paper"), Number(choice("per-page")));
+  showPaper($("paper"), $("per-page"));
   $("describe").hidden = !describing && !withoutCaption().length;
   $("describe").setAttribute("aria-pressed", Boolean(describing));
   $("select").hidden = count < 2;
@@ -220,6 +227,7 @@ function showReturned() {
 
 function changed() {
   sent = false;
+  edited = true;
   showFileName();
   clearInvalid();
   clearStatus();
@@ -250,7 +258,7 @@ function startOver() {
   if (copy) fillForm(withOwn(copy.usual));
   clearList();
   signatures.checker = undefined;
-  returned = null;
+  returned = passed = null;
   isJoined = false;
   fields.title.value = fields.summary.value = "";
   fillLines([]);
@@ -274,6 +282,8 @@ async function loadDirectory() {
     directory = await (await api("setup")).json();
     lastNumbers = new Map(directory.numbers);
     projectLines = new Map(directory.lines);
+    savedProjects = directory.projects ?? [];
+    ahead = (directory.now ?? Date.now()) - Date.now();
   } catch (err) {
     if (err.status === 403) show($("private"));
     console.warn("groups not loaded", err); // the app still works without them
@@ -1062,7 +1072,7 @@ function topLayer() {
   if (!form.hidden && isChoosing() && !form.inert) return () => choosePhotos(false);
   if (!$("history").hidden && isPicking()) return () => pick(false);
   if (!$("history").hidden || !$("members").hidden) return leavePage;
-  if (!$("projects").hidden || !$("drafts").hidden) return () => show(form);
+  if (!$("projects").hidden || (!$("drafts").hidden && !$("drafts").inert)) return () => show(form);
   if (!check.hidden && !check.inert) return leaveCheck;
   return null;
 }
@@ -1088,7 +1098,7 @@ async function entryNow() {
   const [first] = cards();
   return {
     id: reportId, title: fields.title.value.trim(), project: fields.project.value.trim(), date: fields.date.value,
-    photos: cards().length, picture: first && (await toThumb(first.photo.jpeg)),
+    photos: cards().length, picture: first && (await toThumb(first.photo.jpeg)), passed,
   };
 }
 
@@ -1113,6 +1123,9 @@ async function openOther(id) {
 
 setUpDrafts({
   confirmed: (...question) => confirmed(...question),
+  refused: () => refused(),
+  onLayer: () => showBackButton(),
+  passOn,
   current: async () => (sent || !started() ? null : entryNow()),
   open: (id) => (id ? openOther(id) : show(form)),
 });
@@ -1127,6 +1140,56 @@ $("new-draft").addEventListener("click", async () => {
 });
 $("drafts-back").addEventListener("click", () => show(form));
 
+// ---- On another device ----
+
+// Sends an unfinished report to the user's chat, and keeps it here as well. Without an id it is the one on the screen.
+async function passOn(id, onProgress) {
+  const draft = id ? await loadOther(id) : draftNow();
+  if (!draft) throw new Error("the report is not there");
+  // Always later than the version that it came from
+  const news = { passed: Math.max(Date.now() + ahead, (draft.passed ?? 0) + 1), edited: false };
+  const send = () => sendDraft({ ...draft, ...news, waiting: null }, onProgress);
+  if (id) {
+    await send();
+    return changeOther(id, news);
+  }
+  const before = edited;
+  edited = false; // the AI can still write captions meanwhile
+  try {
+    await send();
+  } catch (err) {
+    edited ||= before;
+    throw err;
+  }
+  passed = news.passed;
+  await save();
+}
+
+// Opened with the button below an unfinished report in the chat: goes on with it here.
+async function goOnHere(file, key) {
+  await fetching(() => fetchDraft(file, key), takeOver);
+}
+
+// The report can be on this device too. The newer one of both counts, and if both have changed, the user decides.
+async function takeOver(draft) {
+  const isOpen = draft.reportId === reportId && (sent || started());
+  const here = isOpen ? draftNow() : await loadOther(draft.reportId);
+  const isNewer = !(here?.passed >= draft.passed);
+  if (here && !(isNewer && ((here.passed && !here.edited) || (await confirmed("useFromChat"))))) {
+    if (!isOpen) await openOther(draft.reportId);
+    else if (sent) showSent();
+    return;
+  }
+  const room = isOpen ? "nothing" : await makeRoom();
+  if (!room) return;
+  setLanguage(draft.language);
+  fillForm({ ...withOwn(draft), phrases: phrases.length ? phrases : draft.phrases });
+  if (directory) checkGroups();
+  if (await save()) await dropOther(draft.reportId);
+  show(form);
+  if (!$("status").textContent) say(room === "kept" ? "otherKept" : "fromChatOn");
+}
+
 // ---- Sent reports ----
 
 function openHistory() {
@@ -1138,10 +1201,13 @@ const leavePage = () => show(sent ? $("done") : form);
 
 const confirmed = (key, ...args) => new Promise((resolve) => tg.showConfirm(t(key, ...args), resolve));
 
-// Goes on with a sent report if it has changes that were not sent yet. Resolves to whether it has any.
-async function goOn(id) {
-  const isOpen = id === reportId && !sent && started();
-  const isKept = !isOpen && (await othersThan(reportId)).some((other) => other.id === id);
+// Goes on with a sent report if it has changes that were not sent yet. Resolves to whether it has any. It has none if it
+// was finished and sent on another device, at sentAt.
+async function goOn(id, sentAt) {
+  const isOld = (draft) => draft.passed && !draft.edited && sentAt > draft.passed;
+  const isOpen = id === reportId && !sent && started() && !isOld({ passed, edited });
+  const kept = !isOpen && (await othersThan(reportId)).some((other) => other.id === id) && (await loadOther(id));
+  const isKept = Boolean(kept) && !isOld(kept);
   if (isKept) await openOther(id);
   if (isOpen || isKept) show(form);
   return isOpen || isKept;
@@ -1149,13 +1215,13 @@ async function goOn(id) {
 
 // Fills the form from a sent report, either to correct it or as the start of a new one. message says what to do next.
 async function openReport(report, asNew, message) {
-  if (!asNew && (await goOn(report.id))) {
+  if (!asNew && (await goOn(report.id, report.sentAt))) {
     returned = report.returned ?? null;
     refresh();
     await save();
     return;
   }
-  const room = await makeRoom();
+  const room = !asNew && report.id === reportId ? "nothing" : await makeRoom();
   if (!room) return;
   await startOver();
   const usual = draftNow();
@@ -1192,7 +1258,7 @@ async function openReport(report, asNew, message) {
   }
   suggestNumber();
   changed();
-  await save();
+  if ((await save()) && !asNew) await dropOther(report.id); // an older version of it
   show(form);
   if (message) say(...[message].flat());
   else if (room === "kept") say("otherKept");
@@ -1200,14 +1266,19 @@ async function openReport(report, asNew, message) {
 
 // Opens a report that was sent back, from the button in the chat.
 async function correct(id) {
-  if (id === reportId && !sent) return; // it is on the screen already
+  if (id === reportId && !sent && !passed) return; // it is on the screen already
+  await fetching(() => fetchReport("history", id), (report) => openReport(report, false));
+}
+
+// Opens a report that the server has. Nothing can be changed until it is there.
+async function fetching(load, open) {
   form.inert = true;
   say("loading");
   let problem;
   try {
-    const report = await fetchReport("history", id);
+    const report = await load();
     clearStatus();
-    await openReport(report, false);
+    await open(report);
   } catch (err) {
     console.error(err);
     problem = err;
@@ -1293,6 +1364,7 @@ setUpProjects({
     say("projectUsed");
   },
   onChange(projects) {
+    savedProjects = projects;
     projectLines = new Map(projects.map(({ name, lines }) => [projectKey(name), lines]));
     showOwnLines();
   },
@@ -1304,6 +1376,37 @@ $("open-projects").addEventListener("click", () => {
   loadProjects();
 });
 $("projects-back").addEventListener("click", () => show(form));
+
+// The names of the saved projects below the box, while it is used. A tap fills in the whole project. Without a connection
+// it is only the name, which counts most: it says which reports belong together.
+setUpNames(fields.project, $("names"), {
+  saved: () => (copy ? [] : savedProjects), // a copy has names in English
+  async use({ id, name }, before) {
+    fields.project.value = name;
+    growAll();
+    suggestNumber();
+    changed();
+    form.inert = true;
+    say("loading");
+    const late = new AbortController();
+    const timer = setTimeout(() => late.abort(), PATIENCE * 1000);
+    let project;
+    try {
+      project = await openProject(id, { signal: late.signal });
+    } catch (err) {
+      console.warn("project not opened", err);
+      if (err.status === 403) refused();
+    }
+    clearTimeout(timer);
+    form.inert = false;
+    if (!project) return sayError("onlyName");
+    fields.project.value = before; // so that a plan stays if it is the same project as before
+    useProject(project);
+    growAll();
+    changed();
+    say("projectUsed");
+  },
+});
 
 // ---- Photos from the chat ----
 
@@ -1410,6 +1513,8 @@ function reportNow() {
   };
 }
 
+// With other paper, another number of photos can make better use of it.
+$("paper").addEventListener("input", () => choose("per-page", String(nextChoice(choice("paper"), Number(choice("per-page"))))));
 form.addEventListener("input", changed);
 [fields.title, fields.project, fields.location].forEach(keepOneLine);
 form.addEventListener("keydown", (event) => {
@@ -1460,7 +1565,7 @@ async function makeReport(key) {
   const person = asking();
   const { location, checker, overview, lines, paper, perPage, headings, cover } = report;
   const info = {
-    key, id: reportId, number, title, date, author, project, suffix, groups: groups.map(({ id }) => id),
+    key, id: reportId, passed: passed ?? undefined, number, title, date, author, project, suffix, groups: groups.map(({ id }) => id),
     // What the history needs to open this report again; the photos are in the PDF.
     // The summary is saved as overview, because older reports have another kind of summary.
     details: {
@@ -1539,6 +1644,7 @@ async function send(isAgain = false) {
   waiting = { key: info.key, opened: waiting?.opened ?? 0 };
   const isKept = await save();
   let isSent = false;
+  let isOlder = false;
   try {
     const result = await sendPdf("report", info, pdf, {
       isAgain, signal: stop.signal,
@@ -1561,6 +1667,7 @@ async function send(isAgain = false) {
     sent = true;
     waiting = null;
     returned = null;
+    if (passed) [passed, edited] = [result.at, false];
     showReturned();
     if (copy) await keepNames();
     else lastNumbers.set(scope(), result.last);
@@ -1572,6 +1679,7 @@ async function send(isAgain = false) {
   } catch (err) {
     if (err.status !== 401) waiting = null; // with a new login it goes out when the app is opened again
     if (stop.signal.aborted) say("notSent");
+    else if (err.status === 412) isOlder = true;
     else {
       console.error(err);
       tg.HapticFeedback?.notificationOccurred("error");
@@ -1581,7 +1689,15 @@ async function send(isAgain = false) {
   }
   sending = null;
   setBusy(false, "send");
-  return isSent;
+  if (!isOlder) return isSent;
+  // It was finished on another device, or signed, after this version of it.
+  if (!(await confirmed("newerSent"))) {
+    say("notSent");
+    return false;
+  }
+  passed = null;
+  info.passed = undefined;
+  return send();
 }
 $("send").addEventListener("click", () => (sending ? sending.tryNow?.() : send()));
 
@@ -1721,16 +1837,16 @@ async function start() {
   const draft = await loadDraft();
   setLanguage(["en", "km"].includes(draft?.language) ? draft.language : usual);
   const name = [user?.first_name, user?.last_name].filter(Boolean).join(" ");
-  // Opened with the button under a report to sign, under one that was sent back, under photos in the chat, or under the
-  // list of new reports
-  const [toCheck, toCorrect, withPhotos, project, history] = ["check", "edit", "photos", "project", "history"].map((key) => new URLSearchParams(location.search).get(key));
+  // Opened with the button under a report to sign, under one that was sent back, under photos in the chat, under the
+  // list of new reports, or under an unfinished report from another device
+  const [toCheck, toCorrect, withPhotos, project, history, file, key] = ["check", "edit", "photos", "project", "history", "continue", "key"].map((name) => new URLSearchParams(location.search).get(name));
   if (toCheck) {
     const own = draft?.signatures?.author;
     openRequest(toCheck, user, own?.words === name ? own.strokes : undefined, { show, refused, onLayer: showBackButton });
     return;
   }
   fillForm(draft, name);
-  const isAsked = Boolean(toCorrect || withPhotos || history);
+  const isAsked = Boolean(toCorrect || withPhotos || history || file);
   if (sent && !isAsked) showSent();
   else show(form);
   if (draft?.waiting) {
@@ -1743,6 +1859,7 @@ async function start() {
   if (toCorrect) correct(toCorrect);
   if (withPhotos) fromChat(project ? Number(project) : undefined);
   if (history) openHistory();
+  if (file) goOnHere(file, key);
 }
 
 // Shows a report that was kept on this phone, or without one an empty form for the user with this name.
@@ -1769,6 +1886,8 @@ function fillForm(draft, name) {
   asked = draft?.asked ?? null;
   returned = draft?.returned ?? null;
   copy = draft?.copy ?? null;
+  passed = draft?.passed ?? null;
+  edited = draft?.edited ?? false;
   isJoined = draft?.isJoined ?? false;
   logos = draft?.logos ?? [draft?.logo].filter(Boolean); // older drafts had one
   setPlan(draft?.plan);

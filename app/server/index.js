@@ -4,6 +4,7 @@ import { suggestCaption } from "./caption.js";
 import { askToSign, canReach, checkedReport } from "./checks.js";
 import { directory } from "./directory.js";
 import { sendBook, sendSteps } from "./guide.js";
+import { handover } from "./handover.js";
 import { collect, forget, imageIn, inbox } from "./inbox.js";
 import { botName, captionOf, fullName, groupsWith, isMember, isPresent, pdfFile, post, storedPdf, telegram } from "./telegram.js";
 import { translate } from "./translate.js";
@@ -35,6 +36,7 @@ export default {
       if (pathname === "/api/place") return placeName(request);
       if (pathname === "/api/team") return Response.json({ team: await directory(env).team(user.id) });
       if (pathname.startsWith("/api/inbox")) return inbox(request, env, user, pathname);
+      if (pathname.startsWith("/api/draft")) return handover(request, env, user, pathname, origin);
       if (pathname.startsWith("/api/check/")) return checkedReport(request, env, ctx, user, pathname);
       if (pathname === "/api/history/takeback") return takeBack(request, env, user);
       const access = { owner: await isOwner(env, user), groups: await groupsOf(env, user) };
@@ -238,15 +240,19 @@ function readMember(text) {
 
 // ---- Requests from the mini app ----
 
-// What the app needs when it opens: the user's groups, the last report numbers and what to fill in for each project.
+// What the app needs when it opens: the user's groups, the last report numbers, the names of the saved projects and what
+// to fill in for each of them.
 async function setup(env, user, { owner, groups }) {
   if (owner) await directory(env).nameOwner(fullName(user));
+  const saved = await directory(env).projects();
   return Response.json({
     bot: await botName(env),
     owner,
     groups: groups.sort((a, b) => a.title.localeCompare(b.title)),
     numbers: await directory(env).numbers(user.id, groups.map((g) => g.id)),
-    lines: (await directory(env).projects()).filter((p) => p.lines.length).map((p) => [projectKey(p.name), p.lines]),
+    lines: saved.filter((p) => p.lines.length).map((p) => [projectKey(p.name), p.lines]),
+    projects: saved.map(({ id, name, location }) => ({ id, name, location })),
+    now: Date.now(),
   });
 }
 
@@ -358,7 +364,7 @@ async function placeName(request) {
 // to check and sign it first, that person gets it, and the groups get the signed one.
 async function report(env, user, access, info, pdf, origin) {
   if (!info) return new Response("That is not a report.", { status: 400 });
-  const { id, copyOf, project, number, title, date, author, groups, suffix, details, check } = info; // copyOf is for an English copy
+  const { id, copyOf, project, number, title, date, author, groups, suffix, details, check, passed } = info; // copyOf is for an English copy
   if (!groups.every((group) => access.groups.some((g) => g.id === group))) {
     return new Response("You are not in one of the groups.", { status: 410 });
   }
@@ -366,6 +372,8 @@ async function report(env, user, access, info, pdf, origin) {
   if (earlier && earlier.user_id !== user.id) {
     return new Response("Only its author can change a report.", { status: 400 });
   }
+  // This version went on to another device at that time, and a newer one was sent since.
+  if (passed && earlier?.sent_at > passed) return Response.json({ at: earlier.sent_at }, { status: 412 });
   const checker = check && (await directory(env).person(check.who));
   if (check && (!checker || checker.userId === user.id || !(await canReach(env, checker.userId)))) {
     return new Response("The bot cannot write to the person who checks the report.", { status: 424 });
@@ -410,8 +418,9 @@ async function report(env, user, access, info, pdf, origin) {
     posted = inGroups.map(({ chat }) => chat);
     sent.push(...inGroups);
   }
+  let at = Date.now();
   try {
-    await directory(env).saveReport({
+    at = await directory(env).saveReport({
       id, userId: user.id, number, title, date, fileId, details,
       groups: posted, // a team only sees what was really posted
       author: author || user.first_name || "", origin,
@@ -424,7 +433,7 @@ async function report(env, user, access, info, pdf, origin) {
   }
   return Response.json({
     failed: asked ? [] : groups.filter((group) => !posted.includes(group)),
-    replaces: !asked && earlierIn.length > 0, last: await directory(env).last(scope),
+    replaces: !asked && earlierIn.length > 0, last: await directory(env).last(scope), at,
   });
 }
 
@@ -436,7 +445,7 @@ function readInfo(info) {
     id: text("id", 64), copyOf: String(info.details?.copy?.of ?? ""), project, number: text("number", 40), title: text("title", 200), date: text("date", 10),
     author: text("author", 80), groups: readGroups(info.groups), suffix: text("suffix", 40),
     details: JSON.stringify({ ...info.details, project }),
-    check: info.check ? { who: Number(info.check.who), data: info.check.data } : null,
+    check: info.check ? { who: Number(info.check.who), data: info.check.data } : null, passed: Number(info.passed) || 0,
   };
 }
 
@@ -493,7 +502,7 @@ async function pastReport(request, env, user, access, pathname) {
     const returned = await directory(env).returned(found.id);
     const chosen = ((await directory(env).check(found.id)) ?? returned)?.groups.filter((group) => access.groups.some((g) => g.id === group));
     return Response.json({
-      ...details, id: found.id, number, title, date, author, groups: chosen ?? groups,
+      ...details, id: found.id, number, title, date, author, groups: chosen ?? groups, sentAt: found.sent_at,
       returned: returned ? { name: returned.name, note: returned.note } : undefined,
     });
   }

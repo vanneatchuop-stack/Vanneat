@@ -466,14 +466,17 @@ export class Directory extends DurableObject {
 
   // ---- Sent reports ----
 
+  // Returns when that was.
   async saveReport(r) {
+    const now = Date.now();
     this.sql.exec(
       `INSERT OR REPLACE INTO reports (id, user_id, group_id, sent_at, number, title, date, author, file_id, details)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      r.id, r.userId, r.groups.join(","), Date.now(), r.number, r.title, r.date, r.author, r.fileId, r.details,
+      r.id, r.userId, r.groups.join(","), now, r.number, r.title, r.date, r.author, r.fileId, r.details,
     );
     this.sql.exec("DELETE FROM returned WHERE report_id = ?", r.id);
     if ((await this.store.get("origin")) !== r.origin) await this.store.put("origin", r.origin); // the address of the app
+    return now;
   }
 
   async report(id) {

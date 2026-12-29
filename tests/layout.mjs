@@ -1,5 +1,5 @@
 // Random reports through client/layout.js: nothing may overlap, stick out, get lost or change its order.
-import { COLUMNS, PAPERS, arrange } from './project/app/client/layout.js';
+import { CHOICES, COLUMNS, PAPERS, arrange } from './project/app/client/layout.js';
 import { ok, summary } from './common.mjs';
 const SHAPES = [4 / 3, 4 / 3, 4 / 3, 3 / 4, 3 / 4, 16 / 9, 9 / 16, 1, 3, 0.4, 20 / 9, 9 / 20];
 let seed = 1;
@@ -24,8 +24,9 @@ const names = new Set();
 const odd = new Map(); // for the checks on the looks: the numbers of the reports that fail them
 let slowest = 0;
 for (let n = 0; n < REPORTS; n++) {
-  const [paper, perPage, same, long] = [pick(['portrait', 'landscape']), pick([2, 3, 4, 6, 8, 9]), random() < 0.4 && pick(SHAPES), random() < 0.2];
+  const [paper, perPage, same, long] = [pick(['portrait', 'landscape']), pick([2, 3, 4, 6, 8, 9, 12]), random() < 0.4 && pick(SHAPES), random() < 0.2];
   // A third of the reports have headings, and some have words that are too long for a page.
+  const crowded = perPage === 12 && paper === 'landscape'; // three rows need nearly the whole height
   const [headings, endless] = [random() < 0.33 && pick([0.1, 0.25, 0.6]), random() < 0.02];
   let grouped = false;
   const cells = Array.from({ length: 1 + Math.floor(random() * 40) }, () => {
@@ -54,7 +55,7 @@ for (let n = 0; n < REPORTS; n++) {
     const [count, isLast] = [total(rows, (r) => r.boxes.length), k === pages.length - 1];
     const room = (k ? space : first) - (isLast ? last : 0);
     if (!endless) check('fits the page, above the signatures', total(rows, (r) => r.above + r.headingHeight + r.height + r.textHeight) <= room + 0.01);
-    if (!headings) looks('as many as chosen, unless long words leave no room', isLast || long || endless || (!k && head > 100) || count === perPage);
+    if (!headings) looks('as many as chosen, unless long words leave no room', isLast || long || endless || (!k && head > (crowded ? 0 : 100)) || count === perPage);
     rows.forEach((r, i) => {
       // Which boxes have a heading above them, and which should
       const got = r.boxes.map((b) => r.headings.find(({ x }) => x === b.x)?.heading);
@@ -84,10 +85,12 @@ for (let n = 0; n < REPORTS; n++) {
         check('words fit their boxes', photoWidth ? textHeight(box - photoWidth) <= outer + 0.01 && box - photoWidth >= 103.9 : textHeight(box) <= r.textHeight + 0.01);
       }
       if (!headings && !long && !endless && !cells.some(({ shape }) => shape > 2)) {
-        const number = [1, 2, 3, 4, 6, 8, 9].find((k) => k >= Math.min(perPage, cells.length));
+        const number = [1, 2, 3, 4, 6, 8, 9, 12].find((k) => k >= Math.min(perPage, cells.length));
         // Nine on a wide page can stand in two rows, five and four, to leave room for the signatures.
         const across = number === 9 && paper === 'landscape' && rows[0].boxes.length === 5 && rows.length <= 2 ? 5 : COLUMNS[paper][number];
-        check('as many beside each other as the paper wants', r.boxes.length === across || (r === rows.at(-1) && r.boxes.length < across));
+        // On a last page like that, three with their words beside them are larger than four.
+        const beside = crowded && isLast && last && rows[0].boxes.length === 3 && rows[0].boxes.every((b) => b.photoWidth);
+        check('as many beside each other as the paper wants', beside || r.boxes.length === across || (r === rows.at(-1) && r.boxes.length < across));
       }
     });
   });
@@ -128,6 +131,13 @@ for (const [name, got, wanted] of [
   ['nine, landscape, above the signatures', rowsOf(wide(9), 'landscape', 9, 55, 96), '5+4'],
   ['nine upright', rowsOf(Array(9).fill(U), 'portrait', 9), '3+3+3'],
   ['nine upright, landscape, above the signatures', rowsOf(Array(9).fill(U), 'landscape', 9, 55, 96), '5+4'],
+  ['twelve', rowsOf(wide(12), 'portrait', 12), '3+3+3+3'],
+  ['twelve, above the signatures', rowsOf(wide(12), 'portrait', 12, 55, 96), '3+3+3+3'],
+  ['twelve, landscape', rowsOf(wide(12), 'landscape', 12), '4+4+4'],
+  ['twelve, landscape, above the signatures', rowsOf(wide(12), 'landscape', 12, 55, 96), '4+4|4'],
+  ['twelve upright', rowsOf(Array(12).fill(U), 'portrait', 12), '3+3+3+3'],
+  ['thirty on pages for twelve', rowsOf(wide(30), 'portrait', 12), '3+3+3+3|3+3+3+3|3+3'],
+  ['ten on a page for twelve', rowsOf(wide(10), 'portrait', 12), '3+3+3+1'],
   ['twenty on pages for nine', rowsOf(wide(20), 'portrait', 9), '3+3+3|3+3+3|2'],
   ['five on a page for six', rowsOf(wide(5), 'landscape', 6), '3+2'],
   ['five upright, above the signatures', rowsOf(Array(5).fill(U), 'landscape', 6, 55, 96), '3b+2b'],
@@ -180,5 +190,16 @@ for (const [name, text, paper, perPage, wanted, ...rest] of [
   ok('photos after a page of words are large', row.height > 200, Math.round(row.height));
   const [[only]] = lay(wide(6), 'landscape', 2, 300);
   ok('a single photo below a long summary has the whole width', only.boxes.length === 1 && Math.abs(only.boxes[0].width - page('landscape').width) < 0.01, only.boxes.map((b) => Math.round(b.width)));
+}
+// Each number to choose from makes wide photos larger than the next one, or uses the page better.
+for (const [paper, numbers] of Object.entries(CHOICES)) {
+  const [{ width, space }, found] = [page(paper), []];
+  for (const n of numbers) {
+    const [rows] = lay(wide(n), paper, n);
+    const { cell, photoWidth } = rows[0].boxes[0];
+    found.push({ n, high: photoWidth ? photoWidth / cell.shape : rows[0].height, used: total(rows, (r) => r.above + r.height + r.textHeight) / (space - 55), width });
+  }
+  ok(`${paper}: all of them fit on one page`, numbers.every((n) => lay(wide(n), paper, n).length === 1));
+  ok(`${paper}: photos never get larger with more of them`, found.every(({ high }, i) => !i || high <= found[i - 1].high + 0.01), JSON.stringify(found.map(({ n, high }) => [n, Math.round(high)])));
 }
 summary();

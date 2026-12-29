@@ -163,6 +163,11 @@ header { display: flex; justify-content: space-between; align-items: center; gap
   position: absolute; top: 50%; right: 10px; display: grid; place-items: center; width: 48px; height: 48px; margin-top: -24px;
   border: 0; border-radius: 50%; background: var(--soft);
 }
+/* The saved projects that fit what is typed, over what is below the box */
+#names { position: absolute; top: calc(100% + 6px); right: 0; left: 0; z-index: 3; margin: 0; padding: 6px; border-radius: 22px; background: var(--panel); box-shadow: var(--shadow), 0 0 0 1.5px var(--line); list-style: none; }
+#names li { display: flex; flex-direction: column; justify-content: center; min-height: 48px; padding: 6px 12px; border-radius: 16px; line-height: 1.35; overflow-wrap: anywhere; cursor: pointer; }
+#names .name { font-weight: 700; }
+#names [aria-selected="true"], #names li:active { background: var(--soft); }
 #locate:disabled { animation: search 1s infinite alternate; }
 @keyframes search { to { background: var(--vest); color: var(--on-vest); } }
 .invalid, .field.invalid:focus-within { box-shadow: inset 0 0 0 2.5px var(--danger); }
@@ -511,8 +516,8 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
 .entries .name { font-weight: 700; }
 .entries .remove { flex: none; background: var(--soft); }
 .entries .drop { width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; color: var(--muted); font-size: 24px; line-height: 1; }
-/* The whole project is a button, up to the ones for its lines and to remove it. */
-.entries .lines { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin-right: -6px; padding: 0; border: 0; border-radius: 50%; background: var(--soft); }
+/* The whole project or report is a button, up to the ones beside it. */
+.entries :is(.lines, .pass) { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin-right: -6px; padding: 0; border: 0; border-radius: 50%; background: var(--soft); }
 .entries li:has(.use) { padding: 0 12px 0 0; }
 .use { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; padding: 10px 0 10px 12px; border: 0; border-radius: 24px; background: none; text-align: left; }
 .use > span { flex: 1; min-width: 0; }
@@ -527,6 +532,8 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
 :is(#team, #week) .page-note { margin: 8px 4px 4px; }
 .use .chosen { flex: none; }
 .use:not([aria-pressed="true"]) .chosen { visibility: hidden; }
+#draft-list .use:not([aria-pressed="true"]) .chosen { display: none; }
+#draft-list .pass:has(+ [hidden]) { margin-right: 0; }
 #save-project, #new-draft { margin-bottom: 14px; overflow-wrap: anywhere; }
 
 /* ---- The PDF, before it is sent or signed ---- */
@@ -799,6 +806,7 @@ dialog::backdrop { background: rgb(8 10 6 / .6); }
   .editor :is(button, label):hover { background-image: linear-gradient(rgb(255 255 255 / .12) 0 0); }
   .thumb:hover img, #open-plan:hover img { filter: brightness(1.06); }
   .use:hover { border-radius: 24px; }
+  #names li:hover { background: var(--soft); }
   /* No keyboard on the screen takes the lower half, so these can be in the middle. */
   #words, #return, #under, #line-names { max-width: 520px; margin: auto; padding-top: 14px; border-radius: 32px; }
 }

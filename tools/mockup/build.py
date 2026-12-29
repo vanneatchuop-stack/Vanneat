@@ -43,12 +43,13 @@ with tempfile.TemporaryDirectory() as work:
     write(f"{app}/samples.js", f'export * from "{SAMPLES}";\n')
     # With new samples, a browser that has kept changes to the earlier ones starts afresh.
     edition = hashlib.sha256(read(SAMPLES).encode()).hexdigest()[:8]
-    draft = once(read(f"{app}/draft.js"), '"site-report"', f'"mock-up {edition}"')
+    # The other device in the mock-up has a place of its own for what it keeps, and starts with an empty form.
+    draft = once(read(f"{app}/draft.js"), '"site-report"', f'addressed("continue") ? "mock-up {edition} there" : "mock-up {edition}"')
     write(f"{app}/draft.js", once(draft, "export const loadDraft", "const savedDraft")
           + 'import { keepsChanges, report } from "./samples.js";\n'
-          + "export const loadDraft = async () => (keepsChanges && (await savedDraft())) || report;\n")
+          + "export const loadDraft = async () => addressed('continue') ? undefined : (keepsChanges && (await savedDraft())) || report;\n")
     main = once(read(f"{app}/app.js"), "function changed() {\n", 'function changed() {\n  window.dispatchEvent(new Event("mock-change"));\n')
-    main = once(main, "new URLSearchParams(location.search).get(key)", "addressed(key)")
+    main = once(main, "new URLSearchParams(location.search).get(name)", "addressed(name)")
     write(f"{app}/app.js", main + read(f"{HERE}/live.js"))
     font = once(read(f"{app}/font.js"), """  const res = await fetch(`/fonts/google-sans-${style}.ttf`);
   if (!res.ok) throw new Error(`font not loaded: ${res.status}`);

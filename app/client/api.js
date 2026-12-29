@@ -19,7 +19,7 @@ export async function api(path, body = {}, { signal } = {}) {
 const SILENT = 60; // seconds without progress: the connection is gone, even if the phone has not noticed
 const ANSWER = 120; // seconds in which the server passes a report on
 
-// Uploads a PDF, and before it what the server has to know about it, as JSON. Without a PDF, this asks whether it has
+// Uploads a PDF or another file, and before it what the server has to know about it, as JSON. Without a PDF, this asks whether it has
 // arrived. An error without a status means that there is no connection. This uses XMLHttpRequest because fetch cannot
 // report upload progress.
 export function upload(path, info, pdf, { onProgress, signal } = {}) {

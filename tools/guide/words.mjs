@@ -37,7 +37,7 @@ export const ROWS = [
   ] },
   { height: 93, cells: [
     { name: "request", words: [["phone", "អ្នកពិនិត្យ"], ["return", "បញ្ជូនត្រឡប់"]] },
-    { name: "computer", wide: true, words: [["computer", "ប្រើលើកុំព្យូទ័រ|ក៏បាន"]] },
+    { name: "computer", wide: true, words: [["computer", "ប្រើលើកុំព្យូទ័រ|ក៏បាន"], ["devices", "ធ្វើបន្តលើ|ឧបករណ៍ផ្សេង"]] },
   ] },
 ];
 export const TITLE = "របៀបប្រើ";

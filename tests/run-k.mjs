@@ -25,7 +25,7 @@ const names=()=>page.locator('#logos .logo').count(),label=s=>page.getAttribute(
 ok('title',await page.title()==='Photo Report'&&await page.textContent('h1')==='Photo report');
 ok('icons only',(await page.evaluate(()=>['.pages','.add','#paper'].map(s=>document.querySelector(s).textContent.trim()).join('')))==='');
 ok('icons have names',eq([await label('#logo-file'),await label('#open-history'),await label('#open-members'),await label('#camera'),await label('#picker'),await label('[value=portrait]')],['Add a logo','Sent reports','Members','Take photo','Choose photos','Portrait']));
-ok('photos per page',await label('#per-page')==='Photos per page'&&eq(await page.locator('#per-page label').allTextContents(),['2','3','4','6','8','9']));
+ok('photos per page',await label('#per-page')==='Photos per page'&&eq(await page.locator('#per-page label:visible').allTextContents(),['2','4','6','8','12']));
 // Logos
 await page.setInputFiles('#logo-file','logo.png');await page.waitForFunction(()=>document.querySelectorAll('#logos .logo').length===1);await page.setInputFiles('#logo-file',['logo-tall.png','logo.png','logo-tall.png']);await page.waitForFunction(()=>document.querySelectorAll('#logos .logo').length===3);ok('three at most',await page.isHidden('#add-logo')&&(await page.textContent('#status')).includes('3 logos'),await page.textContent('#status'));
 await page.waitForTimeout(400);await page.screenshot({path:'17-top.png'});

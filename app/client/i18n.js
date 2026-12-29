@@ -206,8 +206,23 @@ const STRINGS = {
   outsideNote: ["In the chat with the bot, tap Report next to the message box.", "ក្នុងការជជែកជាមួយ bot សូមចុច Report នៅជិតប្រអប់សារ។"],
   drafts: ["Unfinished reports", "របាយការណ៍មិនទាន់រួច"],
   draftsNote: [
-    `Tap a report to go on with it. They stay on this ${DEVICE} until you send or remove them.`,
-    `ចុចលើរបាយការណ៍ដើម្បីធ្វើបន្ត។ វារក្សាទុកក្នុង${KHMER_DEVICE}នេះ រហូតដល់អ្នកផ្ញើ ឬលុបវា។`,
+    `Tap a report to go on with it. They stay on this ${DEVICE} until you send or remove them. The button beside a report sends it to your chat, to go on with it on another device.`,
+    `ចុចលើរបាយការណ៍ដើម្បីធ្វើបន្ត។ វារក្សាទុកក្នុង${KHMER_DEVICE}នេះ រហូតដល់អ្នកផ្ញើ ឬលុបវា។ ប៊ូតុងក្បែររបាយការណ៍ ផ្ញើវាទៅការជជែករបស់អ្នក ដើម្បីធ្វើបន្តនៅលើឧបករណ៍ផ្សេង។`,
+  ],
+  passOn: ["Go on with it on another device", "ធ្វើបន្តនៅលើឧបករណ៍ផ្សេង"],
+  passedOn: [
+    "It is in your chat with this bot. Open that chat on the other device and tap the button there.",
+    "របាយការណ៍ស្ថិតនៅក្នុងការជជែករបស់អ្នកជាមួយ bot នេះហើយ។ សូមបើកការជជែកនោះនៅលើឧបករណ៍ផ្សេង រួចចុចប៊ូតុងនៅទីនោះ។",
+  ],
+  inChat: ["also in your chat", "មាននៅក្នុងការជជែកដែរ"],
+  fromChatOn: ["Here is your report. You can go on with it.", "នេះជារបាយការណ៍របស់អ្នក។ អ្នកអាចធ្វើបន្តបាន។"],
+  useFromChat: [
+    `This report is on this ${DEVICE} too, but not the same. Open the one from the chat? What you changed here is lost then.`,
+    `របាយការណ៍នេះមានក្នុង${KHMER_DEVICE}នេះដែរ ប៉ុន្តែមិនដូចគ្នា។ បើករបាយការណ៍ពីការជជែកមែនទេ? អ្វីដែលអ្នកបានកែនៅទីនេះនឹងបាត់។`,
+  ],
+  newerSent: [
+    `A newer version of this report was already sent. Replace it with the one on this ${DEVICE}?`,
+    `កំណែថ្មីជាងនៃរបាយការណ៍នេះត្រូវបានផ្ញើរួចហើយ។ ជំនួសវាដោយរបាយការណ៍ក្នុង${KHMER_DEVICE}នេះមែនទេ?`,
   ],
   noDrafts: ["Nothing unfinished.", "មិនមានរបាយការណ៍មិនទាន់រួចទេ។"],
   noTitle: ["No title yet", "មិនទាន់មានចំណងជើង"],
@@ -331,6 +346,10 @@ const STRINGS = {
     "អ្នកផ្សេងបានរក្សាទុកគម្រោងនេះ។ មានតែគាត់ ឬម្ចាស់ bot ទេដែលអាចកែវាបាន។",
   ],
   projectUsed: ["Check the name, logos, plan, location and groups.", "សូមពិនិត្យឈ្មោះ ឡូហ្គោ ប្លង់ ទីតាំង និងក្រុម។"],
+  onlyName: [
+    "Only the name is filled in. The logos, plan and location need the internet.",
+    "បានបំពេញតែឈ្មោះប៉ុណ្ណោះ។ ឡូហ្គោ ប្លង់ និងទីតាំង ត្រូវការអ៊ីនធឺណិត។",
+  ],
   confirmProject: [(name) => `Remove “${name}” from the saved projects?`, (name) => `លុប “${name}” ចេញពីគម្រោងដែលបានរក្សាទុកមែនទេ?`],
   members: ["Members", "សមាជិក"],
   membersNote: [

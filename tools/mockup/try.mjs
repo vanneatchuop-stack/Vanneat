@@ -478,6 +478,42 @@ async function wide() {
   ok("back on the phone", (await page.locator("#frame").evaluate((e) => e.clientWidth)) < 400);
 }
 
+// A saved project by its name, and a report that is finished on another device
+async function passing() {
+  const { page, phone, picture } = await open(computer);
+  const pdfChanges = changing(page);
+  await phone.locator("#project").fill("mark");
+  await phone.locator("#names li").first().waitFor();
+  await picture("names");
+  await pdfChanges(() => phone.locator("#names li", { hasText: "Market Street School" }).click());
+  await phone.locator("#status", { hasText: "Check the name" }).waitFor();
+  ok("a tap on the name fills in the project", (await phone.locator("#project").inputValue()) === "Market Street School" && (await phone.locator("#location").inputValue()) === "Market Street");
+  ok("nothing in the chat yet", await page.isHidden("#unfinished"));
+  await phone.locator("#open-drafts").click();
+  await phone.locator("#draft-list .pass").click();
+  await phone.locator("#drafts-status", { hasText: "in your chat" }).waitFor();
+  await picture("passed");
+  ok("the report is in the chat, with its button", (await page.textContent("#which")) === "Unfinished report / របាយការណ៍មិនទាន់រួច\nWeekly progress\nMarket Street School" && (await page.isVisible("#go-on")));
+  const count = await phone.locator("#photos .thumb").count();
+  await page.click("#go-on");
+  const there = page.frameLocator("#other");
+  await there.locator("#status", { hasText: "You can go on" }).waitFor();
+  await page.waitForTimeout(600);
+  await picture("there");
+  ok("it is on the other device with everything", (await there.locator("#title").inputValue()) === "Weekly progress" && (await there.locator("#project").inputValue()) === "Market Street School" && (await there.locator("#photos .thumb").count()) === count
+    && (await there.locator("#logos .logo").count()) === 1);
+  ok("which has the width of a computer", (await page.locator("#other").evaluate((e) => e.clientWidth)) > 700 && (await page.textContent("#whose")) === "The other device");
+  await pdfChanges(() => there.locator("#title").fill("Finished on the computer"));
+  await there.locator("#submit").click();
+  await there.locator("#sheets img[src]").first().waitFor();
+  await there.locator("#send").click();
+  await there.locator("#done").waitFor();
+  await picture("finished-there");
+  ok("and is sent from there", (await page.textContent("#caption")).startsWith("Finished on the computer\nMarket Street School"), await page.textContent("#caption"));
+  await page.click("#back");
+  ok("the phone still has the older one", (await page.isVisible("#frame")) && (await phone.locator("#title").inputValue()) === "Weekly progress");
+}
+
 // The lines of a project, the photos in the order of time, and the report of a week
 async function collecting() {
   const { page, phone, picture } = await open(computer);
@@ -592,7 +628,7 @@ async function dark() {
 
 // Five at a time: with more of them, the pages wait too long for each other.
 const wanted = process.argv.slice(3);
-const all = [writing, sending, helping, returning, translating, several, brief, chatting, atOnce, wide, collecting, placing, waiting, around, small, dark]
+const all = [writing, sending, helping, returning, translating, several, brief, chatting, atOnce, wide, passing, collecting, placing, waiting, around, small, dark]
   .filter(({ name }) => !wanted.length || wanted.includes(name));
 await Promise.all(Array.from({ length: 5 }, async () => {
   for (let next = all.shift(); next; next = all.shift()) {
